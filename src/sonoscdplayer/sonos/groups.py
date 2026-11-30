@@ -245,13 +245,16 @@ def change_members(coordinator, joined, wanted, find_many, *, sleep=time.sleep,
         sleep(0.25)
 
 
-def release(coordinator, joined, *, owned_url=None, sleep=time.sleep, clock=time.monotonic):
+def release(coordinator, joined, *, owned_url=None, require_stopped=False,
+            sleep=time.sleep, clock=time.monotonic):
     """Release the members the player joined, if the group is still ours.
 
     Args:
         coordinator: the group coordinator.
         joined: {uid: speaker} of the members the player joined.
         owned_url: if given, release only while the coordinator still plays it.
+        require_stopped: require fresh STOPPED proof before each unjoin;
+            used for explicit PLAY recovery without URI ownership.
 
     Returns:
         {uid: outcome}: 'released', 'already left' or a 'kept: …' reason.
@@ -265,6 +268,9 @@ def release(coordinator, joined, *, owned_url=None, sleep=time.sleep, clock=time
         if (owned_url is not None and
                 coordinator.get_current_track_info().get('uri') != owned_url):
             return {uid:'kept: foreign playback' for uid in joined}
+        if (require_stopped and coordinator.get_current_transport_info().get(
+                'current_transport_state') != 'STOPPED'):
+            return {uid:'kept: coordinator not stopped' for uid in joined}
     except Exception:
         return {uid:'kept: verification failed' for uid in joined}
     outcome = {}
@@ -272,6 +278,8 @@ def release(coordinator, joined, *, owned_url=None, sleep=time.sleep, clock=time
         try:
             if player.uid != uid or uid == coordinator.uid:
                 outcome[uid] = 'kept: member identity changed'
+                if require_stopped:
+                    break
                 continue
             refresh_topology(player)
             # Sonos reports a member's unjoin to the others with a delay, so
@@ -282,16 +290,81 @@ def release(coordinator, joined, *, owned_url=None, sleep=time.sleep, clock=time
                     len(actual) != len(set(actual)) or
                     not {coordinator.uid, uid} <= set(actual) <= {coordinator.uid, *joined}):
                 outcome[uid] = 'kept: topology changed'
+                if require_stopped:
+                    break
                 continue
             if (owned_url is not None and
                     coordinator.get_current_track_info().get('uri') != owned_url):
                 outcome[uid] = 'kept: foreign playback'
+                if require_stopped:
+                    break
                 continue
+            if require_stopped:
+                expected = {coordinator.uid} | {
+                    member_uid for member_uid in joined
+                    if outcome.get(member_uid) != 'released'}
+                released = {u for u in joined if outcome.get(u) == 'released'}
+                deadline = clock() + 3.0
+                converged = False
+                while True:
+                    # Only previously released rooms may appear in a stale
+                    # view. Missing expected rooms or foreign rooms are unsafe.
+                    if (group.coordinator.uid != coordinator.uid or
+                            len(actual) != len(set(actual)) or
+                            not expected <= set(actual) <= expected | released):
+                        break
+                    # A released room must independently confirm it is alone;
+                    # a genuine rejoin is not a propagation delay.
+                    for released_uid in released:
+                        departed = joined[released_uid]
+                        refresh_topology(departed)
+                        if (departed.uid != released_uid or
+                                not is_expected_group(departed, released_uid)):
+                            break
+                    else:
+                        refresh_topology(coordinator)
+                        coord_group = coordinator.group
+                        coord_actual = [p.uid for p in visible_members(coord_group)]
+                        if (coord_group.coordinator.uid != coordinator.uid or
+                                len(coord_actual) != len(set(coord_actual)) or
+                                not expected <= set(coord_actual) <= expected | released):
+                            break
+                        if set(actual) == expected and set(coord_actual) == expected:
+                            converged = True
+                            break
+                        if coordinator.get_current_transport_info().get(
+                                'current_transport_state') != 'STOPPED':
+                            break
+                        remaining = deadline - clock()
+                        if remaining <= 0:
+                            break
+                        sleep(min(0.25, remaining))
+                        refresh_topology(player)
+                        group = player.group
+                        actual = [p.uid for p in visible_members(group)]
+                        continue
+                    # At least one previously released room is no longer alone.
+                    break
+                # Require positive proof, not merely an exit from the loop.
+                if not converged:
+                    outcome[uid] = 'kept: residual topology changed'
+                    break
+                if coordinator.get_current_transport_info().get(
+                        'current_transport_state') != 'STOPPED':
+                    outcome[uid] = 'kept: coordinator not stopped'
+                    break
             player.unjoin()
             outcome[uid] = ('released' if wait_standalone(player, uid, sleep=sleep, clock=clock)
                             else 'kept: unjoin unverified')
+            if require_stopped and outcome[uid] != 'released':
+                break
         except Exception:
             outcome[uid] = 'kept: unjoin failed'
+            if require_stopped:
+                break
+    if require_stopped:
+        for uid in joined:
+            outcome.setdefault(uid, 'kept: recovery aborted')
     return outcome
 
 def form(coordinator, members, *, settle=3.0, sleep=time.sleep, clock=time.monotonic):

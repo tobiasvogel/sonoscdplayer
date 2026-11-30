@@ -1,7 +1,8 @@
 """Conservative single-drive tray eject, serialized by the player-service worker.
 
-No Sonos STOP, no force, no implicit USB rebind. Never actuate during a
-reader/stream, ambiguous ownership, unsettled group, or unverified drive.
+No Sonos commands, no force, no implicit USB rebind. Never actuate during a
+reader/stream, attached playback, or unverified drive. Remote group recovery
+is independent of local tray operation.
 """
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ from pathlib import Path
 
 from sonoscdplayer.drive.disc_startup import CDS_DISC_OK, CDS_TRAY_OPEN, drive_media_status
 from sonoscdplayer.drive.disc_state import DiscMode, DiscStatus
+from sonoscdplayer.drive.disc_monitor import locally_idle_for_disc_io
 from sonoscdplayer.drive.drive_lock import drive_lock
 from sonoscdplayer.drive.usb_identity import usb_identity
 from sonoscdplayer.player.state import Mode
@@ -48,16 +50,8 @@ def eject_verified_idle(controller, monitor, *, identity_reader=usb_identity,
     """
     if monitor is None:
         raise RuntimeError('EJECT refused: drive monitor unavailable')
-    resolve = getattr(controller, 'resolve_idle_group', None)
-    if controller._joined and callable(resolve):
-        resolve()        # a pending group of our own idle speakers does not block EJECT
-    if (controller.state.mode != Mode.STOPPED
-            or controller.owned_url is not None
-            or controller.player is not None
-            or controller.server.alive()
-            or controller.server.reader_active()
-            or controller._joined
-            or controller._group_uncertain):
+    if (controller.state.mode not in (Mode.STOPPED, Mode.ERROR)
+            or not locally_idle_for_disc_io(controller)):
         raise RuntimeError('EJECT refused: player is not fully idle')
 
     device = monitor.device
@@ -75,10 +69,8 @@ def eject_verified_idle(controller, monitor, *, identity_reader=usb_identity,
         if not acquired:
             raise RuntimeError('EJECT refused: optical drive busy')
         # Revalidate within the same device lock before touching the tray.
-        if (controller.state.mode != Mode.STOPPED or controller.owned_url is not None
-                or controller.player is not None or controller.server.alive()
-                or controller.server.reader_active() or controller._joined
-                or controller._group_uncertain
+        if (controller.state.mode not in (Mode.STOPPED, Mode.ERROR)
+                or not locally_idle_for_disc_io(controller)
                 or not exists(device) or identity_reader(device) != monitor.identity
                 or media(device) != CDS_DISC_OK):
             raise RuntimeError('EJECT refused: idle/drive verification changed')

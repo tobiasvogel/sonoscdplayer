@@ -149,9 +149,9 @@ def plan_track_change(status, target, direction):
 
 
 def plan_eject(status):
-    """Permit candidate EJECT only for a known idle and ready disc.
+    """Permit candidate EJECT only for a known locally idle and ready disc.
 
-    The player independently revalidates drive identity, lock, reader, group,
+    The player independently revalidates drive identity, lock, reader,
     media state and the physical eject boundary. No Sonos target is needed.
     """
     if not isinstance(status, dict) or status.get('ok') is not True:
@@ -163,7 +163,7 @@ def plan_eject(status):
         state.get('player'), state.get('sonos'), state.get('stream'), state.get('disc'))
     if not all(isinstance(x, dict) for x in (player, sonos, stream, disc)):
         return None
-    if (player.get('mode') != 'STOPPED'
+    if (player.get('mode') not in ('STOPPED', 'ERROR')
             or sonos.get('owned') is not False
             or type(sonos.get('group_cleanup_pending')) is not bool
             or stream.get('active') is not False

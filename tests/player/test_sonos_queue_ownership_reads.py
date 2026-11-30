@@ -70,7 +70,8 @@ def test_sustained_queue_end_read_failure_expires(ended_queue):
         controller.refresh()
     assert controller.state.mode == Mode.ERROR
     assert not server.alive() and controller.owned_url is None
-    cleanup.assert_called_once()
+    assert controller._queue_block is None
+    cleanup.assert_not_called()
     _assert_no_writes(speaker, server)
 
 

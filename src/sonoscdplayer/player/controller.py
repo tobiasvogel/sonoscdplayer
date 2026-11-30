@@ -294,7 +294,7 @@ class Controller:
     def _ownership(self, player, expected):
         self._follow_sonos(player, expected=expected)
 
-    def _release_group(self, *, owned_url=None):
+    def _release_group(self, *, owned_url=None, require_stopped=False):
         if not self._joined:
             # Nothing (left) to release: also clear a pending cleanup, e.g.
             # when the remaining members left the group on their own.
@@ -305,7 +305,8 @@ class Controller:
                 self._recovery_url = None
                 self._store_group()
             return True
-        result = groups.release(self._group_coord, self._joined, owned_url=owned_url)
+        options = {'require_stopped': True} if require_stopped else {}
+        result = groups.release(self._group_coord, self._joined, owned_url=owned_url, **options)
         _log_release(result)
         remaining = groups.unresolved_members(self._joined, result)
         self._joined = remaining
@@ -357,6 +358,29 @@ class Controller:
             return False
         return self._release_group()
 
+    def _recover_pending_group_for_play(self):
+        """Explicit new PLAY only: release an exact, stopped residual group.
+
+        This path never stops transport or adopts a foreign stream. Unlike
+        normal idle-group handling, a paused coordinator is not eligible.
+        """
+        if (self.state.mode not in (Mode.STOPPED, Mode.ERROR)
+                or self.owned_url or self.player is not None
+                or self.server.alive() or self.server.reader_active()
+                or not self._joined):
+            return False
+        observed = groups.inspect_recovery(self._group_coord, self._joined)
+        if observed['state'] == 'blocked':
+            return False
+        for uid in observed['standalone']:
+            self._joined.pop(uid, None)
+        if not self._joined:
+            return self._release_group()
+        # Persist verified departures even if the residual group cannot be
+        # released. Do not forget attached or unverifiable members.
+        self._store_group()
+        return self._release_group(require_stopped=True)
+
     def _verify_releasing_leftover(self, uid, members):
         """verify(uid); a grouped coordinator is made alone first.
 
@@ -388,12 +412,15 @@ class Controller:
                 'blocked': len(result['blocked']),
                 'can_resolve': (result['state'] == 'attached'
                                 and bool(self._recovery_url)
-                                and self.state.mode in (Mode.STOPPED, Mode.ERROR)
+                                and self.state.mode in (Mode.NO_DISC, Mode.STOPPED, Mode.ERROR)
                                 and not self.owned_url)}
 
     def resolve_group_recovery(self):
         """Explicit recovery only; never adopt an unknown or foreign session."""
-        if self.state.mode not in (Mode.STOPPED, Mode.ERROR) or self.owned_url:
+        if self.state.mode not in (Mode.NO_DISC, Mode.STOPPED, Mode.ERROR) or self.owned_url:
+            raise RuntimeError('recovery requires inactive player')
+        if (self.state.mode == Mode.NO_DISC and
+                (self.player is not None or self.server.alive() or self.server.reader_active())):
             raise RuntimeError('recovery requires inactive player')
         if not self._joined:
             return self.inspect_group_recovery()
@@ -574,7 +601,7 @@ class Controller:
                     and self.start_monotonic is not None
                     and now - self.start_monotonic >= STARTUP_LIMIT_SECONDS):
                 self._fail(f'Sonos did not start playing within {STARTUP_LIMIT_SECONDS} s '
-                           '(status unavailable); startup aborted')
+                           '(status unavailable); startup aborted', skip_queue_cleanup=True)
                 return
             if self._sonos_read_failure_since is None:
                 self._sonos_read_failure_since = now
@@ -585,7 +612,7 @@ class Controller:
                 return
             read_grace_event('read_grace_expired', self._sonos_read_failure_since, now=now)
             self._fail(f'Sonos status unavailable for {SONOS_READ_GRACE_SECONDS:g} s; '
-                       'local stream closed; no Sonos STOP sent')
+                       'local stream closed; no Sonos STOP sent', skip_queue_cleanup=True)
             return
         except Exception as exc:
             self._fail(f'ownership/status check failed: {type(exc).__name__}: {exc}')
@@ -827,7 +854,7 @@ class Controller:
             raise RuntimeError('no Sonos target attached')
         return self.player
 
-    def _fail(self, message):
+    def _fail(self, message, *, skip_queue_cleanup=False):
         self.state = self.state.failed(message)
         print(f'[player] ERROR: {message}; no Sonos STOP sent', flush=True)
         url = self.owned_url
@@ -835,12 +862,24 @@ class Controller:
         self.owned_url = None
         self.player = None
         self.server.close()
-        self._drop_queue_entry(player)
         # An error here may mean the topology, URI or transport could not be
         # verified. Never issue unjoin on an ambiguous observation.
         if self._joined:
             self._group_uncertain = True
             self._recovery_url = url
+        if skip_queue_cleanup:
+            # The network failure is already established. Do not block the
+            # sole control worker on more SOAP requests or retry this block
+            # against a potentially changed queue on a later PLAY.
+            block, self._queue_block = self._queue_block, None
+            if block is not None:
+                total = len(block['urls'])
+                print(f'[player] queue cleanup skipped: 0/{total} removals confirmed; '
+                      'Sonos status unavailable; entries may need manual removal', flush=True)
+            if self.status_hook is not None:
+                self.status_hook()
+        else:
+            self._drop_queue_entry(player)
 
     def play(self, uid=None, members=None):
         """Start the selected track on speaker ``uid`` (plus group ``members``).
@@ -849,16 +888,22 @@ class Controller:
             ValueError: the player is not stopped.
             RuntimeError: a speaker check or the start failed.
         """
-        if self.state.mode != Mode.STOPPED:
+        recovering = (self.state.mode == Mode.ERROR and
+                      bool(self._joined or self._group_uncertain) and
+                      bool(self._recovery_url))
+        if self.state.mode != Mode.STOPPED and not recovering:
             raise ValueError('PLAY requires STOPPED')
+        if not self.state.track_numbers:
+            raise ValueError('PLAY requires a disc')
         candidate = uid if uid is not None else self.uid
         if not isinstance(candidate, str) or not candidate.strip():
             raise ValueError('PLAY requires target UID')
         wanted = groups.normalize_members(candidate, members)
-        if self._group_uncertain:
-            self.resolve_idle_group()
-        if self._group_uncertain:
-            raise RuntimeError('group cleanup uncertain; manual recovery required')
+        if recovering or self._group_uncertain:
+            if not self._recover_pending_group_for_play():
+                raise RuntimeError('group cleanup uncertain; manual recovery required (stop or ungroup speakers in Sonos app before PLAY)')
+            if recovering:
+                self.reset()
         retained = bool(self._joined) and candidate == self.uid and wanted == self._group_members
         if self._joined and not retained:
             raise RuntimeError('retained group must be resolved before changing target')
@@ -976,7 +1021,9 @@ class Controller:
 
     def playpause(self, uid=None, members=None):
         """PLAY when stopped, otherwise toggle pause."""
-        if self.state.mode == Mode.STOPPED:
+        if (self.state.mode == Mode.STOPPED or
+                (self.state.mode == Mode.ERROR and self._recovery_url
+                 and (self._joined or self._group_uncertain))):
             return self.play(uid, members)
         if uid is not None and uid != self.uid:
             raise ValueError('PLAYPAUSE target UID mismatch')
