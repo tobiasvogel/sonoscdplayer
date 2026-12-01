@@ -88,7 +88,7 @@ class ConfigureTests(unittest.TestCase):
         current = config.existing_values(
             {'streaming': {'max_buffer_mib': 16}},
             __import__('tomllib').loads(config.REFERENCE.read_text()))
-        replies = iter(['1', '', 'k', '2', 'k', 'k', 'n', 'k', 'k', 'k', '7', 'y'])
+        replies = iter(['2', '1', '', 'k', '7', '1', 'k', 'k', 'n', 'k', 'k', 'k', '11', 'y'])
         result = config.interactive_choices(current, 205,
                     read=lambda _: next(replies), out=lambda _: None)
         self.assertEqual(result, {('streaming', 'max_buffer_mib'): 205,
@@ -98,7 +98,7 @@ class ConfigureTests(unittest.TestCase):
         current = config.existing_values(
             {'streaming': {'max_buffer_mib': 16}},
             __import__('tomllib').loads(config.REFERENCE.read_text()))
-        replies = iter(['1', '', 'k', '1', 'k', 'k', '7', 'y'])
+        replies = iter(['2', '1', '', 'k', '2', '1', 'k', 'k', '11', 'y'])
         result = config.interactive_choices(current, 205,
                     read=lambda _: next(replies), out=lambda _: None)
         self.assertEqual(result, {})
@@ -107,7 +107,7 @@ class ConfigureTests(unittest.TestCase):
         current = config.existing_values(
             {'streaming': {'max_buffer_mib': 16}},
             __import__('tomllib').loads(config.REFERENCE.read_text()))
-        replies = iter(['1', '', 'k', '0'])
+        replies = iter(['2', '1', '', 'k', '0'])
         self.assertIsNone(config.interactive_choices(current, 205,
                     read=lambda _: next(replies), out=lambda _: None))
 
@@ -117,7 +117,7 @@ class ConfigureTests(unittest.TestCase):
             {'streaming': {'max_buffer_mib': 16}},
             tomllib.loads(config.REFERENCE.read_text()))
         ui = config.existing_ui_values({}, tomllib.loads(config.UI_REFERENCE.read_text()))
-        for ui_current, finish in ((None, 7), (ui, 9)):
+        for ui_current, finish in ((None, 11), (ui, 11)):
             with self.subTest(finish=finish):
                 output = []
                 prompts = []
@@ -127,6 +127,7 @@ class ConfigureTests(unittest.TestCase):
                 self.assertIsNone(config.interactive_choices(
                     current, 205, ui_current=ui_current, read=read, out=output.append))
                 entries = [line for line in output if line.startswith('  ')]
+                self.assertTrue(all(line.strip().split('.')[0].isdigit() for line in entries))
                 self.assertEqual(entries[-2:], [
                     f'  {finish}. Review pending changes and finish',
                     '  0. Exit without applying changes'])
@@ -136,7 +137,7 @@ class ConfigureTests(unittest.TestCase):
         current = config.existing_values(
             {'streaming': {'max_buffer_mib': 16}},
             __import__('tomllib').loads(config.REFERENCE.read_text()))
-        replies = iter(['7', '', '0'])
+        replies = iter(['11', '', '0'])
         self.assertIsNone(config.interactive_choices(current, 205,
                     read=lambda _: next(replies), out=lambda _: None))
 
@@ -200,7 +201,7 @@ class ConfigureTests(unittest.TestCase):
         current = config.existing_values(
             {'streaming': {'max_buffer_mib': 16}},
             tomllib.loads(config.REFERENCE.read_text()))
-        replies = iter(['4', 'n', 'k', 'k', '120', '7', '4', 'n', 'k', 'k', 'off', '7', 'y'])
+        replies = iter(['1', 'n', 'k', 'k', '120', '11', '1', 'n', 'k', 'k', 'off', '11', 'y'])
         output = []
         result = config.interactive_choices(current, 205,
                     read=lambda _: next(replies), out=output.append)
@@ -277,8 +278,8 @@ class ConfigureTests(unittest.TestCase):
         current = config.existing_values(
             {'streaming': {'max_buffer_mib': 16}},
             tomllib.loads(config.REFERENCE.read_text()))
-        answers = iter(['2', 'k', 'n', 'k', 'k', 'k', 'k',
-                        '6', '95', 'k', 'k', '7', 'y'])
+        answers = iter(['7', '1', 'k', 'n', 'k', 'k', 'k', 'k',
+                        '7', '3', '95', 'k', 'k', '11', 'y'])
         changes = config.interactive_choices(current, 205,
                     read=lambda _: next(answers), out=lambda _: None)
         self.assertEqual(changes, {('metadata', 'read_cd_text'): False,
@@ -354,7 +355,7 @@ class CoverWizardTests(unittest.TestCase):
                                          tomllib.loads(config.REFERENCE.read_text()))
         ui_current = config.existing_ui_values({},
                                                tomllib.loads(config.UI_REFERENCE.read_text()))
-        replies = iter(['7', 'off', 'k', '75', '200', '9', 'y'])
+        replies = iter(['7', '5', 'off', 'k', '75', '200', '11', 'y'])
         changes = config.interactive_choices(current, 205, ui_current=ui_current,
                     read=lambda _: next(replies), out=lambda _: None)
         self.assertEqual(changes, {('ui.cover', 'mode'): 'off',
@@ -398,8 +399,8 @@ class CoverWizardTests(unittest.TestCase):
                                                tomllib.loads(config.UI_REFERENCE.read_text()))
         # First change the buffer, then the cover mode. Review refuses mixing;
         # return to streaming, use k to revert, then confirm the UI-only change.
-        answers = iter(['1', '', 'k', '7', 'off', 'k', 'k', 'k', '9',
-                        '1', 'k', 'k', '9', 'y'])
+        answers = iter(['2', '1', '', 'k', '7', '5', 'off', 'k', 'k', 'k', '11',
+                        '2', '1', 'k', 'k', '11', 'y'])
         output = []
         changes = config.interactive_choices(current, 205, ui_current=ui_current,
                    read=lambda _: next(answers), out=output.append)
@@ -478,7 +479,7 @@ class DisplayUiWizardTests(unittest.TestCase):
         current = config.existing_values({'streaming': {'max_buffer_mib': 16}},
                                          tomllib.loads(config.REFERENCE.read_text()))
         ui_current = config.existing_ui_values({}, tomllib.loads(config.UI_REFERENCE.read_text()))
-        replies = iter(['8', 'en', 'k', 'k', '9', 'y'])
+        replies = iter(['8', 'en', 'k', 'k', '11', 'y'])
         changes = config.interactive_choices(current, 205, ui_current=ui_current,
                    read=lambda _: next(replies), out=lambda _: None)
         self.assertEqual(changes, {('ui', 'language'): 'en'})

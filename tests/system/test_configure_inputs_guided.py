@@ -72,7 +72,7 @@ class MainWizardEntryTests(unittest.TestCase):
                                        tomllib.loads(main.REFERENCE.read_text()))
         tmp, path, original = GuidedInputPreviewTests().fixture()
         with tmp:
-            answers = iter(['i', '0', '0'])
+            answers = iter(['5', '0', '0'])
             self.assertIsNone(main.interactive_choices(
                 current, 128, interface_path=path,
                 read=lambda _: next(answers), out=lambda _: None))
@@ -86,7 +86,7 @@ class MainWizardEntryTests(unittest.TestCase):
         spec.loader.exec_module(main)
         current = main.existing_values({'streaming': {'max_buffer_mib': 16}},
                                        tomllib.loads(main.REFERENCE.read_text()))
-        answers = iter(['1', '128', 'k', 'i', '0'])
+        answers = iter(['2', '1', '128', 'k', '5', '0'])
         outputs = []
         self.assertIsNone(main.interactive_choices(
             current, 128, interface_path=Path('/should/not/be/read'),

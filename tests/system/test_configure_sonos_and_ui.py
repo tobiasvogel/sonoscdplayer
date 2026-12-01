@@ -57,7 +57,7 @@ def test_invalid_antialiasing_values_are_rejected(references, value):
 def test_sonos_menu_stages_decimal_seconds_and_diagnostics(references):
     player, _ = references
     current = wizard.existing_values({'streaming': {'max_buffer_mib': 16}}, player)
-    answers = iter(['3', 'k', 'nan', '31', '12.5', 'yes', 'inf', '-1', '0.5', '7', 'y'])
+    answers = iter(['3', '1', 'k', 'nan', '31', '12.5', 'yes', 'inf', '-1', '0.5', '11', 'y'])
     changes = wizard.interactive_choices(current, 100, read=lambda _: next(answers), out=lambda _: None)
     assert changes == {('sonos', 'request_timeout_seconds'): 12.5,
                        ('sonos', 'timing_diagnostics'): True,
@@ -74,7 +74,7 @@ def test_ui_menu_stages_antialiasing(references, tmp_path):
     ui_raw = '[ui]\nlanguage = "de" # keep\n'
     current = wizard.existing_values(tomllib.loads(raw), player)
     ui_current = wizard.existing_ui_values(tomllib.loads(ui_raw), ui)
-    answers = iter(['8', 'k', 'yes', 'k', '9', 'y'])
+    answers = iter(['8', 'k', 'yes', 'k', '11', 'y'])
     changes = wizard.interactive_choices(current, 100, ui_current=ui_current,
                                          read=lambda _: next(answers), out=lambda _: None)
     assert changes == {('ui', 'use_antialiasing'): True}

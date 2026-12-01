@@ -415,9 +415,26 @@ MATCHING_MENU_GROUP = ('Matching language packs and edition descriptors (player.
                              if s == 'metadata.matching' and kind == 'string_list'))
 PROVIDER_MENU_GROUP = ('CD metadata provider fallback (player.toml)',
                        tuple((s, k) for s, k, _, _ in FIELDS if s == 'metadata.gnudb'))
-# Letter shortcut preserves all existing numeric menu selections.
-PLAYER_ADVANCED_GROUP = ('Additional player settings (player.toml)',
-                         (('sonos', 'album_prefix'), ('service', 'shutdown_policy')))
+def configuration_sections(include_ui: bool):
+    """Return the numbered menu and its editable subgroups; empty groups are actions."""
+    sections = {
+        '1': ('Optical drive', (MENU_GROUPS[3],)),
+        '2': ('Audio and buffering', (MENU_GROUPS[0], MENU_GROUPS[4])),
+        '3': ('Sonos', (MENU_GROUPS[2], ('Album prefix', (('sonos', 'album_prefix'),)))),
+        '4': ('Display and screen configuration (read-only preflight)', ()),
+        '5': ('Buttons and rotary encoder (preview)', ()),
+        '6': ('LEDs and ambient light', (LED_MENU_GROUP,)),
+        '7': ('CD metadata and cover art', (MENU_GROUPS[1], PROVIDER_MENU_GROUP,
+                                            MENU_GROUPS[5], MATCHING_MENU_GROUP)),
+        '9': ('System and services', (('Shutdown behavior', (('service', 'shutdown_policy'),)),)),
+        '10': ('Diagnostics and hardware inventory (read-only)', ()),
+    }
+    if include_ui:
+        heading, groups = sections['7']
+        sections['7'] = heading, (*groups, UI_MENU_GROUP)
+        sections['8'] = ('User interface', (UI_LANGUAGE_GROUP,))
+    return dict(sorted(sections.items(), key=lambda item: int(item[0])))
+
 
 def ask(label: str, current: object, suggestion: object, kind: str,
         *, help_text: str = '', bounds=None, choices=(), read=input, out=print) -> object:
@@ -557,27 +574,20 @@ def interactive_choices(current, recommendation, *, parsed=None, ui_current=None
     current = {**current, **(ui_current or {})}
     staged = dict(current)
     fields = {(section, key): (label, kind) for section, key, label, kind in (*FIELDS, *UI_FIELDS)}
-    groups = (*MENU_GROUPS, UI_MENU_GROUP, UI_LANGUAGE_GROUP) if ui_current is not None else MENU_GROUPS
+    sections = configuration_sections(ui_current is not None)
+    finish = 11
     while True:
         out('\nSonosCDPlayer Configuration')
-        for n, (heading, _) in enumerate(groups, 1):
-            out(f'  {n}. {heading}')
-        finish = len(groups) + 1
-        out('  d. Display hardware inventory (read-only)')
-        out('  p. Display change preflight (read-only; switching blocked)')
-        out('  a. Additional player settings (player.toml)')
-        out('  l. LED outputs and ambient brightness (player.toml)')
-        out('  i. Button/encoder settings (separate interface.toml assistant)')
-        out('  m. Matching language packs and suffix lists (player.toml)')
-        out('  g. GnuDB metadata fallback settings (player.toml)')
+        for number, (heading, _) in sections.items():
+            out(f'  {number}. {heading}')
         out('')
         out(f'  {finish}. Review pending changes and finish')
         out('  0. Exit without applying changes')
         choice = read(f'Select a section [{finish}]: ').strip() or str(finish)
-        if choice.lower() == 'd':
+        if choice == '10':
             show_display_inventory(parsed or {}, interface_path=interface_path, out=out)
             continue
-        if choice.lower() == 'p':
+        if choice == '4':
             candidate = read('Display candidate [ssd1327/ssd1351/st7735s/sh1107]: ').strip().lower()
             if candidate not in ('ssd1327', 'ssd1351', 'st7735s', 'sh1107'):
                 out('Unknown display candidate; no action taken.')
@@ -611,11 +621,7 @@ def interactive_choices(current, recommendation, *, parsed=None, ui_current=None
             if answer in ('y', 'yes'):
                 return changes
             continue
-        if choice.lower() == 'a':
-            heading, group_fields = PLAYER_ADVANCED_GROUP
-        elif choice.lower() == 'l':
-            heading, group_fields = LED_MENU_GROUP
-        elif choice.lower() == 'i':
+        if choice == '5':
             if pending_changes(current, staged):
                 out('Finish or revert staged player/ui changes before opening the input assistant.')
                 continue
@@ -628,15 +634,25 @@ def interactive_choices(current, recommendation, *, parsed=None, ui_current=None
             spec.loader.exec_module(module)
             module.interactive_preview(interface_path, read=read, out=out)
             continue
-        elif choice.lower() == 'm':
-            heading, group_fields = MATCHING_MENU_GROUP
-        elif choice.lower() == 'g':
-            heading, group_fields = PROVIDER_MENU_GROUP
-        elif not choice.isdigit() or not 1 <= int(choice) <= len(groups):
-            out(f'Select a number from 0 to {finish}, or a/d/g/i/l/m/p.')
+        if choice not in sections:
+            out('Select one of the displayed menu numbers.')
             continue
+        heading, subgroups = sections[choice]
+        if len(subgroups) == 1:
+            heading, group_fields = subgroups[0]
         else:
-            heading, group_fields = groups[int(choice) - 1]
+            out(f'\n{heading}')
+            for number, (label, _) in enumerate(subgroups, 1):
+                out(f'  {number}. {label}')
+            out('  0. Back to main menu')
+            subchoice = read('Select a subsection [0]: ').strip() or '0'
+            if subchoice == '0':
+                continue
+            options = {str(n): group for n, group in enumerate(subgroups, 1)}
+            if subchoice not in options:
+                out('Select one of the displayed submenu numbers.')
+                continue
+            heading, group_fields = options[subchoice]
         out(f'\n{heading} (press k to keep the original value)')
         for field in group_fields:
             label, kind = fields[field]

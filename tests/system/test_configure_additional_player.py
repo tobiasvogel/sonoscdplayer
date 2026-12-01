@@ -42,14 +42,19 @@ class AdditionalPlayerSettingsTests(unittest.TestCase):
                                     'shutdown_policy', read=lambda _: next(answers),
                                     out=lambda _: None), 'leave_playing')
 
-    def test_letter_group_keeps_existing_menu_numbers(self):
-        self.assertEqual(wizard.PLAYER_ADVANCED_GROUP[1],
-                         (('sonos', 'album_prefix'), ('service', 'shutdown_policy')))
-        self.assertEqual(len(wizard.MENU_GROUPS), 6)
+    def test_numbered_menu_covers_every_editable_field_once(self):
+        for include_ui in (False, True):
+            sections = wizard.configuration_sections(include_ui)
+            actual = [field for _, groups in sections.values()
+                      for _, fields in groups for field in fields]
+            catalogue = (*wizard.FIELDS, *wizard.UI_FIELDS) if include_ui else wizard.FIELDS
+            expected = {(section, key) for section, key, _, _ in catalogue}
+            self.assertEqual(set(actual), expected)
+            self.assertEqual(len(actual), len(expected))
 
     def test_advanced_menu_stages_both_fields_without_apply(self):
         current = wizard.existing_values(self.parsed, self.reference)
-        answers = iter(['a', 'Tape: ', 'leave_playing', '7', 'y'])
+        answers = iter(['3', '2', 'Tape: ', '9', 'leave_playing', '11', 'y'])
         changes = wizard.interactive_choices(
             current, 100, parsed=self.parsed,
             read=lambda _: next(answers), out=lambda _: None)
