@@ -563,7 +563,6 @@ def interactive_choices(current, recommendation, *, parsed=None, ui_current=None
         for n, (heading, _) in enumerate(groups, 1):
             out(f'  {n}. {heading}')
         finish = len(groups) + 1
-        out(f'  {finish}. Review pending changes and finish')
         out('  d. Display hardware inventory (read-only)')
         out('  p. Display change preflight (read-only; switching blocked)')
         out('  a. Additional player settings (player.toml)')
@@ -571,6 +570,8 @@ def interactive_choices(current, recommendation, *, parsed=None, ui_current=None
         out('  i. Button/encoder settings (separate interface.toml assistant)')
         out('  m. Matching language packs and suffix lists (player.toml)')
         out('  g. GnuDB metadata fallback settings (player.toml)')
+        out('')
+        out(f'  {finish}. Review pending changes and finish')
         out('  0. Exit without applying changes')
         choice = read(f'Select a section [{finish}]: ').strip() or str(finish)
         if choice.lower() == 'd':

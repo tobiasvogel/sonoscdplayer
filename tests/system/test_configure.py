@@ -111,6 +111,27 @@ class ConfigureTests(unittest.TestCase):
         self.assertIsNone(config.interactive_choices(current, 205,
                     read=lambda _: next(replies), out=lambda _: None))
 
+    def test_review_and_exit_are_last_menu_entries(self):
+        import tomllib
+        current = config.existing_values(
+            {'streaming': {'max_buffer_mib': 16}},
+            tomllib.loads(config.REFERENCE.read_text()))
+        ui = config.existing_ui_values({}, tomllib.loads(config.UI_REFERENCE.read_text()))
+        for ui_current, finish in ((None, 7), (ui, 9)):
+            with self.subTest(finish=finish):
+                output = []
+                prompts = []
+                def read(prompt):
+                    prompts.append(prompt)
+                    return '0'
+                self.assertIsNone(config.interactive_choices(
+                    current, 205, ui_current=ui_current, read=read, out=output.append))
+                entries = [line for line in output if line.startswith('  ')]
+                self.assertEqual(entries[-2:], [
+                    f'  {finish}. Review pending changes and finish',
+                    '  0. Exit without applying changes'])
+                self.assertIn(f'Select a section [{finish}]: ', prompts)
+
     def test_review_must_be_confirmed(self):
         current = config.existing_values(
             {'streaming': {'max_buffer_mib': 16}},
