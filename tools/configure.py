@@ -26,6 +26,8 @@ LIMITS = (16, 512)
 FIELD_RANGES = {
     ('streaming', 'max_buffer_mib'): LIMITS,
     ('audio_startup', 'pcm_timeout_seconds'): (5, 120),
+    ('sonos', 'request_timeout_seconds'): (1, 30),
+    ('sonos', 'timing_threshold_seconds'): (0, 60),
     ('drive_power', 'keepalive_interval_seconds'): (3, 3600),
     ('drive_power', 'idle_spin_down_seconds'): (30, 86400),
     ('metadata.musicbrainz', 'timeout_seconds'): (1, 30),
@@ -51,6 +53,7 @@ UI_REFERENCE = ROOT / 'config' / 'ui.example.toml'
 UI_SERVICES = ('sonoscdplayer-player.service', 'sonoscdplayer-oled.service')
 UI_FIELDS = (
     ('ui', 'language', 'Interface language (de/en)', 'language'),
+    ('ui', 'use_antialiasing', 'Smooth display text edges', 'bool'),
     ('ui.text_input', 'extra_characters', 'Extra encoder text characters', 'extra_chars'),
     ('ui.cover', 'mode', 'Cover art mode (auto/on/off)', 'cover_mode'),
     ('ui.cover', 'max_dimension_px', 'Maximum cover dimension (pixels)', 'int'),
@@ -77,6 +80,9 @@ FIELDS = (
     ('metadata.matching', 'soft_suffixes', 'Soft edition suffixes (JSON list)', 'string_list'),
     ('metadata.matching', 'protected_suffixes', 'Protected edition suffixes (JSON list)', 'string_list'),
     ('sonos', 'use_queue', 'Use the Sonos queue', 'bool'),
+    ('sonos', 'request_timeout_seconds', 'Sonos SOAP request timeout (seconds)', 'float_range'),
+    ('sonos', 'timing_diagnostics', 'Enable Sonos timing diagnostics', 'bool'),
+    ('sonos', 'timing_threshold_seconds', 'Sonos timing log threshold (seconds)', 'float_range'),
     ('playback', 'continue', 'Continue to the next track', 'bool'),
     ('audio_startup', 'prebuffer_before_sonos', 'Prebuffer audio before Sonos starts', 'bool'),
     ('audio_startup', 'pcm_timeout_seconds', 'PCM startup timeout (seconds)', 'int'),
@@ -156,6 +162,8 @@ def existing_values(parsed: dict, reference: dict) -> dict[tuple[str, str], obje
                 or (kind == 'album_prefix' and not valid_album_prefix(value))
                 or (kind == 'https_url' and not valid_gnudb_endpoint(value))
                 or (kind == 'contact_email' and not valid_gnudb_contact(value))
+                or (kind == 'float_range' and (type(value) not in (int, float)
+                    or not bounds[0] <= value <= bounds[1]))
                 or (kind == 'float01' and (type(value) not in (int, float) or
                     not math.isfinite(value) or not 0 <= value <= 1))
                 or (kind == 'float_lux' and (type(value) not in (int, float) or
@@ -219,6 +227,7 @@ def existing_ui_values(parsed: dict, reference: dict) -> dict[tuple[str, str], o
         value = group.get(key, defaults.get(key))
         bounds = FIELD_RANGES.get((section, key))
         if ((kind == 'int' and (type(value) is not int or not bounds[0] <= value <= bounds[1]))
+                or (kind == 'bool' and type(value) is not bool)
                 or (kind == 'language' and (type(value) is not str or value not in ('de', 'en')))
                 or (kind == 'extra_chars' and not valid_extra_characters(value))
                 or (kind == 'cover_mode' and (type(value) is not str
@@ -304,6 +313,7 @@ def replace_values(raw: str, changes: dict[tuple[str, str], object]) -> str:
 FIELD_HELP = {
     ('ui', 'language'): ('Language in ui.toml. A language already selected on the '
                            'device is saved in ui.json and takes precedence.'),
+    ('ui', 'use_antialiasing'): ('Smooth text edges on the display; false keeps crisp pixels.'),
     ('ui.text_input', 'extra_characters'): ('Additional printable non-whitespace characters '
         'available for names entered with the encoder (not Wi-Fi passwords). '
         'Up to 64 characters; use - to clear the list.'),
@@ -325,6 +335,12 @@ FIELD_HELP = {
     ('ui.cover', 'jpeg_quality'): 'JPEG compression quality: 40..95.',
     ('ui.cover', 'budget_mb'): 'Maximum cover cache size: 1..10000 MB.',
     ('sonos', 'use_queue'): 'Add CD tracks to the Sonos queue so album and artist are visible.',
+    ('sonos', 'request_timeout_seconds'): ('SOAP connect/read timeout: 1..30 seconds; '
+                                          'not a total command deadline.'),
+    ('sonos', 'timing_diagnostics'): 'Log passive Sonos operation timings without extra requests.',
+    ('sonos', 'timing_threshold_seconds'): ('Log successful operations taking at least this '
+                                            'many seconds (0..60); failures are always logged '
+                                            'when timing diagnostics are enabled.'),
     ('playback', 'continue'): 'Automatically play the next CD track after one ends.',
     ('audio_startup', 'prebuffer_before_sonos'): (
         'Wait for initial CD audio before asking Sonos to start playback.'),
@@ -375,7 +391,8 @@ MENU_GROUPS = (
         ('metadata', 'enabled'), ('metadata', 'read_cd_text'),
         ('metadata', 'online_lookup'), ('metadata.musicbrainz', 'enabled'),
         ('metadata.musicbrainz', 'timeout_seconds'), ('metadata', 'auto_match'))),
-    ('Sonos', (('sonos', 'use_queue'),)),
+    ('Sonos', (('sonos', 'use_queue'), ('sonos', 'request_timeout_seconds'),
+               ('sonos', 'timing_diagnostics'), ('sonos', 'timing_threshold_seconds'))),
     ('CD drive and power management', (
         ('drive_power', 'enabled'), ('drive_power', 'strategy'),
         ('drive_power', 'keepalive_interval_seconds'), ('drive_power', 'idle_spin_down_seconds'))),
@@ -443,6 +460,15 @@ def ask(label: str, current: object, suggestion: object, kind: str,
             if value.lower() in choices:
                 return value.lower()
             out('Choose one of: ' + ', '.join(choices))
+        elif kind == 'float_range':
+            low, high = bounds
+            try:
+                number = float(value)
+            except ValueError:
+                number = float('nan')
+            if low <= number <= high:
+                return number
+            out(f'Enter a finite number from {low} to {high}.')
         elif kind == 'float01':
             if re.fullmatch(r'(?:0(?:\.\d+)?|1(?:\.0+)?)', value):
                 return float(value)

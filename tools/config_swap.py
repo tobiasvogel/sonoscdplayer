@@ -63,6 +63,11 @@ def compare(new, reference, prefix=()):
             conflicts += sub[1]
             extra += sub[2]
         elif type(new[key]) is not type(ref):
+            # These Sonos settings accept integer and decimal seconds at runtime.
+            if (here in (('sonos', 'request_timeout_seconds'),
+                         ('sonos', 'timing_threshold_seconds'))
+                    and type(ref) is float and type(new[key]) is int):
+                continue
             conflicts.append('.'.join(here))
     extra += ['.'.join(prefix + (key,)) for key in new if key not in reference]
     return sorted(missing), sorted(conflicts), sorted(extra)

@@ -457,7 +457,7 @@ class DisplayUiWizardTests(unittest.TestCase):
         current = config.existing_values({'streaming': {'max_buffer_mib': 16}},
                                          tomllib.loads(config.REFERENCE.read_text()))
         ui_current = config.existing_ui_values({}, tomllib.loads(config.UI_REFERENCE.read_text()))
-        replies = iter(['8', 'en', 'k', '9', 'y'])
+        replies = iter(['8', 'en', 'k', 'k', '9', 'y'])
         changes = config.interactive_choices(current, 205, ui_current=ui_current,
                    read=lambda _: next(replies), out=lambda _: None)
         self.assertEqual(changes, {('ui', 'language'): 'en'})
