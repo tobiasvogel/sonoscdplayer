@@ -421,7 +421,7 @@ def configuration_sections(include_ui: bool):
         '1': ('Optical drive', (MENU_GROUPS[3],)),
         '2': ('Audio and buffering', (MENU_GROUPS[0], MENU_GROUPS[4])),
         '3': ('Sonos', (MENU_GROUPS[2], ('Album prefix', (('sonos', 'album_prefix'),)))),
-        '4': ('Display and screen configuration (read-only preflight)', ()),
+        '4': ('Display and screen configuration (preview)', ()),
         '5': ('Buttons and rotary encoder (preview)', ()),
         '6': ('LEDs and ambient light', (LED_MENU_GROUP,)),
         '7': ('CD metadata and cover art', (MENU_GROUPS[1], PROVIDER_MENU_GROUP,
@@ -556,12 +556,116 @@ def review(current, staged, *, out=print):
     out('\nPending changes:')
     if not changes:
         out('  None (the installed configuration will remain unchanged).')
-    for section, key, _, _ in (*FIELDS, *UI_FIELDS):
+    for section, key in changes:
         field = section, key
-        if field in changes:
-            out(f'  {section}.{key}: {render_value(current[field])} '
-                f'-> {render_value(changes[field])}')
+        out(f'  {section}.{key}: {render_value(current[field])} '
+            f'-> {render_value(changes[field])}')
     return changes
+
+
+DISPLAY_GROUPS = (
+    ('Display controller', ('controller',)),
+    ('GPIO wiring (BCM)', ('dc_pin', 'rst_pin')),
+    ('Rotation and color order', ('rotation', 'color_order')),
+    ('SPI clock speed', ('spi_hz',)),
+    ('Brightness and ambient light', ('contrast', 'ambient_auto')),
+    ('Startup and shutdown behavior', ('adopt_boot_splash', 'preserve_on_exit')),
+    ('Display error recovery', ('recover_on_error',)),
+)
+DISPLAY_RANGES = {'dc_pin': (0, 27), 'rst_pin': (0, 27),
+                  'spi_hz': (100000, 8000000), 'contrast': (0, 255)}
+DISPLAY_LABELS = {'controller': 'Controller', 'dc_pin': 'DC pin (BCM)',
+                  'rst_pin': 'RESET pin (BCM)', 'rotation': 'Rotation (degrees)',
+                  'color_order': 'Color order', 'spi_hz': 'SPI clock (Hz)',
+                  'contrast': 'Contrast', 'ambient_auto': 'Automatic ambient brightness',
+                  'adopt_boot_splash': 'Adopt matching boot splash',
+                  'preserve_on_exit': 'Preserve frame on exit',
+                  'recover_on_error': 'Recover after SPI error'}
+
+
+def display_values(parsed):
+    """Use runtime defaults, not example wiring; validate the complete table."""
+    sys.path.insert(0, str(ROOT / 'src'))
+    from sonoscdplayer.hardware.displays.pins import DisplayPins
+    values = parsed.get('display', {})
+    if not isinstance(values, dict) or set(values) - set(DisplayPins.__dataclass_fields__):
+        raise ValueError('invalid [display] table')
+    config = DisplayPins(**values)
+    return {key: getattr(config, key) for key in DisplayPins.__dataclass_fields__}
+
+
+def display_choice(label, original, staged, choices, *, read, out):
+    while True:
+        value = read(f'{label} ({"/".join(map(str, choices))}) [{staged}] (k=keep): ').strip().lower()
+        if not value:
+            return staged
+        if value == 'k':
+            return original
+        for choice in choices:
+            if value == str(choice):
+                return choice
+        out('Choose one of the displayed values.')
+
+
+def display_preview(parsed, initial, *, interface_path=None, read=input, out=print):
+    """Edit an in-memory candidate only. No hardware or configuration writes."""
+    original = display_values(parsed)
+    staged = dict(initial)
+    out('Display changes are preview-only until screen deployment is integrated.')
+    out('SPI0/CE0 is fixed. Verify wiring with power disconnected.')
+    while True:
+        out('\nDisplay and screen configuration (preview)')
+        for number, (heading, _) in enumerate(DISPLAY_GROUPS, 1):
+            out(f'  {number}. {heading}')
+        out('  8. Display configuration preflight (read-only)')
+        out('  0. Back to main menu')
+        selection = read('Select a subsection [0]: ').strip() or '0'
+        if selection == '0':
+            return staged
+        if selection == '8':
+            target = read('Display candidate [ssd1327/ssd1351/st7735s/sh1107] '
+                          f'[{staged["controller"]}]: ').strip().lower() or staged['controller']
+            if target not in ('ssd1327', 'ssd1351', 'st7735s', 'sh1107'):
+                out('Unknown display candidate; no action taken.')
+                continue
+            bl = None
+            if target == 'st7735s':
+                value = read('Optional backlight BCM pin (blank=unknown): ').strip()
+                if value:
+                    if not value.isdecimal():
+                        out('Invalid BCM pin; no action taken.')
+                        continue
+                    bl = int(value)
+            show_display_preflight({**parsed, 'display': staged}, target,
+                                   interface_path=interface_path, backlight_pin=bl, out=out)
+            continue
+        if selection not in tuple(str(n) for n in range(1, len(DISPLAY_GROUPS) + 1)):
+            out('Select one of the displayed submenu numbers.')
+            continue
+        _, keys = DISPLAY_GROUPS[int(selection) - 1]
+        candidate = dict(staged)
+        for key in keys:
+            label = DISPLAY_LABELS[key]
+            choices = {'controller': ('ssd1327', 'ssd1351'),
+                       'rotation': (0,) if candidate['controller'] == 'ssd1327' else (0, 90, 180, 270),
+                       'color_order': ('rgb',) if candidate['controller'] == 'ssd1327' else ('rgb', 'bgr')}.get(key)
+            if choices is not None:
+                candidate[key] = display_choice(label, original[key], candidate[key], choices,
+                                                read=read, out=out)
+            else:
+                candidate[key] = ask(label, original[key], candidate[key],
+                                     'int' if key in DISPLAY_RANGES else 'bool',
+                                     bounds=DISPLAY_RANGES.get(key), read=read, out=out)
+        if candidate['controller'] == 'ssd1327' and selection == '1':
+            if candidate['rotation'] != 0 or candidate['color_order'] != 'rgb':
+                out('SSD1327 requires rotation 0 and RGB; these values will also change.')
+                if read('Accept these additional changes? [y/N]: ').strip().lower() not in ('y', 'yes'):
+                    continue
+                candidate.update(rotation=0, color_order='rgb')
+        try:
+            staged = display_values({'display': candidate})
+        except ValueError as exc:
+            out(f'Display configuration conflict: {exc}; previous selections kept.')
 
 
 def interactive_choices(current, recommendation, *, parsed=None, ui_current=None,
@@ -588,20 +692,17 @@ def interactive_choices(current, recommendation, *, parsed=None, ui_current=None
             show_display_inventory(parsed or {}, interface_path=interface_path, out=out)
             continue
         if choice == '4':
-            candidate = read('Display candidate [ssd1327/ssd1351/st7735s/sh1107]: ').strip().lower()
-            if candidate not in ('ssd1327', 'ssd1351', 'st7735s', 'sh1107'):
-                out('Unknown display candidate; no action taken.')
-                continue
-            bl = None
-            if candidate == 'st7735s':
-                value = read('Optional backlight BCM pin (blank=unknown): ').strip()
-                if value:
-                    if not value.isdecimal():
-                        out('Invalid BCM pin; no action taken.')
-                        continue
-                    bl = int(value)
-            show_display_preflight(parsed or {}, candidate, interface_path=interface_path,
-                                   backlight_pin=bl, out=out)
+            try:
+                original = display_values(parsed or {})
+                for key, value in original.items():
+                    current.setdefault(('display', key), value)
+                    staged.setdefault(('display', key), value)
+                initial = {key: staged[('display', key)] for key in original}
+                candidate = display_preview(parsed or {}, initial, interface_path=interface_path,
+                                            read=read, out=out)
+                staged.update({('display', key): value for key, value in candidate.items()})
+            except ValueError as exc:
+                out(f'Display configuration conflict: {exc}')
             continue
         if choice == '0':
             return None
@@ -681,6 +782,8 @@ def plan_update(changes, current, ui_current, *, player_path, ui_path, raw, ui_r
     path, original = (ui_path, ui_raw) if ui else (player_path, raw)
     updated = replace_values(original, ui_changes if ui else player_changes)
     updated_values = tomllib.loads(updated)
+    if not ui and any(section == 'display' for section, _ in player_changes):
+        display_values(updated_values)
     if not ui and any(section.startswith('led_outputs') for section, _ in player_changes):
         # Validate the COMPLETE staged LED config, not just individual fields.
         # Hardware pins are deliberately NOT editable here (BCM12/13 fixed).
@@ -832,12 +935,20 @@ def main(argv=None) -> int:
         if ('ui', 'language') in changes:
             print('Note: the language saved on the device in ui.json takes precedence over ui.toml. '
                   'Use the device language menu to change an existing saved selection.')
+        display_changed = any(section == 'display' for section, _ in changes)
+        if display_changed:
+            if args.apply:
+                raise ValueError('Display changes are preview-only until screen deployment is integrated; nothing changed.')
+            current.update({('display', key): value for key, value in display_values(parsed).items()})
         target_config, updated, target_reference, target_services = plan_update(
             changes, current, ui_current, player_path=args.config, ui_path=ui_path,
             raw=raw, ui_raw=ui_raw)
         if not args.apply:
-            print(f'Preview only: would update {target_config.name}; no files changed. '
-                  'Rerun with --apply to install.')
+            if display_changed:
+                print('Display preview only: no files changed. Applying is not yet supported.')
+            else:
+                print(f'Preview only: would update {target_config.name}; no files changed. '
+                      'Rerun with --apply to install.')
             return 0
         if not args.yes:
             if not sys.stdin.isatty() or input('Type APPLY to confirm: ').strip() != 'APPLY':
