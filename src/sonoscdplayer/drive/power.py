@@ -210,7 +210,7 @@ class DrivePowerManager:
     def tick(self, *, reader_active=False, playback_active=False,
              group_cleanup_pending=False):
         """Regular call from the worker: keepalive or idle spin-down when due."""
-        if reader_active or self.active_strategy != 'keepalive' or self.last_start is None:
+        if self.active_strategy != 'keepalive' or self.last_start is None:
             return
         policy = self.idle_policy
         now = self.clock()
@@ -219,6 +219,9 @@ class DrivePowerManager:
                 now, playback_active=playback_active, reader_active=reader_active,
                 group_cleanup_pending=group_cleanup_pending,
                 drive_ready=self.supported['start_stop_unit'])
+            # Account for active reading before returning without motor I/O.
+            if reader_active:
+                return
             if action == 'stop':
                 try:
                     # Never send STOP while a CD reader holds the device lock.
@@ -236,7 +239,7 @@ class DrivePowerManager:
                 return
             if not policy.keepalive_allowed(now):
                 return
-        if now - self.last_start < self.config['interval']:
+        if reader_active or now - self.last_start < self.config['interval']:
             return
         try:
             # Nonblocking lock; no overlapping cdparanoia reader.

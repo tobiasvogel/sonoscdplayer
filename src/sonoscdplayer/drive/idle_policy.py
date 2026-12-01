@@ -74,8 +74,12 @@ class IdleDrivePolicy:
 
     def idle_action(self, now, *, playback_active, reader_active,
                     group_cleanup_pending=False, drive_ready=True):
-        """Advise one STOP only when every local activity guard is clear."""
-        if playback_active or reader_active or group_cleanup_pending:
+        """Advise one STOP only when every local activity guard is clear.
+
+        group_cleanup_pending is accepted for compatibility, but remote
+        recovery is not local drive activity.
+        """
+        if playback_active or reader_active:
             self.last_activity = now
             return None
         if (not drive_ready or self.wake_fault_latched or self.spun_down or self.wake_in_progress

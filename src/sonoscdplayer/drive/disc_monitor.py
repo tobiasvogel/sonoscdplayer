@@ -35,7 +35,7 @@ def locally_idle_for_disc_io(controller) -> bool:
 
 
 def idle_for_disc_io(controller) -> bool:
-    """Stricter admission for new PLAY and existing power-management paths."""
+    """Stricter admission where resolved remote groups are also required."""
     return (locally_idle_for_disc_io(controller)
             and not controller._joined
             and not controller._group_uncertain)
