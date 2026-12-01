@@ -236,6 +236,35 @@ class QueueTests(unittest.TestCase):
     def test_stop_in_the_app_earlier_in_the_disc_keeps_the_track(self):
         self.assertEqual(self.end_of_disc(elapsed=198, track=2), 2)
 
+    def test_play_removes_entries_of_earlier_sessions_of_our_server(self):
+        # Left behind after a network failure; invisible in the Sonos app.
+        old = 'a' * 32
+        other_device = 'http://192.0.2.99:8765/session/{}/track/1.wav'.format(old)
+        queue = (FOREIGN, URL.format(old, 1), other_device, URL.format(old, 2),
+                 'http://192.0.2.10:8765/track/4.wav',            # before session addresses
+                 'http://192.0.2.10:8765/cover/x.jpg')            # not a track path
+        self.make(QueuePlayer(queue))
+        self.playing()
+        session = self.s.options['session_id']
+        self.assertEqual(self.p.uris(), [FOREIGN, other_device,
+                                         'http://192.0.2.10:8765/cover/x.jpg'] + block(session))
+
+    def test_stale_sweep_keeps_the_current_session(self):
+        from sonoscdplayer.sonos.track_metadata import remove_stale_streams
+        current = 'b' * 32
+        player = QueuePlayer((URL.format(current, 1), FOREIGN, URL.format('c' * 32, 3)))
+        self.assertEqual(remove_stale_streams(player, 'http://192.0.2.10:8765', current), 1)
+        self.assertEqual(player.uris(), [URL.format(current, 1), FOREIGN])
+
+    def test_stale_sweep_touches_nothing_when_the_queue_cannot_be_read(self):
+        from sonoscdplayer.sonos.track_metadata import remove_stale_streams
+        player = QueuePlayer((URL.format('c' * 32, 1),))
+        def broken(**_kw):
+            raise TimeoutError('speaker gone')
+        player.get_queue = broken
+        self.assertEqual(remove_stale_streams(player, 'http://192.0.2.10:8765', 'd' * 32), 0)
+        self.assertEqual(len(player.queue), 1)
+
     def test_foreign_takeover_is_still_an_error(self):
         self.make(QueuePlayer())
         self.playing()

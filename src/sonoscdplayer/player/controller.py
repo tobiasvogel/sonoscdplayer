@@ -37,7 +37,7 @@ from sonoscdplayer.sonos import groups
 from sonoscdplayer.sonos.network_config import ensure_queue_speaker_info
 from sonoscdplayer.sonos.network_timing import measure_network, read_grace_event, timed_network
 from sonoscdplayer.metadata.status_summary import status_metadata
-from sonoscdplayer.sonos.track_metadata import (DEFAULT_ALBUM_PREFIX, cover_route, didl_item, play_queue_position, playing_from_queue,
+from sonoscdplayer.sonos.track_metadata import (DEFAULT_ALBUM_PREFIX, cover_route, didl_item, play_queue_position, playing_from_queue, remove_stale_streams,
                             queue_allowed, queue_item_is_ours, remove_queue_block, track_didl)
 
 
@@ -769,6 +769,9 @@ class Controller:
         """Append every track as one block at the END of the queue, play the
         selected one. The user's own queue entries are never touched."""
         ensure_queue_speaker_info(player)
+        stale = remove_stale_streams(player, f'http://{host}:{self.port}', session_id)
+        if stale:
+            print(f'[player] removed {stale} queue entries of an earlier session', flush=True)
         tracks = list(self.state.track_numbers)
         urls = [track_stream_url(host, self.port, n, session_id=session_id) for n in tracks]
         first = None

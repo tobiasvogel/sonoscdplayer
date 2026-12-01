@@ -96,7 +96,9 @@ def test_cleanup_preserves_replaced_previous_session_entry(restarted_queue):
     assert not s.alive() and c.owned_url is None
 
 
-def test_orphaned_previous_block_stays_in_queue(make_controller):
+def test_orphaned_previous_block_is_removed_at_the_next_play(make_controller):
+    # Entries left behind (e.g. after a network failure) are invisible in the
+    # Sonos app; the next PLAY removes them, the user's own entries stay.
     c, p, s = make_controller(True)
     start(c, p)
     old = list(c._queue_block['urls'])
@@ -105,9 +107,9 @@ def test_orphaned_previous_block_stays_in_queue(make_controller):
     start(c, p)
     current = list(c._queue_block['urls'])
     assert set(old).isdisjoint(current)
-    assert p.uris() == [FOREIGN] + old + current
+    assert p.uris() == [FOREIGN] + current
     c.stop()
-    assert p.uris() == [FOREIGN] + old
+    assert p.uris() == [FOREIGN]
     assert not s.alive()
 
 

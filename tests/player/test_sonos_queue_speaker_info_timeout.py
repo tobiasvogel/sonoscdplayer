@@ -91,7 +91,8 @@ def test_cold_start_reads_info_before_queue_writes(session, timeout):
     controller, speaker, server = session
     controller.play()
     assert speaker.events[0] == ('info', timeout)
-    assert [event[0] for event in speaker.events] == ['info', 'add', 'add', 'add', 'play']
+    # 'browse': the sweep for entries of earlier sessions reads the queue first.
+    assert [event[0] for event in speaker.events] == ['info', 'browse', 'add', 'add', 'add', 'play']
     assert speaker.queue_plays == [0]
     assert controller.state.mode == Mode.STARTING and server.alive()
 

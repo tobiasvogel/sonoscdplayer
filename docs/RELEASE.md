@@ -19,8 +19,9 @@ The player status reply also carries it under `software` (`version`, and
 
 Run from the repository root on an up-to-date `main`.
 
-1. **Tests pass**, on a development machine and on the device:
-   `python3 -m pytest`
+1. **Tests pass**: the *tests* workflow on GitHub is green for the last
+   commit (Python 3.11 and 3.13, runs on every push), and on the device
+   `python3 -m pytest` passes too.
 2. **Device test done** for everything listed under *Unreleased* in the
    changelog that touches playback, buttons, display or network.
 3. **No private data**: no speaker names, Sonos UIDs, home paths, account

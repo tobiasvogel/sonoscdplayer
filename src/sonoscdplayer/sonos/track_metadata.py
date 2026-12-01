@@ -149,6 +149,49 @@ def remove_queue_item(player, entry):
         return False
 
 
+_OWN_STREAM_PATH = re.compile(r'/(?:session/(?P<session>[0-9a-f]{32})/)?track/[1-9][0-9]*\.wav')
+
+
+def remove_stale_streams(player, origin, keep_session):
+    """Remove queue entries of earlier sessions of our own track server.
+
+    ``origin`` is our server as ``http://<ip>:<port>``. An entry counts as
+    ours only if its address starts with that origin and its path is one of
+    our track paths; entries of the session ``keep_session`` stay. After a
+    network failure the player leaves its entries in the queue on purpose,
+    and the Sonos app does not list such entries, so a user cannot remove
+    them there. Every removal re-checks the position first; read errors end
+    the sweep without touching anything else.
+
+    Returns:
+        Number of entries removed.
+    """
+    prefix = origin.rstrip('/')
+    stale = []
+    start = 0
+    try:
+        while True:
+            page = player.get_queue(start=start, max_items=100)
+            for offset, item in enumerate(page or ()):
+                resources = getattr(item, 'resources', None) or ()
+                uri = getattr(resources[0], 'uri', None) if resources else None
+                if not isinstance(uri, str) or not uri.startswith(prefix + '/'):
+                    continue
+                match = _OWN_STREAM_PATH.fullmatch(uri[len(prefix):])
+                if match and match.group('session') != keep_session:
+                    stale.append((start + offset + 1, uri))
+            if not page or len(page) < 100:
+                break
+            start += len(page)
+    except Exception:
+        return 0
+    removed = 0
+    for entry in reversed(stale):           # last first: positions stay valid
+        if remove_queue_item(player, entry):
+            removed += 1
+    return removed
+
+
 def playing_from_queue(player, *, propagate_read_errors=False):
     """True if the speaker currently plays from its Sonos queue.
 

@@ -6,6 +6,13 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- PLAY removes queue entries that an earlier session of this player left in
+  the Sonos queue (for example after a network failure). The Sonos app does
+  not list these entries, so they could not be removed there. Only entries
+  with this player's own stream address are touched.
+- The tests run automatically on GitHub for every push and pull request
+  (Python 3.11 and 3.13).
+
 ## 0.9.0 – 2026-12-01
 
 First release with a version tag. The device plays audio CDs on Sonos and
