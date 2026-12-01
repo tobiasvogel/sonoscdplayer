@@ -42,7 +42,7 @@ def _assert_local_abort(controller, speaker, server):
     assert server.starts == [1]
 
 
-def test_w15c_expired_read_grace_skips_queue_cleanup(capsys):
+def test_expired_read_grace_skips_queue_cleanup(capsys):
     controller, speaker, server = _queued_controller()
     original_queue = speaker.queue.copy()
     capsys.readouterr()
@@ -57,7 +57,7 @@ def test_w15c_expired_read_grace_skips_queue_cleanup(capsys):
     assert 'manual removal' in log
 
 
-def test_w15c_startup_deadline_with_failed_read_skips_queue_cleanup():
+def test_startup_deadline_with_failed_read_skips_queue_cleanup():
     speaker, server = QueuePlayer(), FakeServer()
     controller = Controller(PlayerState().disc_loaded((1, 2, 3)),
                             speaker.uid, '192.0.2.10', 8765, server,
@@ -79,7 +79,7 @@ def test_w15c_startup_deadline_with_failed_read_skips_queue_cleanup():
     assert len(speaker.queue) == 3
 
 
-def test_w15c_network_abort_publishes_released_state_with_pending_group():
+def test_network_abort_publishes_released_state_with_pending_group():
     controller, speaker, server = _queued_controller()
     member = SimpleNamespace(uid='TEST_MEMBER', unjoin=Mock())
     speaker.group.members.append(member)
@@ -105,7 +105,7 @@ def test_w15c_network_abort_publishes_released_state_with_pending_group():
     assert state['sonos']['group_cleanup_pending'] is True
 
 
-def test_w15c_recovered_read_grace_keeps_queue_session():
+def test_recovered_read_grace_keeps_queue_session():
     controller, speaker, server = _queued_controller()
     block = controller._queue_block
     with patch(CLOCK) as clock, patch(CLEANUP) as cleanup:
@@ -123,7 +123,7 @@ def test_w15c_recovered_read_grace_keeps_queue_session():
     assert speaker.stops == 0
 
 
-def test_w15c_normal_stop_still_cleans_queue():
+def test_normal_stop_still_cleans_queue():
     controller, speaker, server = _queued_controller()
     block = controller._queue_block
     with patch(CLEANUP, return_value=3) as cleanup:
@@ -135,7 +135,7 @@ def test_w15c_normal_stop_still_cleans_queue():
     assert speaker.stops == 1
 
 
-def test_w15c_foreign_uri_error_still_attempts_normal_queue_cleanup():
+def test_foreign_uri_error_still_attempts_normal_queue_cleanup():
     controller, speaker, server = _queued_controller()
     block = controller._queue_block
     speaker.uri = 'http://foreign.example/track.wav'
@@ -145,7 +145,7 @@ def test_w15c_foreign_uri_error_still_attempts_normal_queue_cleanup():
     cleanup.assert_called_once_with(speaker, block)
 
 
-def test_w15c_new_play_never_retries_abandoned_queue_block():
+def test_new_play_never_retries_abandoned_queue_block():
     controller, speaker, server = _queued_controller()
     with patch(CLEANUP, return_value=0) as cleanup:
         _expire_grace(controller, speaker)

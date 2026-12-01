@@ -6,6 +6,80 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+## 0.9.0 – 2026-12-01
+
+First release with a version tag. The device plays audio CDs on Sonos and
+is operated with buttons, rotary encoder and display, or from a browser in
+the local network.
+
+### Functions
+
+- Plays an audio CD on Sonos speakers in the local network, alone or as a
+  group; speaker selection is kept across restarts.
+- The whole CD is added as one block to the Sonos queue: the Sonos app
+  shows all tracks, skipping in the app works and the player follows; the
+  next track is read ahead into RAM. With shuffle/repeat or
+  `use_queue = false` each track is set directly.
+- Pause and resume continue from RAM where possible.
+- Track titles, artists (per track on compilations), album and cover from
+  CD-TEXT and MusicBrainz, cached locally.
+- 128×128 OLED with menus for speakers, network, language and POWER;
+  notices; optional cover. Status LEDs for power and network.
+- WLAN setup through a hotspot or directly at the device (network list,
+  password entry).
+- Player errors can be cleared at the device: STOP clears, PLAY retries;
+  a start that never begins playing is given up after 30 s.
+- Ambient light sensor (APDS9306) for LED and OLED brightness; the sensor
+  service reports missing or stale values instead of old ones.
+- Configuration in `/etc/sonoscdplayer/`, systemd units rendered from the
+  repository.
+- Web client on port 8081 in the local network (own service
+  `sonoscdplayer-web`): status of the inserted CD and of the playback,
+  transport buttons, editing album, artist and track titles, choosing among
+  several MusicBrainz editions, uploading and replacing covers, the stored
+  CD library and cover storage, and device, input and system settings.
+  Settings changed there are stored in `/var/lib/sonoscdplayer/`, never in
+  `/etc`. A small JSON API for own interfaces is described in
+  [docs/WEB_CLIENT_API.md](docs/WEB_CLIENT_API.md).
+- SSD1351 RGB OLED (128×128) as an alternative to the SSD1327; the display is
+  chosen in `[display]` in `player.toml` (see
+  [docs/DISPLAY_CONFIGURATION.md](docs/DISPLAY_CONFIGURATION.md)).
+- GnuDB as an optional second metadata source after MusicBrainz, off by
+  default (`[metadata.gnudb] enabled`); only a single match whose table of
+  contents fits the CD is used, and CD-TEXT always comes first. The origin
+  of every name (CD-TEXT, MusicBrainz, GnuDB, edited by hand) is stored.
+  GnuDB answers only with a valid contact address
+  (`[metadata.gnudb] contact_email`).
+- Configuration wizard `tools/configure.py` for all three files, with checks
+  for GPIO conflicts and a preview of the input settings.
+
+### Known limitations
+
+- Rarely, the first PLAY after a restart of the player service hangs when a
+  track other than 1 is selected; only a restart helps. Not reproducible
+  since 2026-11-21. Workaround: `[sonos] use_queue = false` in `player.toml`
+  (tracks are then set one by one).
+- A stop that Sonos reports in the middle of the CD ends the CD playback,
+  because the player cannot tell it apart from STOP in the Sonos app.
+- The Sonos app shows title, artist and album of the CD, but no cover, and
+  it does not list the CD's tracks in its queue view (it hides every entry
+  with a plain web address, whatever the format). With another song in the
+  queue the app reports that it cannot find the current song. Playback,
+  skipping in the app and the cleanup of the queue work. A Sonos music
+  service (SMAPI) would avoid this, but on S2 it cannot be run locally.
+- GnuDB stays off until SonosCDPlayer is registered with GnuDB for
+  automated queries.
+- The web client has no login yet and is meant for the local network only;
+  do not forward port 8081 to the Internet. Its API is experimental.
+- Only SSD1327 and SSD1351 are connected to the player. The SH1107 and
+  ST7735S drivers are test programs only; the four-colour e-paper module is
+  unsuitable.
+- Updating from an earlier checkout needs the systemd units rendered and
+  installed again (new web service) and the Python packages from
+  `requirements.txt`; see [docs/RELEASE.md](docs/RELEASE.md).
+
+### Changes since the first numbered state (2026-11-18)
+
 - STOP on the device or in the web client selects track 1 again, like on a
   CD player; pressed while already stopped it only does that, without
   waking the drive. A stop reported by Sonos in the middle of the CD keeps
@@ -160,28 +234,26 @@ All notable changes for users of SonosCDPlayer. The version number is in
   them up again.
 - Cover store limited to 100 MB by default; cover JPEG quality configurable
   in `ui.toml`.
-
-## 0.9.0 – 2026-11-18
-
-First numbered version. It describes the state that has been tested on the
-device up to this date.
-
-- Plays an audio CD on Sonos speakers in the local network, alone or as a
-  group; speaker selection is kept across restarts.
-- The whole CD is added as one block to the Sonos queue: the Sonos app
-  shows all tracks, skipping in the app works and the player follows; the
-  next track is read ahead into RAM. With shuffle/repeat or
-  `use_queue = false` each track is set directly.
-- Pause and resume continue from RAM where possible.
-- Track titles, artists (per track on compilations), album and cover from
-  CD-TEXT and MusicBrainz, cached locally.
-- 128×128 OLED with menus for speakers, network, language and POWER;
-  notices; optional cover. Status LEDs for power and network.
-- WLAN setup through a hotspot or directly at the device (network list,
-  password entry).
-- Player errors can be cleared at the device: STOP clears, PLAY retries;
-  a start that never begins playing is given up after 30 s.
-- Ambient light sensor (APDS9306) for LED and OLED brightness; the sensor
-  service reports missing or stale values instead of old ones.
-- Configuration in `/etc/sonoscdplayer/`, systemd units rendered from the
-  repository.
+- Each PLAY uses its own stream address (`/session/<id>/track/<n>.wav`).
+  Sonos keeps a track's length per address, so after a change of CD it
+  showed the times of the previous one. Entries of an earlier session that
+  were not removed now answer 404 instead of playing the new CD.
+- The track length shown on the display and given to Sonos comes from the
+  CD itself first.
+- A missing cover is shown as a blank disc.
+- After a Sonos or network outage: EJECT and the reading of a new CD no
+  longer wait for a pending group cleanup; PLAY from the error state
+  releases a verified, stopped leftover group of the player's own speakers;
+  slowly reported group changes are waited for without weakening the
+  release checks; after a network read failure the player no longer blocks
+  on cleaning the Sonos queue.
+- The drive also spins down in the error state after the configured delay.
+- New coloured logo on the start and shutdown screens; notices have a pure
+  black background.
+- The player recovers from a damaged settings or cover-settings file
+  instead of failing, checks the permissions of its drive lock directory at
+  start and corrects them, and starts its control socket even without a
+  connected drive.
+- A USB drive that disconnects while it is being enumerated is identified
+  correctly once it is back.
+- 3D-printable enclosure parts added.

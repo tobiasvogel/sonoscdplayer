@@ -50,7 +50,7 @@ OLD=$(git rev-parse --short HEAD)
 git fetch --tags && git checkout v<number>      # or: git pull on main
 python3 -m pytest
 git diff --stat $OLD..HEAD -- systemd tools/render_runtime_units.py \
-    src/native/apds9306 config
+    src/native/apds9306 config requirements.txt
 ```
 
 The last command shows what needs more than a restart:
@@ -59,14 +59,29 @@ The last command shows what needs more than a restart:
 |---|---|
 | `systemd/` or `tools/render_runtime_units.py` | Render the units again and install them (see [Configuration](CONFIGURATION.md)) |
 | `src/native/apds9306/…` | Rebuild the sensor service: `make service && sudo make install` in its `service/` directory |
+| `requirements.txt` | Install the Python packages again: `<venv>/bin/python -m pip install -r requirements.txt` (the virtual environment created by `scripts/setup.sh`) |
 | `config/*.example.toml` | Compare with `/etc/sonoscdplayer/*.toml`; new options have defaults, so this is only needed to use them |
 
 Then restart the services and check the version:
 
 ```sh
-sudo systemctl restart sonoscdplayer-player sonoscdplayer-led sonoscdplayer-oled sonoscdplayer-buttons
+sudo systemctl restart sonoscdplayer-player sonoscdplayer-led sonoscdplayer-oled sonoscdplayer-buttons sonoscdplayer-web
 (cd src && python3 -m sonoscdplayer.system.version)
 ```
+
+### Updating to 0.9.0
+
+Coming from a checkout before 0.9.0, all three extra steps are needed once:
+
+1. Render the units again and install them, including the new
+   `sonoscdplayer-web.service`; enable it with
+   `sudo systemctl enable --now sonoscdplayer-web`.
+2. Install the Python packages from `requirements.txt`.
+3. Compare the configuration with the examples. New and optional:
+   `[display]` (only needed for the SSD1351), `[metadata.gnudb]` (off by
+   default). `python3 tools/configure.py` shows and checks all settings.
+
+The web client is then at `http://<device>:8081/` in the local network.
 
 **Back to the previous version:** `git checkout <previous tag or $OLD>`,
 undo the extra steps from the table if any were needed, restart the

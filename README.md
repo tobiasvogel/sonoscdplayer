@@ -24,6 +24,7 @@ Current capabilities include:
 - **Disc management:** Detect disc changes, handle verified USB drive reconnection, and eject discs using a physical button on tested hardware.
 - **CD metadata and artwork:** Read CD-TEXT, retrieve MusicBrainz metadata, and store metadata and cover images in a local cache.
 - **Wi-Fi setup:** Configure a network on the device or through a temporary setup hotspot.
+- **Web client:** Status, playback buttons, metadata and cover editing, CD library and settings in a browser in the local network.
 - **System services:** Run the player and hardware interfaces through local services with configurable behaviour.
 
 These foundations are implemented, but not every feature is enabled by default or validated across different hardware combinations. First-time setup, some device controls, broader hardware compatibility, and long-term reliability still require additional work.
@@ -150,6 +151,8 @@ SonosCDPlayer uses **TOML configuration files** for software and hardware settin
 
 The active configuration lives in **`/etc/sonoscdplayer/`** (`player.toml`, `interface.toml`, `ui.toml`); all services and tools read it from there. The repository files above are templates only. `tools/install_config.py` creates the files from the templates or migrates an existing configuration. See [Configuration files and location](docs/CONFIGURATION.md).
 
+The configuration wizard `python3 tools/configure.py` shows and checks every setting of the three files. Settings changed in the device menu or in the web client are stored separately in `/var/lib/sonoscdplayer/`; the services never write to `/etc`.
+
 A configuration update utility offers dry-run checks, structural validation against an optional reference, backup creation, and rollback support. Perform service-affecting updates while the player is idle. See [Updating the player configuration](docs/CONFIG_UPDATE.md).
 
 To join a Wi-Fi network, use the device menu to select a network and enter its password, or hold CONNECT for 10 seconds to open a temporary setup hotspot with a web page. Both methods have been tested on reference hardware; additional failure and timeout scenarios remain open. See [Wi-Fi setup](docs/NETWORK_SETUP.md).
@@ -185,6 +188,7 @@ The roadmap distinguishes working foundations from features still under developm
 - [x] Verify optical-drive idle spin-down and wake-up using a powered USB hub on reference hardware.
 - [x] Implement and hardware-test CD-TEXT, MusicBrainz lookup, and local metadata and cover caching.
 - [x] Implement and hardware-test device-based Wi-Fi selection and setup hotspot.
+- [x] Implement and hardware-test the web client for status, metadata, covers and settings.
 
 ### Work in progress and planned features
 
@@ -209,6 +213,7 @@ Additional documentation is available in the [`docs/`](docs/) directory.
 | [Configuration updates](docs/CONFIG_UPDATE.md) | TOML configuration checks, replacement, and rollback |
 | [Display languages and translations](docs/I18N.md) | Language selection and adding translations |
 | [Wi-Fi setup](docs/NETWORK_SETUP.md) | Joining a new Wi-Fi network through the setup hotspot |
+| [Web client API](docs/WEB_CLIENT_API.md) | The web client on port 8081 and its JSON API for own interfaces |
 | [Power button](docs/POWER_BUTTON.md) | Power controls, permissions, and activation |
 | [Shutdown and restart screens](docs/SHUTDOWN_SCREENS.md) | OLED screens while shutting down or restarting, installation, optional exitrd |
 | [Status LEDs](docs/STATUS_LEDS.md) | Meaning of the power and connection (network) LEDs |

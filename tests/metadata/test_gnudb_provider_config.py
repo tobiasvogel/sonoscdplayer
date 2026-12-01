@@ -16,7 +16,7 @@ spec.loader.exec_module(wizard)
 
 class ProviderConfigurationTests(unittest.TestCase):
     def test_default_without_optional_section(self):
-        self.assertEqual(gnudb_settings_from_config({}), (True, 5, ENDPOINT))
+        self.assertEqual(gnudb_settings_from_config({}), (False, 5, ENDPOINT))
 
     def test_disabled_and_custom_https_endpoint(self):
         endpoint = 'https://example.org/cddb.cgi'

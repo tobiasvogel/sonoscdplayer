@@ -1,4 +1,4 @@
-"""W15b recovery: tolerate stale views, never authorize a stale unjoin."""
+"""Group recovery: tolerate stale views, never authorize a stale unjoin."""
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
 

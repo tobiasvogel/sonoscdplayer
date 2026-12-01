@@ -42,7 +42,7 @@ def gnudb_settings_from_config(metadata):
         raise ValueError('metadata.gnudb must be a table')
     if set(section) - {'enabled', 'timeout_seconds', 'endpoint', 'contact_email'}:
         raise ValueError('unknown metadata.gnudb setting')
-    enabled = section.get('enabled', True)
+    enabled = section.get('enabled', False)
     timeout = section.get('timeout_seconds', 5)
     endpoint = section.get('endpoint', GNUDB_ENDPOINT)
     if type(enabled) is not bool or type(timeout) is not int or not 1 <= timeout <= 30:

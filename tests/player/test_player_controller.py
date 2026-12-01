@@ -61,7 +61,7 @@ class TestController(unittest.TestCase):
         self.playing(); self.c.stop(); self.assertEqual(self.p.stops,1)
         self.assertEqual(self.c.state.mode,Mode.STOPPED)
     def test_own_stop_goes_back_to_track_one(self):
-        # D-006: like a CD player, STOP starts the disc from the beginning.
+        # Like a CD player, STOP starts the disc from the beginning.
         self.c.apply_command('next'); self.c.apply_command('next')
         self.playing(); self.c.stop()
         self.assertEqual((self.c.state.mode, self.c.state.selected_track), (Mode.STOPPED, 1))

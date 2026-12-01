@@ -201,7 +201,7 @@ def test_playback_group_store_round_trip(tmp_path):
 
 
 def test_group_made_in_the_app_is_not_split_because_it_matches_the_selection(topo):
-    """Audit SON-001: an idle app group A+B+C, old selection A+B+C, new
+    """An idle app group A+B+C, old selection A+B+C, new
     selection A alone. Matching UIDs are no proof of a leftover: only A leaves."""
     topo.leaders.update({'B': 'A', 'C': 'A'})
     selection, controller = selection_with_verify(topo)     # remembers no group

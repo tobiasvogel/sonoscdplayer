@@ -237,7 +237,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertFalse(self.player._group_uncertain)
 
     def test_recovery_updates_the_stored_playback_group(self):
-        """Audit SON-002: after recovery the store must not keep old members."""
+        """After recovery the store must not keep old members."""
         saved = []
         self.player.group_store = SimpleNamespace(save=saved.append, load=lambda: frozenset())
         self.start()

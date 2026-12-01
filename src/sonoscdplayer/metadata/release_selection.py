@@ -57,7 +57,7 @@ def release_detail(candidate):
 
 
 def selected_metadata(cdtext_local: LocalDiscMetadata, candidate):
-    """D-128–130: map by track number, clear obsolete automatic names.
+    """Map by track number, clear obsolete automatic names.
 
     Protect CD-TEXT (not the prior automatic cache) and preserve TOC-derived
     track numbers, durations, ISRCs and MCN. Explicit manual field overrides
