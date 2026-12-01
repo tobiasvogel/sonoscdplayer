@@ -123,8 +123,14 @@ class SafeButtonPolicyTests(unittest.TestCase):
         for mode in ('PLAYING', 'PAUSED'):
             self.assertEqual(plan_stop(
                 snapshot(mode, owned=True, active=True), target()), 'stop')
+        # Stopped with nothing of ours on Sonos: STOP only selects track 1.
+        for selected in (True, False):
+            self.assertEqual(plan_stop(
+                snapshot('STOPPED', owned=False, active=False), target(selected)), 'stop')
         for mode, owned, active, pending, selected in (
-                ('STOPPED', False, False, False, True),
+                ('STOPPED', False, False, True, True),
+                ('STOPPED', True, False, False, True),
+                ('STOPPED', False, True, False, True),
                 ('PLAYING', False, True, False, True),
                 ('PAUSED', True, False, False, True),
                 ('PLAYING', True, True, True, True),
@@ -411,12 +417,19 @@ class ExecuteTests(unittest.TestCase):
     def test_stop_blocks_when_unowned_or_cleanup_pending(self):
         for snap in (status_reply('PLAYING', False, True),
                      status_reply('PLAYING', True, True, pending=True),
-                     status_reply('STOPPED', False, False)):
+                     status_reply('STOPPED', False, False, pending=True)):
             with self.subTest(snap=snap):
                 sends = []
                 run_one(lambda path, cmd: snap if cmd == 'status' else target(),
                         lambda *args: sends.append(args), action='stop')
                 self.assertEqual(sends, [])
+
+    def test_stop_while_stopped_goes_back_to_track_one(self):
+        sends = []
+        run_one(lambda path, cmd: status_reply('STOPPED', False, False)
+                if cmd == 'status' else target(False),
+                lambda *args: sends.append(args), action='stop')
+        self.assertEqual(sends, [('/not-a-socket', 'stop', None)])
 
     def test_stop_sender_timeout_does_not_retry(self):
         sends = []
@@ -872,6 +885,11 @@ class EjectPolicyTests(unittest.TestCase):
     def test_idle_ready_permitted_without_target(self):
         self.assertEqual(plan_eject(eject_snapshot()), 'eject')
 
+    def test_released_error_with_pending_group_permits_candidate_eject(self):
+        self.assertEqual(plan_eject(eject_snapshot(mode='ERROR', pending=True)), 'eject')
+        self.assertIsNone(plan_eject(eject_snapshot(mode='ERROR', owned=True, pending=True)))
+        self.assertIsNone(plan_eject(eject_snapshot(mode='ERROR', active=True, pending=True)))
+
     def test_fail_closed(self):
         bad = [
             eject_snapshot(mode='PLAYING', owned=True, active=True),
@@ -890,8 +908,7 @@ class EjectPolicyTests(unittest.TestCase):
         s = eject_snapshot()
         s['state']['schema_version'] = 2
         self.assertIsNone(plan_eject(s))
-        # A pending group cleanup is decided by the player (it releases an
-        # idle group of its own speakers first).
+        # Pending remote cleanup is independent of verified local EJECT.
         self.assertEqual(plan_eject(eject_snapshot(pending=True)), 'eject')
         s = eject_snapshot()
         s['state']['sonos']['owned'] = 0
@@ -976,9 +993,27 @@ class EjectDriveTests(unittest.TestCase):
         self.assertEqual(self.ctrl.disc_status.mode, DiscMode.EJECTED)
         self.assertIsNone(self.ctrl.owned_url)
 
+    def test_pending_group_does_not_block_local_eject_or_contact_sonos(self):
+        for mode in (Mode.STOPPED, Mode.ERROR):
+            with self.subTest(mode=mode):
+                self.setUp()
+                if mode == Mode.ERROR:
+                    self.ctrl.state = self.ctrl.state.failed('network lost')
+                members = {'member': object()}
+                self.ctrl._joined = members
+                self.ctrl._group_uncertain = True
+                self.ctrl.resolve_idle_group = Mock(side_effect=AssertionError('Sonos I/O'))
+                self.assertTrue(self.invoke())
+                self.ctrl.resolve_idle_group.assert_not_called()
+                self.actuate.assert_called_once_with(DEVICE)
+                self.assertEqual(self.ctrl.state.mode, Mode.NO_DISC)
+                self.assertEqual(self.ctrl.disc_status.mode, DiscMode.EJECTED)
+                self.assertIs(self.ctrl._joined, members)
+                self.assertTrue(self.ctrl._group_uncertain)
+
     def test_reject_active_and_unsettled_states(self):
         for state in ('playing', 'paused', 'starting', 'owned', 'player',
-                      'server', 'reader', 'joined', 'uncertain'):
+                      'server', 'reader'):
             with self.subTest(state=state):
                 self.setUp()
                 if state in ('playing', 'paused', 'starting'):
@@ -993,10 +1028,6 @@ class EjectDriveTests(unittest.TestCase):
                     self.ctrl.server.running = True
                 elif state == 'reader':
                     self.ctrl.server.reading = True
-                elif state == 'joined':
-                    self.ctrl._joined = {'member': object()}
-                else:
-                    self.ctrl._group_uncertain = True
                 with self.assertRaises(RuntimeError):
                     self.invoke()
                 self.actuate.assert_not_called()

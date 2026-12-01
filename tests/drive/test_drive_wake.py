@@ -1510,6 +1510,7 @@ class ServeFakeController:
         )
         self.disc_status = None
         self.owned_url = None
+        self.player = None
         self._joined = False
         self._group_uncertain = False
         self.status_hook = None

@@ -38,10 +38,14 @@ class IdleDrivePolicyTests(unittest.TestCase):
                 self.assertIsNone(p.idle_action(600, playback_active=playing, reader_active=reading))
                 self.assertIsNone(p.idle_action(601, playback_active=False, reader_active=False))
 
-    def test_unknown_drive_or_cleanup_blocks_stop(self):
+    def test_unknown_drive_blocks_stop(self):
         p = IdleDrivePolicy()
         self.assertIsNone(p.idle_action(600, playback_active=False, reader_active=False, drive_ready=False))
-        self.assertIsNone(p.idle_action(600, playback_active=False, reader_active=False, group_cleanup_pending=True))
+
+    def test_remote_cleanup_does_not_block_local_stop(self):
+        p = IdleDrivePolicy()
+        self.assertEqual(p.idle_action(600, playback_active=False, reader_active=False,
+                                       group_cleanup_pending=True), 'stop')
 
     def test_stop_failure_does_not_claim_asleep_or_immediately_retry(self):
         p = IdleDrivePolicy()
@@ -207,6 +211,24 @@ class PowerManagerTests(unittest.TestCase):
             p.tick(reader_active=True)
         self.assertNotIn('--stop', [a[1] for a in commands])
         self.assertFalse(p.idle_policy.spun_down)
+
+    def test_reader_activity_restarts_idle_deadline_without_motor_io(self):
+        p, now, commands = self.make_manager()
+        with mock.patch('sonoscdplayer.drive.power.drive_lock', side_effect=unlocked):
+            now[0] = 400
+            p.tick(reader_active=True)
+            self.assertEqual(commands, [])
+            self.assertEqual(p.idle_policy.last_activity, 400)
+            now[0] = 699
+            p.tick(group_cleanup_pending=True)
+            self.assertNotIn('--stop', [a[1] for a in commands])
+            now[0] = 700
+            p.tick(group_cleanup_pending=True)
+            now[0] = 701
+            p.tick(group_cleanup_pending=True)
+        self.assertTrue(p.idle_policy.spun_down)
+        self.assertEqual([a[1] for a in commands].count('--stop'), 1)
+        self.assertEqual(commands[-1][1], '--stop')
 
     def test_wake_requires_verified_disc_and_does_not_repeat_start(self):
         p, now, commands = self.make_manager()

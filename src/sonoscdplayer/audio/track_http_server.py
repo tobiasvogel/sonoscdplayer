@@ -3,7 +3,8 @@
 
 The player starts it as a child process (see audio/track_server_process.py).
 A cdparanoia process reads the track into a PCMRing; Sonos fetches
-``/track/<n>.wav`` and gets a WAV header followed by the PCM. If Sonos asks
+a session-scoped track URL (or a standalone ``/track/<n>.wav`` URL) and gets
+a WAV header followed by the PCM. If Sonos asks
 for a position that is no longer in RAM, the track is read again from the
 CD at that position. A request that conflicts with an active reader gets
 409. Nothing is written to disk and no Sonos command is sent from here.
@@ -22,6 +23,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 from sonoscdplayer.audio.table_of_contents import read_toc
+from sonoscdplayer.audio.track_server_process import track_stream_path
 from sonoscdplayer.drive.drive_lock import drive_lock
 from sonoscdplayer.audio.pcm_ring_buffer import PCMRing, StreamingConfig, BufferTimeout, BufferClosed, DataExpired, ReaderRemoved
 
@@ -571,15 +573,16 @@ def load_cover(path):
 
 
 class TrackServer(ThreadingHTTPServer):
-    """Serves one track under /track/<n>.wav (plus the optional cover)."""
+    """Serves one track in the current session (plus the optional cover)."""
     daemon_threads = True
     allow_reuse_address = True
     ORPHAN_GRACE_SECONDS = 0.75
 
-    def __init__(self, addr, stream, track, cover=None):
+    def __init__(self, addr, stream, track, cover=None, *, session_id=None):
         self.stream = stream
         self.track = track
-        self.route = f'/track/{track}.wav'
+        self.session_id = session_id
+        self.route = track_stream_path(track, session_id=self.session_id)
         # Optional album art for Sonos: one JPEG, read once, served read-only.
         self.cover_route, self.cover_bytes = load_cover(cover)
         self._generation_lock = threading.Lock()
@@ -662,13 +665,16 @@ class TrackServer(ThreadingHTTPServer):
             if stream is not self.stream or stream.ring.stats['readers'] != 0:
                 return
             if stream.thread.is_alive():
-                self._clear_orphan_timer()
-                timer = threading.Timer(self.ORPHAN_GRACE_SECONDS,
-                                        self._expire_orphan, args=(stream,))
-                timer.daemon = True
-                self._orphan_timer = timer
-                timer.start()
-                stream.log('GET disconnect: grace period for HTTP reconnect')
+                self._schedule_orphan_locked(stream)
+
+    def _schedule_orphan_locked(self, stream):
+        self._clear_orphan_timer()
+        timer = threading.Timer(self.ORPHAN_GRACE_SECONDS,
+                                self._expire_orphan, args=(stream,))
+        timer.daemon = True
+        self._orphan_timer = timer
+        timer.start()
+        stream.log('GET disconnect: grace period for HTTP reconnect')
 
     def acquire_get(self, offset=0, track=None):
         """Atomically attach a GET or schedule one SEQUENTIAL reread.
@@ -780,6 +786,7 @@ class DiscServer(TrackServer):
     """
     SWITCH_WAIT_SECONDS = 20.0
     SWITCH_POLL_SECONDS = 0.05
+    RANGE_RESTART_MIN_AHEAD_BYTES = 30 * RATE
     # When the queue becomes the source, Sonos first requests the queue's
     # current entry (often track 1) and only then seeks to the selected
     # track. Such an early request for another track waits this long for
@@ -787,7 +794,8 @@ class DiscServer(TrackServer):
     # up the drive.
     START_GUARD_SECONDS = 5.0
 
-    def __init__(self, addr, stream, track, *, tracks, command_for, cover=None):
+    def __init__(self, addr, stream, track, *, tracks, command_for, cover=None,
+                 session_id=None):
         if track not in tracks:
             raise ValueError('start track not on the disc')
         self.tracks = dict(tracks)          # track number -> PCM bytes
@@ -795,11 +803,56 @@ class DiscServer(TrackServer):
         self._start_track = track
         self._first_get_pending = True      # no GET has attached yet
         self._start_served = False          # the selected track has been requested
-        super().__init__(addr, stream, track, cover=cover)
+        self._range_reconnect = None
+        super().__init__(addr, stream, track, cover=cover, session_id=session_id)
+
+    def _clear_orphan_timer(self):
+        super()._clear_orphan_timer()
+        self._range_reconnect = None
+
+    def _schedule_orphan_locked(self, stream):
+        super()._schedule_orphan_locked(stream)
+        self._range_reconnect = (stream, self._generation, self.track, time.monotonic())
+
+    def _restart_far_range_locked(self, offset, track):
+        """Cancel an orphaned sequential read only for a distant reconnect."""
+        current = self.stream
+        candidate = self._range_reconnect
+        if candidate is None:
+            return
+        # Consume the candidate on admission, even if the request is nearby.
+        self._range_reconnect = None
+        previous, generation, previous_track, disconnected_at = candidate
+        if (previous is not current or generation != self._generation
+                or previous_track != self.track or track != self.track
+                or time.monotonic() - disconnected_at >= self.ORPHAN_GRACE_SECONDS
+                or not current.thread.is_alive() or current._cancel.is_set()
+                or not current.command or current.command[0] != 'cdparanoia'):
+            return
+        state = current.ring.stats
+        if (state['readers'] or state['finished'] or not 0 < offset < current.expected
+                or offset - state['next_offset'] < self.RANGE_RESTART_MIN_AHEAD_BYTES):
+            return
+        # Validate the command before stopping a potentially useful producer.
+        seek = offset // SECTOR * SECTOR
+        try:
+            sector_replay_command(current.command, seek)
+        except ValueError:
+            return
+        self._clear_orphan_timer()
+        current.log(f'RANGE reconnect restart reader_offset={offset} '
+                    f'producer_offset={state["next_offset"]} sector_seek_pcm={seek}')
+        current.cancel_orphan()
+        current.thread.join(timeout=2.0)
+        if current.thread.is_alive() or not current.ring.stats['finished']:
+            raise ReplayBusy()
+        # _acquire_locked handles the cancelled generation with the existing
+        # sequential replay/continuation logic and reuses the PCM allocation.
 
     def track_for(self, path):
-        """Track number of a ``/track/<n>.wav`` path on this disc, or None."""
-        m = re.fullmatch(r'/track/(\d{1,2})\.wav', urlsplit(path).path)
+        """Track number on this disc and in this session, or None."""
+        prefix = self.route.rsplit('/', 1)[0]
+        m = re.fullmatch(re.escape(prefix) + r'/(\d{1,2})\.wav', urlsplit(path).path)
         if m is None:
             return None
         track = int(m.group(1))
@@ -830,6 +883,7 @@ class DiscServer(TrackServer):
                     self._first_get_pending = False
                     if track == self._start_track:
                         self._start_served = True
+                    self._restart_far_range_locked(offset, track)
                     return self._acquire_locked(offset)
                 if early and time.monotonic() < guard_until:
                     stream = None                # give the selected track a moment
@@ -902,7 +956,7 @@ class DiscServer(TrackServer):
         self.stream = stream
         self._streams.append(stream)
         self.track = track
-        self.route = f'/track/{track}.wav'
+        self.route = track_stream_path(track, session_id=self.session_id)
         self._generation += 1
         self._probe_used = False
         stream.log(f'SWITCH track={track} generation={self._generation} sector_seek_pcm={seek}')
@@ -926,12 +980,18 @@ def main():
                    help='validated playback setting passed by the player service')
     p.add_argument('--bind', default='0.0.0.0')
     p.add_argument('--port', type=int, default=8765)
+    p.add_argument('--session-id', default=None,
+                   help='32 lowercase hex characters; omit for standalone track URLs')
     p.add_argument('--write-timeout', type=float, default=30)
     p.add_argument('--initial-prebuffer-ms', type=int, default=0, help='PCM-Vorlauf vor erstem WAV-Byte; 0 = bisheriger Start')
     p.add_argument('--cover', default=None, help='cached album-art JPEG to offer Sonos under /cover/<name>')
     p.add_argument('--disc', action='store_true',
-                   help='serve every track of the CD (/track/<n>.wav), one reader at a time')
+                   help='serve every track of the CD, one reader at a time')
     a = p.parse_args()
+    try:
+        track_stream_path(a.track, session_id=a.session_id)
+    except ValueError as exc:
+        p.error(str(exc))
     cfg = StreamingConfig.load(a.config)
     if a.max_buffer_mib is not None:
         if not 16 <= a.max_buffer_mib <= 512:
@@ -947,9 +1007,10 @@ def main():
         server_cm = DiscServer((a.bind, a.port), stream, a.track,
                                tracks={t.number: t.pcm_bytes for t in toc.tracks},
                                command_for=lambda n: cdparanoia_command(a.device, n),
-                               cover=a.cover)
+                               cover=a.cover, session_id=a.session_id)
     else:
-        server_cm = TrackServer((a.bind, a.port), stream, a.track, cover=a.cover)
+        server_cm = TrackServer((a.bind, a.port), stream, a.track, cover=a.cover,
+                                session_id=a.session_id)
     with server_cm as server:
         print(f'Serving http://{a.bind}:{a.port}{server.route} '
               f'PCM={track.pcm_bytes} RAM={cfg.capacity_bytes} initial_prebuffer_ms={a.initial_prebuffer_ms}', flush=True)

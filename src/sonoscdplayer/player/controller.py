@@ -19,6 +19,12 @@ import sys
 import threading
 import re
 import time
+from uuid import uuid4
+
+from requests.exceptions import (
+    ConnectionError as RequestsConnectionError,
+    Timeout as RequestsTimeout,
+)
 
 from sonoscdplayer.audio.track_server_process import (forward_server_output, track_stream_url,
                                                       wait_for_reader_start)
@@ -28,8 +34,10 @@ from sonoscdplayer.sonos.speaker_checks import (SpeakerGrouped, TransportChanged
                                                 require_our_stream)
 from sonoscdplayer.ui.menu.playback_progress import verified_progress
 from sonoscdplayer.sonos import groups
+from sonoscdplayer.sonos.network_config import ensure_queue_speaker_info
+from sonoscdplayer.sonos.network_timing import measure_network, read_grace_event, timed_network
 from sonoscdplayer.metadata.status_summary import status_metadata
-from sonoscdplayer.sonos.track_metadata import (DEFAULT_ALBUM_PREFIX, cover_route, didl_item, playing_from_queue,
+from sonoscdplayer.sonos.track_metadata import (DEFAULT_ALBUM_PREFIX, cover_route, didl_item, play_queue_position, playing_from_queue,
                             queue_allowed, queue_item_is_ours, remove_queue_block, track_didl)
 
 
@@ -62,7 +70,7 @@ class TrackServerProcess:
             elif 'READER end written=' in line:
                 self._reader_active = False
 
-    def start(self, track, cover=None, disc=False):
+    def start(self, track, cover=None, disc=False, *, session_id=None):
         """Start the server for ``track`` and wait until its reader runs.
 
         With ``disc=True`` it serves all tracks of the CD (DiscServer).
@@ -75,7 +83,8 @@ class TrackServerProcess:
                         '--port', str(self.port), '--config', str(self.config)]
                        + (['--max-buffer-mib', str(self.max_buffer_mib)] if self.max_buffer_mib is not None else [])
                        + (['--cover', str(cover)] if cover else [])
-                       + (['--disc'] if disc else []),
+                       + (['--disc'] if disc else [])
+                       + (['--session-id', session_id] if session_id is not None else []),
                        cwd=self.base, stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, text=True, bufsize=1)
         self.proc = p
@@ -154,6 +163,10 @@ END_TOLERANCE_SECONDS = 6
 # so PLAY or STOP on the device can clear it.
 STARTUP_LIMIT_SECONDS = 30
 
+# A short Sonos read outage must not immediately cut off a healthy local stream.
+# Beyond this limit we release local resources, without sending a Sonos STOP.
+SONOS_READ_GRACE_SECONDS = 10.0
+
 
 class Controller:
     """Playback on Sonos for one CD; see the module docstring.
@@ -177,6 +190,7 @@ class Controller:
         self.last_transport = 'UNKNOWN'
         self.seen_playing = False
         self.start_monotonic = None
+        self._sonos_read_failure_since = None
         self._display_progress = None  # read-only Sonos timing; never used to control PLAY
         self._display_progress_poll_at = None
         self.display_toc = None  # validated startup/idle TOC; never read disc for display
@@ -276,12 +290,11 @@ class Controller:
                                                    self.state.selected_track)
         return snapshot
 
+    @timed_network('ownership')
     def _ownership(self, player, expected):
-        self._follow_sonos(player)
-        return require_our_stream(player, self.uid, self.owned_url,
-                                       expected, frozenset(self._joined))
+        self._follow_sonos(player, expected=expected)
 
-    def _release_group(self, *, owned_url=None):
+    def _release_group(self, *, owned_url=None, require_stopped=False):
         if not self._joined:
             # Nothing (left) to release: also clear a pending cleanup, e.g.
             # when the remaining members left the group on their own.
@@ -292,7 +305,8 @@ class Controller:
                 self._recovery_url = None
                 self._store_group()
             return True
-        result = groups.release(self._group_coord, self._joined, owned_url=owned_url)
+        options = {'require_stopped': True} if require_stopped else {}
+        result = groups.release(self._group_coord, self._joined, owned_url=owned_url, **options)
         _log_release(result)
         remaining = groups.unresolved_members(self._joined, result)
         self._joined = remaining
@@ -344,6 +358,29 @@ class Controller:
             return False
         return self._release_group()
 
+    def _recover_pending_group_for_play(self):
+        """Explicit new PLAY only: release an exact, stopped residual group.
+
+        This path never stops transport or adopts a foreign stream. Unlike
+        normal idle-group handling, a paused coordinator is not eligible.
+        """
+        if (self.state.mode not in (Mode.STOPPED, Mode.ERROR)
+                or self.owned_url or self.player is not None
+                or self.server.alive() or self.server.reader_active()
+                or not self._joined):
+            return False
+        observed = groups.inspect_recovery(self._group_coord, self._joined)
+        if observed['state'] == 'blocked':
+            return False
+        for uid in observed['standalone']:
+            self._joined.pop(uid, None)
+        if not self._joined:
+            return self._release_group()
+        # Persist verified departures even if the residual group cannot be
+        # released. Do not forget attached or unverifiable members.
+        self._store_group()
+        return self._release_group(require_stopped=True)
+
     def _verify_releasing_leftover(self, uid, members):
         """verify(uid); a grouped coordinator is made alone first.
 
@@ -375,12 +412,15 @@ class Controller:
                 'blocked': len(result['blocked']),
                 'can_resolve': (result['state'] == 'attached'
                                 and bool(self._recovery_url)
-                                and self.state.mode in (Mode.STOPPED, Mode.ERROR)
+                                and self.state.mode in (Mode.NO_DISC, Mode.STOPPED, Mode.ERROR)
                                 and not self.owned_url)}
 
     def resolve_group_recovery(self):
         """Explicit recovery only; never adopt an unknown or foreign session."""
-        if self.state.mode not in (Mode.STOPPED, Mode.ERROR) or self.owned_url:
+        if self.state.mode not in (Mode.NO_DISC, Mode.STOPPED, Mode.ERROR) or self.owned_url:
+            raise RuntimeError('recovery requires inactive player')
+        if (self.state.mode == Mode.NO_DISC and
+                (self.player is not None or self.server.alive() or self.server.reader_active())):
             raise RuntimeError('recovery requires inactive player')
         if not self._joined:
             return self.inspect_group_recovery()
@@ -444,12 +484,11 @@ class Controller:
                 self._fail(f'Sonos did not start playing within {STARTUP_LIMIT_SECONDS} s '
                            f'(transport {transport}); startup aborted')
                 return
-            if transport in ('PLAYING', 'PAUSED_PLAYBACK', 'TRANSITIONING'):
+            if transport == 'TRANSITIONING':
                 self._follow_sonos(player)
             if transport == 'PLAYING':
                 self.stopped_since = None
-                require_our_stream(player, self.uid, self.owned_url, 'PLAYING',
-                                   frozenset(self._joined))
+                self._ownership(player, 'PLAYING')
                 self.seen_playing = True
                 if self.state.mode == Mode.STARTING:
                     self.state = self.state.playback_confirmed()
@@ -473,6 +512,7 @@ class Controller:
                 # Do not call this a natural end if the URI has changed.
                 info = player.get_current_track_info()
                 group_proof_url = self.owned_url
+                wrapped = False
                 if info.get('uri') != self.owned_url:
                     # At the end of the queue Sonos jumps back to its first
                     # entry - possibly the first track of our own block.
@@ -482,13 +522,20 @@ class Controller:
                         self._fail('Sonos URI changed before STOPPED')
                         return
                     group_proof_url = None   # proven through our queue block
+                    wrapped = True           # Sonos reached the end of its queue
                     first = self._block_track(info.get('uri'))
                     if first is not None:
                         self.state = self.state.followed(first)
                 # In block mode Sonos plays on by itself.
                 advance = (None if self._queue_block
                            else self._next_after_end(self._display_progress))
+                played_out = advance is None and self._disc_played_out(wrapped)
                 self.state = self.state.natural_end()
+                if played_out and self.state.selected_track != self.state.track_numbers[0]:
+                    # Like a CD player: after the last track the disc starts
+                    # from the beginning again on the next PLAY.
+                    self.state = self.state.select(self.state.track_numbers[0])
+                    print('[player] disc played to its end; back to the first track', flush=True)
                 self.owned_url = None
                 self.player = None
                 self.server.close()
@@ -528,6 +575,11 @@ class Controller:
             else:
                 self._display_progress = None
                 self._display_progress_poll_at = None
+            # A successful complete observation restores trust in the live state.
+            if self._sonos_read_failure_since is not None:
+                read_grace_event('read_grace_recovered', self._sonos_read_failure_since)
+                print('[player] Sonos status reachable again; ownership rechecked', flush=True)
+                self._sonos_read_failure_since = None
         except UriChanged as exc:
             if self._is_our_uri(exc.uri):
                 # Sonos went on to the next track of our disc between two
@@ -542,6 +594,26 @@ class Controller:
             # refresh sees the new state. UID, group and URI are still checked
             # on every refresh, so nothing foreign is adopted here.
             print(f'[player] transport changed during check ({exc}); rechecking', flush=True)
+        except (TimeoutError, ConnectionError,
+                RequestsTimeout, RequestsConnectionError) as exc:
+            now = time.monotonic()
+            if (self.state.mode == Mode.STARTING and not self.seen_playing
+                    and self.start_monotonic is not None
+                    and now - self.start_monotonic >= STARTUP_LIMIT_SECONDS):
+                self._fail(f'Sonos did not start playing within {STARTUP_LIMIT_SECONDS} s '
+                           '(status unavailable); startup aborted', skip_queue_cleanup=True)
+                return
+            if self._sonos_read_failure_since is None:
+                self._sonos_read_failure_since = now
+                read_grace_event('read_grace_started', now, now=now)
+                print(f'[player] Sonos status temporarily unavailable: {type(exc).__name__}; '
+                      'keeping local stream, no Sonos command sent', flush=True)
+            if now - self._sonos_read_failure_since < SONOS_READ_GRACE_SECONDS:
+                return
+            read_grace_event('read_grace_expired', self._sonos_read_failure_since, now=now)
+            self._fail(f'Sonos status unavailable for {SONOS_READ_GRACE_SECONDS:g} s; '
+                       'local stream closed; no Sonos STOP sent', skip_queue_cleanup=True)
+            return
         except Exception as exc:
             self._fail(f'ownership/status check failed: {type(exc).__name__}: {exc}')
         if self._pending_advance is not None:
@@ -555,6 +627,7 @@ class Controller:
         block = self._queue_block
         return uri == self.owned_url or bool(block and uri in block['urls'])
 
+    @timed_network('follow_group')
     def _follow_group(self, player):
         """Go along with group changes made in the Sonos app.
 
@@ -573,11 +646,16 @@ class Controller:
             return player                      # nothing changed (no extra Sonos calls)
         # Only our coordinator or a speaker of our group may take over.
         candidates = {}
+        read_failure = None
         if group.coordinator.uid == self.uid:
             candidates[self.uid] = player
         for member in self._joined.values():
             try:
                 coordinator = member.group.coordinator
+            except (TimeoutError, ConnectionError,
+                    RequestsTimeout, RequestsConnectionError) as exc:
+                read_failure = exc
+                continue
             except Exception:
                 continue
             if coordinator.uid in self._joined:
@@ -588,11 +666,19 @@ class Controller:
             try:
                 transport = coordinator.get_current_transport_info()['current_transport_state']
                 uri = coordinator.get_current_track_info().get('uri')
+            except (TimeoutError, ConnectionError,
+                    RequestsTimeout, RequestsConnectionError) as exc:
+                read_failure = exc
+                continue
             except Exception:
                 continue
             if transport in ('PLAYING', 'PAUSED_PLAYBACK', 'TRANSITIONING') and self._is_our_uri(uri):
                 self._adopt_group(coordinator)
                 return coordinator
+        # No candidate proved ownership; do not infer an end or adopt a
+        # different topology from incomplete observations.
+        if read_failure is not None:
+            raise read_failure
         if group.coordinator.uid == self.uid:
             # Our coordinator, but not playing (yet): only take over membership.
             self._adopt_group(player)
@@ -644,6 +730,28 @@ class Controller:
         index = numbers.index(self.state.selected_track)
         return numbers[index + 1] if index + 1 < len(numbers) else None
 
+    def _disc_played_out(self, wrapped):
+        """True if a STOPPED means the last track of the disc has played out.
+
+        ``wrapped``: Sonos jumped back to the start of its queue, which it only
+        does at the end of the queue. Otherwise the last track must be
+        selected and its last verified position within END_TOLERANCE of the
+        end; a STOP in the Sonos app earlier in the disc keeps the track.
+        """
+        numbers = self.state.track_numbers
+        if not numbers:
+            return False
+        if wrapped:
+            return True
+        if self.state.selected_track != numbers[-1]:
+            return False
+        progress = self._display_progress
+        if not isinstance(progress, dict):
+            return False
+        elapsed, duration = progress.get('elapsed_seconds'), progress.get('duration_seconds')
+        return (type(elapsed) is int and type(duration) is int
+                and duration - elapsed <= END_TOLERANCE_SECONDS)
+
     def _advance_to(self, track):
         members = self._group_members
         try:
@@ -657,11 +765,12 @@ class Controller:
                 self._recovery_url = None
             print(f'[player] continuing failed: {type(exc).__name__}: {exc}', flush=True)
 
-    def _enqueue_disc(self, player, host, meta, cover_url):
+    def _enqueue_disc(self, player, host, meta, cover_url, *, session_id):
         """Append every track as one block at the END of the queue, play the
         selected one. The user's own queue entries are never touched."""
+        ensure_queue_speaker_info(player)
         tracks = list(self.state.track_numbers)
-        urls = [track_stream_url(host, self.port, n) for n in tracks]
+        urls = [track_stream_url(host, self.port, n, session_id=session_id) for n in tracks]
         first = None
         for index, (number, url) in enumerate(zip(tracks, urls)):
             didl = track_didl(url, meta or {}, number, album_prefix=self.album_prefix,
@@ -673,7 +782,8 @@ class Controller:
             elif position != first + index:
                 raise RuntimeError('queue changed while adding the disc')
             self._queue_block['urls'].append(url)
-        player.play_from_queue(first - 1 + tracks.index(self.state.selected_track))
+        measure_network('queue_play', lambda: play_queue_position(
+            player, first + tracks.index(self.state.selected_track)))
 
     def _block_track(self, uri):
         """Track number of ``uri`` if it is one of our block's URLs, else None."""
@@ -682,16 +792,23 @@ class Controller:
             return None
         return block['tracks'][block['urls'].index(uri)]
 
-    def _follow_sonos(self, player):
-        """Sonos (or the Sonos app) moved within our block: follow its track.
+    def _follow_sonos(self, player, *, expected=None):
+        """Follow our queue track, verifying ownership first when requested.
 
-        Only URLs of our own disc block are followed; anything else is left to
-        the ownership checks, which fail closed as before.
+        Only URLs of our own disc block can become the expected URI. Keep the
+        previous track state if a required ownership check fails. Observations
+        during TRANSITIONING retain their existing advisory behaviour.
         """
-        if not self._queue_block:
-            return
-        uri = player.get_current_track_info().get('uri')
-        track = self._block_track(uri)
+        uri = self.owned_url
+        track = None
+        if self._queue_block:
+            candidate = player.get_current_track_info().get('uri')
+            track = self._block_track(candidate)
+            if track is not None:
+                uri = candidate
+        if expected is not None:
+            require_our_stream(player, self.uid, uri, expected,
+                               frozenset(self._joined))
         if track is None or uri == self.owned_url:
             return
         self.owned_url = uri
@@ -705,14 +822,31 @@ class Controller:
         if not block:
             return False
         last = len(block['urls']) - 1
-        return (playing_from_queue(player)
-                and queue_item_is_ours(player, block['first'] + last, block['urls'][last]))
+        return (playing_from_queue(player, propagate_read_errors=True)
+                and queue_item_is_ours(player, block['first'] + last, block['urls'][last],
+                                       propagate_read_errors=True))
 
     def _drop_queue_entry(self, player):
-        """After our own verified stop/end: remove our block where still ours."""
+        """Attempt cleanup once; report confirmed removals and discard the block."""
         block, self._queue_block = self._queue_block, None
-        if block is not None:
-            remove_queue_block(player, block)
+        if block is None:
+            return
+        total = len(block['urls'])
+        if player is None:
+            print(f'[player] queue cleanup incomplete: 0/{total} removals confirmed; '
+                  'no target attached; entries may need manual removal', flush=True)
+            return
+        try:
+            removed = remove_queue_block(player, block)
+        except Exception as cleanup:
+            print(f'[player] queue cleanup incomplete: removal count unknown '
+                  f'({type(cleanup).__name__}); entries may need manual removal', flush=True)
+            return
+        if removed == total:
+            print(f'[player] queue cleanup: {removed}/{total} removals confirmed', flush=True)
+        else:
+            print(f'[player] queue cleanup incomplete: {removed}/{total} removals confirmed; '
+                  'remaining entries may need manual removal', flush=True)
 
     def verify_existing(self):
         """The speaker we play on; raises RuntimeError if there is none."""
@@ -720,7 +854,7 @@ class Controller:
             raise RuntimeError('no Sonos target attached')
         return self.player
 
-    def _fail(self, message):
+    def _fail(self, message, *, skip_queue_cleanup=False):
         self.state = self.state.failed(message)
         print(f'[player] ERROR: {message}; no Sonos STOP sent', flush=True)
         url = self.owned_url
@@ -728,21 +862,24 @@ class Controller:
         self.owned_url = None
         self.player = None
         self.server.close()
-        if self._queue_block is not None:
-            # Our disc block must not stay behind in the Sonos queue. Each
-            # entry is checked before removal, so this never touches the
-            # user's own entries; if Sonos is unreachable it stays as is.
-            try:
-                if player is not None:
-                    remove_queue_block(player, self._queue_block)
-            except Exception as cleanup:
-                print(f'[player] queue cleanup after error failed: {cleanup}', flush=True)
-            self._queue_block = None
         # An error here may mean the topology, URI or transport could not be
         # verified. Never issue unjoin on an ambiguous observation.
         if self._joined:
             self._group_uncertain = True
             self._recovery_url = url
+        if skip_queue_cleanup:
+            # The network failure is already established. Do not block the
+            # sole control worker on more SOAP requests or retry this block
+            # against a potentially changed queue on a later PLAY.
+            block, self._queue_block = self._queue_block, None
+            if block is not None:
+                total = len(block['urls'])
+                print(f'[player] queue cleanup skipped: 0/{total} removals confirmed; '
+                      'Sonos status unavailable; entries may need manual removal', flush=True)
+            if self.status_hook is not None:
+                self.status_hook()
+        else:
+            self._drop_queue_entry(player)
 
     def play(self, uid=None, members=None):
         """Start the selected track on speaker ``uid`` (plus group ``members``).
@@ -751,16 +888,22 @@ class Controller:
             ValueError: the player is not stopped.
             RuntimeError: a speaker check or the start failed.
         """
-        if self.state.mode != Mode.STOPPED:
+        recovering = (self.state.mode == Mode.ERROR and
+                      bool(self._joined or self._group_uncertain) and
+                      bool(self._recovery_url))
+        if self.state.mode != Mode.STOPPED and not recovering:
             raise ValueError('PLAY requires STOPPED')
+        if not self.state.track_numbers:
+            raise ValueError('PLAY requires a disc')
         candidate = uid if uid is not None else self.uid
         if not isinstance(candidate, str) or not candidate.strip():
             raise ValueError('PLAY requires target UID')
         wanted = groups.normalize_members(candidate, members)
-        if self._group_uncertain:
-            self.resolve_idle_group()
-        if self._group_uncertain:
-            raise RuntimeError('group cleanup uncertain; manual recovery required')
+        if recovering or self._group_uncertain:
+            if not self._recover_pending_group_for_play():
+                raise RuntimeError('group cleanup uncertain; manual recovery required (stop or ungroup speakers in Sonos app before PLAY)')
+            if recovering:
+                self.reset()
         retained = bool(self._joined) and candidate == self.uid and wanted == self._group_members
         if self._joined and not retained:
             raise RuntimeError('retained group must be resolved before changing target')
@@ -775,11 +918,15 @@ class Controller:
                 groups.require_member_ready_releasing(
                     member, member_uid, self.remembered_group())
         host = self.route(target.ip_address) if self.route is not None else self.host
-        url = track_stream_url(host, self.port, self.state.selected_track)
+        # A new server lifetime must never reuse an earlier audio resource.
+        session_id = uuid4().hex
+        url = track_stream_url(host, self.port, self.state.selected_track,
+                               session_id=session_id)
         self.server.close()
         # Publish STARTING before the potentially long, synchronous PCM prebuffer.
         # No Sonos command has been sent and ownership is not claimed here.
         self.state = self.state.start_requested()
+        self._sonos_read_failure_since = None
         self._display_progress = None
         self._display_progress_poll_at = None
         if self.status_hook is not None:
@@ -791,7 +938,7 @@ class Controller:
             # Whole disc as a block in the Sonos queue, unless shuffle/repeat
             # is on or [sonos] use_queue = false.
             block = self.use_queue and queue_allowed(target)
-            server_options = {}
+            server_options = {'session_id': session_id}
             if cover_path:
                 server_options['cover'] = cover_path
             if block:
@@ -825,7 +972,7 @@ class Controller:
                               album_prefix=self.album_prefix, cover_url=cover_url,
                               duration_seconds=self._toc_duration(self.state.selected_track))
             if block:
-                self._enqueue_disc(player, host, meta, cover_url)
+                self._enqueue_disc(player, host, meta, cover_url, session_id=session_id)
             elif didl is not None:
                 player.play_uri(url, meta=didl)
             else:
@@ -833,12 +980,7 @@ class Controller:
         except BaseException as exc:
             self.server.close()
             if self._queue_block is not None:
-                # Half-added disc block: take back what is verifiably ours.
-                try:
-                    remove_queue_block(player, self._queue_block)
-                except Exception as cleanup:
-                    print(f'[player] queue cleanup failed: {cleanup}', flush=True)
-                self._queue_block = None
+                self._drop_queue_entry(player)
             # A failed/ambiguous play_uri may already have changed the coordinator.
             # Never unjoin after an uncertain Sonos write without URI proof.
             if self._joined and not self._group_uncertain:
@@ -879,7 +1021,9 @@ class Controller:
 
     def playpause(self, uid=None, members=None):
         """PLAY when stopped, otherwise toggle pause."""
-        if self.state.mode == Mode.STOPPED:
+        if (self.state.mode == Mode.STOPPED or
+                (self.state.mode == Mode.ERROR and self._recovery_url
+                 and (self._joined or self._group_uncertain))):
             return self.play(uid, members)
         if uid is not None and uid != self.uid:
             raise ValueError('PLAYPAUSE target UID mismatch')
@@ -911,8 +1055,24 @@ class Controller:
         if not keep_group and self._joined:
             self.resolve_idle_group()     # we just stopped it: it is idle
 
+    def _back_to_first_track(self):
+        """After an own STOP the next PLAY starts the CD from the beginning."""
+        numbers = self.state.track_numbers
+        if (self.state.mode == Mode.STOPPED and numbers
+                and self.state.selected_track != numbers[0]):
+            self.state = self.state.select(numbers[0])
+
     def stop(self):
-        """Stop our own stream (after checking it twice) and release the group."""
+        """Stop our own stream (after checking it twice) and release the group.
+
+        Like a CD player, an own STOP (device button or web client) selects
+        the first track again; while already stopped it does only that,
+        without any Sonos action. A STOPPED reported by Sonos is not handled
+        here and keeps the track (see refresh).
+        """
+        if self.state.mode == Mode.STOPPED:
+            self._back_to_first_track()
+            return
         # If Sonos already stopped during STARTING, release ONLY our local session.
         # Never issue Sonos STOP on this recovery path.
         if self.state.mode == Mode.STARTING and self.owned_url and self.player:
@@ -933,8 +1093,10 @@ class Controller:
             self.server.close()
             self._release_group(owned_url=old_url)   # before the queue changes
             self._drop_queue_entry(player)
+            self._back_to_first_track()
             return
         self._stop_owned()
+        self._back_to_first_track()
 
     def retarget(self, uid, members=None):
         """Change the speakers of the running playback.
@@ -1069,16 +1231,21 @@ class Controller:
         if not self.seen_playing or not self.owned_url:
             raise ValueError('track switch requires confirmed owned playback')
         player = self.verify_existing()
+        ensure_queue_speaker_info(player)
         expected = 'PLAYING' if self.state.mode == Mode.PLAYING else 'PAUSED_PLAYBACK'
         self._ownership(player, expected)
         self._ownership(player, expected)
         block = self._queue_block
         index = block['tracks'].index(track)
-        player.play_from_queue(block['first'] - 1 + index)
+        position = block['first'] + index
+        if not queue_item_is_ours(player, position, block['urls'][index],
+                                  propagate_read_errors=True):
+            raise RuntimeError('queue destination changed; refusing track switch')
+        measure_network('queue_play', lambda: play_queue_position(player, position))
         self.owned_url = block['urls'][index]
         self.state = self.state.followed(track)
         if self.state.mode == Mode.PAUSED:
-            self.state = self.state.resumed()   # play_from_queue starts playback
+            self.state = self.state.resumed()   # play_queue_position starts playback
         self._display_progress = None
         self._display_progress_poll_at = None
         self.last_transport = 'TRANSITIONING'

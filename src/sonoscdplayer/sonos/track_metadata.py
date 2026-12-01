@@ -10,6 +10,11 @@ from pathlib import Path
 import re
 from xml.sax.saxutils import escape
 
+from requests.exceptions import (
+    ConnectionError as RequestsConnectionError,
+    Timeout as RequestsTimeout,
+)
+
 from sonoscdplayer.metadata.status_summary import track_entry
 
 DEFAULT_ALBUM_PREFIX = 'CD: '
@@ -88,8 +93,8 @@ def track_didl(url, metadata, track, *, album_prefix=DEFAULT_ALBUM_PREFIX, cover
         parts.append(f'<upnp:album>{escape(album)}</upnp:album>')
     if cover_url:
         parts.append(f'<upnp:albumArtURI>{escape(cover_url)}</upnp:albumArtURI>')
-    # The track length lets the Sonos app show duration and progress.
-    length = _duration(entry.get('duration_seconds')) or _duration(duration_seconds)
+    # Prefer the physical CD duration; external metadata is only a fallback.
+    length = _duration(duration_seconds) or _duration(entry.get('duration_seconds'))
     duration = f' duration="{length}"' if length else ''
     parts += ['<upnp:class>object.item.audioItem.musicTrack</upnp:class>',
               f'<res protocolInfo="http-get:*:audio/wav:*"{duration}>{escape(url)}</res>',
@@ -113,11 +118,19 @@ def didl_item(didl):
     return from_didl_string(didl)[0]
 
 
-def queue_item_is_ours(player, position, url):
-    """True only if queue position (1-based) still holds exactly our stream."""
+def queue_item_is_ours(player, position, url, *, propagate_read_errors=False):
+    """True only if queue position (1-based) still holds exactly our stream.
+
+    Observation callers may propagate transient network failures; cleanup
+    callers default to refusing action when a read cannot be verified.
+    """
     try:
         items = player.get_queue(start=position - 1, max_items=1)
         return bool(items) and getattr(items[0].resources[0], 'uri', None) == url
+    except (TimeoutError, ConnectionError, RequestsTimeout, RequestsConnectionError):
+        if propagate_read_errors:
+            raise
+        return False
     except Exception:
         return False
 
@@ -136,13 +149,44 @@ def remove_queue_item(player, entry):
         return False
 
 
-def playing_from_queue(player):
-    """True if the speaker currently plays from its Sonos queue."""
+def playing_from_queue(player, *, propagate_read_errors=False):
+    """True if the speaker currently plays from its Sonos queue.
+
+    Observation callers may propagate transient network failures; cleanup
+    callers default to refusing action when a read cannot be verified.
+    """
     try:
         uri = player.avTransport.GetMediaInfo([('InstanceID', 0)])['CurrentURI']
+    except (TimeoutError, ConnectionError, RequestsTimeout, RequestsConnectionError):
+        if propagate_read_errors:
+            raise
+        return False
     except Exception:
         return False
     return isinstance(uri, str) and uri.startswith('x-rincon-queue:')
+
+
+def play_queue_position(player, position):
+    """Play the 1-based queue ``position`` of ``player`` (a coordinator).
+
+    SoCo's ``play_from_queue`` first sets the queue as transport source and
+    only then seeks. When the queue already is the source (our block is
+    playing or paused, or a paused user queue), that first step makes Sonos
+    jump to the queue's first entry and fetch it before the seek arrives;
+    for our disc the track server then starts reading the wrong track. So
+    seek directly when the speaker already plays from its own queue.
+    """
+    uid = getattr(player, 'uid', None)
+    try:
+        uri = player.avTransport.GetMediaInfo([('InstanceID', 0)])['CurrentURI']
+    except (AttributeError, KeyError, TypeError):
+        uri = None              # no media info available: take the long way
+    if isinstance(uid, str) and isinstance(uri, str) and uri.startswith(f'x-rincon-queue:{uid}#'):
+        player.avTransport.Seek([('InstanceID', 0), ('Unit', 'TRACK_NR'),
+                                 ('Target', position)])
+        player.play()
+    else:
+        player.play_from_queue(position - 1)
 
 
 def remove_queue_block(player, block):

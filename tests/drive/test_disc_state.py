@@ -214,8 +214,8 @@ class DiscMonitorTests(unittest.TestCase):
         self.assertEqual(c.state, PlayerState())
 
     def test_no_probe_during_reader_or_owned_session(self):
-        for unsafe in ('reader', 'running', 'owned', 'joined',
-                       'uncertain', 'playing', 'starting', 'paused'):
+        for unsafe in ('reader', 'running', 'owned', 'player',
+                       'playing', 'starting', 'paused'):
             with self.subTest(unsafe=unsafe):
                 c = FakeController()
                 if unsafe == 'reader':
@@ -224,10 +224,8 @@ class DiscMonitorTests(unittest.TestCase):
                     c.server.running = True
                 elif unsafe == 'owned':
                     c.owned_url = 'http://owned'
-                elif unsafe == 'joined':
-                    c._joined = {'member': object()}
-                elif unsafe == 'uncertain':
-                    c._group_uncertain = True
+                elif unsafe == 'player':
+                    c.player = object()
                 else:
                     c.state = PlayerState().disc_loaded((1,))
                     c.state = c.state.start_requested()
@@ -239,6 +237,41 @@ class DiscMonitorTests(unittest.TestCase):
                 self.assertFalse(idle_for_disc_io(c))
                 self.assertFalse(m.poll(c))
                 self.assertEqual(counts, {'media': 0, 'toc': 0})
+
+    def test_disc_swap_after_network_error_preserves_pending_group(self):
+        for joined, uncertain in ((True, False), (False, True), (True, True)):
+            with self.subTest(joined=joined, uncertain=uncertain):
+                c = FakeController()
+                c.state = PlayerState().disc_loaded((1, 2)).failed('network lost')
+                c.disc_status = DiscStatus.ready('/dev/sr0', 2)
+                members = {'member': object()} if joined else {}
+                c._joined = members
+                c._group_uncertain = uncertain
+                codes = [CDS_TRAY_OPEN]
+                disc = SimpleNamespace(tracks=[SimpleNamespace(number=1)])
+                m, counts = make_monitor(codes, disc)
+                m.identity = object()
+                m.identity_reader = lambda _: m.identity
+                m.loaded_toc = SimpleNamespace(tracks=[object(), object()])
+                self.assertTrue(m.poll(c))
+                self.assertEqual(c.disc_status.mode, DiscMode.EJECTED)
+                self.assertEqual(c.state, PlayerState())
+                self.assertIsNone(m.loaded_toc)
+                codes[0] = CDS_DISC_OK
+                self.assertTrue(m.poll(c))
+                self.assertEqual(c.disc_status, DiscStatus.ready('/dev/sr0', 1))
+                self.assertEqual(c.state.mode, Mode.STOPPED)
+                self.assertIs(m.loaded_toc, disc)
+                self.assertIs(c._joined, members)
+                self.assertEqual(c._group_uncertain, uncertain)
+                self.assertFalse(idle_for_disc_io(c))
+                before = counts.copy()
+                # Physical validation is not authorization to change Sonos.
+                self.assertTrue(disc_allows_new_play(c, {'command': 'play-selected'}, m))
+                self.assertEqual(counts, {'media': before['media'] + 1,
+                                          'toc': before['toc'] + 1})
+                self.assertIs(c._joined, members)
+                self.assertEqual(c._group_uncertain, uncertain)
 
     def test_lock_contention_skips_io(self):
         c = FakeController()

@@ -1,8 +1,8 @@
 """Notice disc changes while the player is idle.
 
 The player service calls DiscMonitor.poll() regularly. It looks at the drive
-only while nothing plays (no reader, stream or unresolved Sonos group), and
-reads the table of contents and CD-TEXT when a new disc appears. While the
+only while local playback is detached (no reader, stream or attached player),
+and reads the table of contents and CD-TEXT when a new disc appears. While the
 player plays or the drive sleeps, only media_removed() asks the drive status
 (tray open / no disc), so a CD taken out with the drive's own button is
 noticed at once. If the USB
@@ -25,13 +25,18 @@ from sonoscdplayer.drive.usb_identity import usb_identity, recovered_device
 from sonoscdplayer.player.state import Mode
 
 
-def idle_for_disc_io(controller) -> bool:
-    """True if the player is idle enough to look at the drive."""
+def locally_idle_for_disc_io(controller) -> bool:
+    """Local media access does not require a resolved remote group."""
     return (controller.state.mode in (Mode.NO_DISC, Mode.STOPPED, Mode.ERROR)
             and not controller.owned_url
             and controller.player is None
             and not controller.server.alive()
-            and not controller.server.reader_active()
+            and not controller.server.reader_active())
+
+
+def idle_for_disc_io(controller) -> bool:
+    """Stricter admission where resolved remote groups are also required."""
+    return (locally_idle_for_disc_io(controller)
             and not controller._joined
             and not controller._group_uncertain)
 
@@ -86,7 +91,7 @@ class DiscMonitor:
         different device at this phase. A drive busy under our shared lock
         retains its last observation and cannot start a concurrent query.
         """
-        if not idle_for_disc_io(controller):
+        if not locally_idle_for_disc_io(controller):
             return False
 
         if not self.path_exists(self.device):
@@ -184,7 +189,7 @@ class DiscMonitor:
         media or unverified USB identity blocks PLAY. No Sonos calls are made
         here; the serialized worker prevents concurrent monitor polling.
         """
-        if not idle_for_disc_io(controller):
+        if not locally_idle_for_disc_io(controller):
             return False
         current = controller.disc_status
         if (self._disconnected or self.identity is None or

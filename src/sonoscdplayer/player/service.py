@@ -33,7 +33,7 @@ import tomllib
 
 from sonoscdplayer.audio.table_of_contents import read_toc
 from sonoscdplayer.drive.disc_startup import inspect_initial_disc
-from sonoscdplayer.drive.disc_monitor import DiscMonitor, idle_for_disc_io
+from sonoscdplayer.drive.disc_monitor import DiscMonitor, locally_idle_for_disc_io
 from sonoscdplayer.metadata.worker import MetadataWorker, matching_policy_from_config
 from sonoscdplayer.metadata.worker import describe as describe_metadata
 from sonoscdplayer.metadata.local_metadata import read_cdtext
@@ -243,6 +243,13 @@ def _diagnosed_wake(power, monitor, *, source):
 
 
 
+def _is_new_play_request(request):
+    """Use the same command spelling rules as the transport RPC handler."""
+    raw = request.get('command') if isinstance(request, dict) else None
+    return (isinstance(raw, str) and len(raw) <= 80
+            and raw.strip().lower() in ('play', 'play-selected', 'playpause'))
+
+
 def wake_before_new_play(power, monitor, request, *, stopped, publish_wake=None):
     """Wake and verify before the existing explicit PLAY media guard.
 
@@ -250,8 +257,7 @@ def wake_before_new_play(power, monitor, request, *, stopped, publish_wake=None)
     """
     if (
         not stopped
-        or not isinstance(request, dict)
-        or request.get('command') not in ('play', 'play-selected', 'playpause')
+        or not _is_new_play_request(request)
         or power is None
         or power.idle_policy is None
     ):
@@ -306,8 +312,7 @@ def disc_allows_new_play(controller, request, monitor):
     successfully validated CD keeps the explicit PLAY authorized; unsafe
     or unreadable media never contacts Sonos on this path.
     """
-    return (monitor is None or not isinstance(request, dict)
-            or request.get('command') not in ('play', 'play-selected', 'playpause')
+    return (monitor is None or not _is_new_play_request(request)
             or controller.state.mode not in (Mode.STOPPED, Mode.ERROR)
             or monitor.validate_before_play(controller))
 
@@ -489,7 +494,7 @@ def _start_power_if_ready(power, controller, disc_monitor):
         return False
     status = controller.disc_status
     if (status is None or status.mode.value != 'READY' or
-            not idle_for_disc_io(controller) or
+            not locally_idle_for_disc_io(controller) or
             (disc_monitor is not None and disc_monitor.cdtext_pending)):
         return False
     with drive_lock(power.device, blocking=False) as acquired:
@@ -538,6 +543,8 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
     pending = []
     try:
         publisher = StatusPublisher(controller, power)
+        from sonoscdplayer.sonos.network_timing import TimingDiagnostics
+        timing = getattr(controller, 'network_timing', None) or TimingDiagnostics()
         selection = SelectedTarget(store=target_store)
         if selection.restore():
             print('[target] remembered speaker selection restored; no Sonos action until PLAY', flush=True)
@@ -603,8 +610,8 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                     publisher.publish(controller, power)
                     return reply
                 if (disc_monitor is None and drive_toc is not None
-                        and isinstance(request, dict)
-                        and request.get('command') in ('play', 'play-selected', 'playpause', 'reset')):
+                        and (_is_new_play_request(request)
+                             or (isinstance(request, dict) and request.get('command') == 'reset'))):
                     try:
                         restore_drive_for_explicit_action(controller, power, drive_id, drive_toc)
                     except Exception as exc:
@@ -829,6 +836,9 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                     publisher.publish(controller, power)
                 return reply
 
+            def timed_operate(request):
+                return timing.command(operate, request)
+
             # Retry only when the old optical path disappears/changes. Avoid
             # probing healthy drives and preserve the normal keepalive cadence.
             next_drive_recovery = 0.0
@@ -869,7 +879,7 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                         except (OSError, RuntimeError, ValueError) as exc:
                             print(f'[drive] idle USB recovery deferred: {type(exc).__name__}: {exc}',
                                   flush=True)
-                controller.refresh()
+                timing.measure('refresh', controller.refresh)
                 now = time.monotonic()
                 check_removal(now)
                 # Safe status inspection only. NEVER touch optical media while
@@ -893,15 +903,13 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                     _start_power_if_ready(power, controller, disc_monitor)
                 if power is not None and (controller.disc_status is None or
                                           controller.disc_status.mode.value == 'READY'):
+                    # Remote cleanup is not local disc activity. Retain all
+                    # local resource guards, including a still-attached player.
                     power.tick(
                         reader_active=controller.server.reader_active(),
                         playback_active=(
-                            controller.state.mode != Mode.STOPPED
-                            or bool(controller.owned_url)
-                            or controller.server.alive()
-                        ),
-                        group_cleanup_pending=bool(
-                            controller._joined or controller._group_uncertain
+                            controller.state.mode not in (Mode.STOPPED, Mode.ERROR)
+                            or not locally_idle_for_disc_io(controller)
                         ),
                     )
                 if metadata_worker is not None:
@@ -955,7 +963,7 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                         send_reply(conn, {'ok': False, 'error': 'busy: try again'})
                     else:
                         pending.append((conn, executor.submit(run_if_still_wanted,
-                                                              operate, conn, request)))
+                                                              timed_operate, conn, request)))
                 except (ValueError, UnicodeError, socket.timeout, OSError) as exc:
                     send_reply(conn, {'ok': False, 'error': f'bad request: {type(exc).__name__}'})
     finally:
@@ -1102,12 +1110,18 @@ def run(argv=None):
             raise ValueError('invalid service.shutdown_policy')
         from sonoscdplayer.player.playback_settings import merged, FIELDS as PLAYBACK_FIELDS
         settings, _ = merged(settings, state_dir=ns.state_dir)
+        from sonoscdplayer.sonos.network_config import configure_request_timeout
+        from sonoscdplayer.sonos.network_timing import TimingDiagnostics
+        timing = TimingDiagnostics.from_config(settings)
+        timeout = configure_request_timeout(settings)
+        timing.log_startup(timeout)
         effective_buffer = settings['streaming']['max_buffer_mib']
         ctrl = Controller(state, None, None, ns.port,
                           TrackServerProcess(base, device, conf, ns.port,
                                         startup_prebuffer=startup_enabled,
                                         startup_timeout=float(startup_timeout),
                                         max_buffer_mib=effective_buffer), route=routed_source_ip)
+        ctrl.network_timing = timing
         ctrl.playback_runtime_settings = {
             field: settings[field.split('.')[0]][field.split('.')[1]]
             for field in PLAYBACK_FIELDS
@@ -1143,8 +1157,9 @@ def run(argv=None):
                     cdtext_reader = read_cdtext
                     # The startup CD-TEXT is read in the background by the
                     # disc monitor (below), so the service is ready at once.
-                from sonoscdplayer.metadata.worker import gnudb_settings_from_config
+                from sonoscdplayer.metadata.worker import gnudb_settings_from_config, gnudb_contact_from_config
                 gnudb_enabled, gnudb_timeout, gnudb_endpoint = gnudb_settings_from_config(meta)
+                gnudb_contact_email = gnudb_contact_from_config(meta)
                 metadata_worker = MetadataWorker(
                     cache_path=Path(ns.state_dir) / 'metadata.sqlite3',
                     cover_dir=Path(ns.state_dir) / 'covers',
@@ -1152,6 +1167,7 @@ def run(argv=None):
                     matching_policy=matching_policy_from_config(meta),
                     gnudb_enabled=gnudb_enabled, gnudb_timeout=gnudb_timeout,
                     gnudb_endpoint=gnudb_endpoint,
+                    gnudb_contact_email=gnudb_contact_email,
                     # The OLED shows no covers yet; Sonos shows album art.
                     display_supports_cover=False, sonos_uses_cover=True,
                     cover_state_dir=ns.state_dir)
