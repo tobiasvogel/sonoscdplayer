@@ -486,6 +486,26 @@ class RangeReconnectAdmissionTests(unittest.TestCase):
         self._release(server, disconnected=False)
         self._assert_attaches(server, stream, self.PRODUCED + self.DISTANCE)
 
+    def test_reconnect_timestamp_precedes_orphan_timer_start(self):
+        # Simulate time spent starting the timer without relying on real time
+        # or thread scheduling. No producer or socket is needed for this check.
+        server = DiscServer.__new__(DiscServer)
+        server._generation = 1
+        server.track = 3
+        stream = object()
+        module = 'sonoscdplayer.audio.track_http_server'
+        with patch(module + '.time') as clock:
+            clock.monotonic.return_value = 10.0
+
+            def schedule(_):
+                clock.monotonic.return_value = 10.01
+
+            with patch(module + '.TrackServer._schedule_orphan_locked',
+                       side_effect=schedule) as scheduler:
+                server._schedule_orphan_locked(stream)
+                scheduler.assert_called_once_with(stream)
+        self.assertEqual(server._range_reconnect, (stream, 1, 3, 10.0))
+
     def test_far_range_after_reconnect_window_keeps_producer(self):
         server, stream = self._start(grace=0.05)
         expired = threading.Event()

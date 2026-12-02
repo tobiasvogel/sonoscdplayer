@@ -811,8 +811,11 @@ class DiscServer(TrackServer):
         self._range_reconnect = None
 
     def _schedule_orphan_locked(self, stream):
+        # Start the admission window before the timer can start running.
+        # The base scheduler clears the old candidate, so publish afterwards.
+        disconnected_at = time.monotonic()
         super()._schedule_orphan_locked(stream)
-        self._range_reconnect = (stream, self._generation, self.track, time.monotonic())
+        self._range_reconnect = (stream, self._generation, self.track, disconnected_at)
 
     def _restart_far_range_locked(self, offset, track):
         """Cancel an orphaned sequential read only for a distant reconnect."""
