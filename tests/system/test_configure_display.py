@@ -29,6 +29,7 @@ def test_switch_preserves_wiring_and_stages_review():
     assert changes == {('display', 'controller'): 'ssd1351',
                        ('display', 'rotation'): 90, ('display', 'color_order'): 'bgr'}
     assert any('display.controller:' in line for line in output)
+    assert any('Pin audit: INCOMPLETE' in line for line in output)
     assert parsed['display'] == {'dc_pin': 22, 'rst_pin': 27}
 
 

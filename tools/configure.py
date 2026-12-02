@@ -636,8 +636,8 @@ def display_preview(parsed, initial, *, interface_path=None, read=input, out=pri
                         out('Invalid BCM pin; no action taken.')
                         continue
                     bl = int(value)
-            show_display_preflight({**parsed, 'display': staged}, target,
-                                   interface_path=interface_path, backlight_pin=bl, out=out)
+            show_display_preflight(parsed, target, interface_path=interface_path,
+                                   backlight_pin=bl, proposed_display=staged, out=out)
             continue
         if selection not in tuple(str(n) for n in range(1, len(DISPLAY_GROUPS) + 1)):
             out('Select one of the displayed submenu numbers.')
@@ -713,6 +713,13 @@ def interactive_choices(current, recommendation, *, parsed=None, ui_current=None
                 out(f'Configuration conflict: {exc}')
                 continue
             changes = review(current, staged, out=out)
+            if any(section == 'display' for section, _ in changes):
+                proposed = {key: value for (section, key), value in staged.items()
+                            if section == 'display'}
+                show_display_preflight(parsed or {}, proposed['controller'],
+                                       interface_path=interface_path,
+                                       proposed_display=proposed, out=out)
+                out('Display changes remain preview-only; no hardware change authorized.')
             if ui_current is not None and (any(key in ui_current for key in changes)
                                            and any(key not in ui_current for key in changes)):
                 out('Changes affect both player.toml and ui.toml. Apply one file '
@@ -831,7 +838,8 @@ def show_display_inventory(parsed, *, interface_path=None, out=print):
         out(line)
 
 
-def show_display_preflight(parsed, target, *, interface_path=None, backlight_pin=None, out=print):
+def show_display_preflight(parsed, target, *, interface_path=None, backlight_pin=None,
+                           proposed_display=None, out=print):
     """Show display-switch prerequisites without staging or changing hardware."""
     spec = importlib.util.spec_from_file_location(
         'sonos_display_preflight', ROOT / 'tools' / 'display_preflight.py')
@@ -847,7 +855,8 @@ def show_display_preflight(parsed, target, *, interface_path=None, backlight_pin
         if warning:
             out(warning)
     for line in module.preflight_lines(parsed, interface, target,
-                                       backlight_pin=backlight_pin):
+                                       backlight_pin=backlight_pin,
+                                       proposed_display=proposed_display):
         out(line)
 
 
