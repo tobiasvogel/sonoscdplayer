@@ -547,5 +547,18 @@
   "netsetup.connected_unnamed": "Connected",
   "textinput.input": "Input",
   "textinput.check": "Check input",
-  "web.page_title": "SonosCDPlayer – web client"
+  "web.page_title": "SonosCDPlayer – web client",
+  "displaytest.title": "Display test",
+  "displaytest.identify_color": "Which color?",
+  "displaytest.brightest": "Choose brightest field",
+  "displaytest.darkest": "Choose darkest field",
+  "displaytest.encoder": "Turn and press",
+  "displaytest.passed": "Test passed",
+  "displaytest.failed": "Test failed",
+  "displaytest.timed_out": "Time expired",
+  "displaytest.wait": "Please wait",
+  "displaytest.color.red": "Red",
+  "displaytest.color.green": "Green",
+  "displaytest.color.blue": "Blue",
+  "displaytest.color.yellow": "Yellow"
 }
