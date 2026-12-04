@@ -50,3 +50,6 @@ https://grabcad.com/library/jst-ph-2-00mm-connector-set-1
 
 Fan Screws:
 https://grabcad.com/library/fan-screw-kb5-10-1
+
+Raspberry Pi Heatsink:
+https://grabcad.com/library/black-aluminum-heatsink-for-raspberry-pi-1
