@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 import hashlib
+import json
 import os
 from pathlib import Path
 import stat
@@ -118,6 +119,26 @@ def _install(path, data, expected, current):
         raise TransitionError('rollback artifact verification failed')
 
 
+def _finalization_record(state, manifest, firmware):
+    """Bind an authorized firmware replacement to this original snapshot."""
+    return {'version': 1, 'transition_id': state.transition_id,
+            'original_sha256': manifest['files']['boot-config.txt']['sha256'],
+            'firmware_sha256': _digest(firmware), 'firmware_size': len(firmware)}
+
+
+def _authorized_final_firmware(store, state, manifest, data):
+    if data is None:
+        return False
+    journal = store.directory / ('finalizing-' + state.transition_id)
+    try:
+        raw, _ = backup._read_file(journal, backup.MAX_MANIFEST_BYTES, private=True)
+    except (OSError, ValueError):
+        return False
+    expected = _finalization_record(state, manifest, data)
+    # Require canonical bytes, not just Python's permissive numeric equality.
+    return raw == (json.dumps(expected, sort_keys=True) + '\n').encode()
+
+
 def _plan(store, state, *, player_config, boot_directory, system_root, neutral):
     if store.load() != state:
         raise TransitionError('stale display transition state')
@@ -152,7 +173,8 @@ def _plan(store, state, *, player_config, boot_directory, system_root, neutral):
             payload = _player_payload(old, data, state, neutral=neutral)
         if name == 'boot-config.txt':
             safe = activation._neutral_config(old, state)
-            if data not in (old, safe, None):
+            if (data not in (old, safe, None) and not
+                    _authorized_final_firmware(store, state, manifest, data)):
                 raise TransitionError('firmware config changed outside transition; manual recovery required')
             payload = safe if neutral else old
         disabled = neutral and (name == 'shutdown-display' or name.startswith('hook-'))
