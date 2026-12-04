@@ -25,5 +25,7 @@ build/
 *.swp
 .idea/
 .vscode/
+.history/
+*.kicad_prl
 .~*.sc.lock
 *.sc.bak

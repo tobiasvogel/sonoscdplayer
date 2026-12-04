@@ -38,3 +38,15 @@ https://grabcad.com/library/gelid-silent-5-fn-sx05-40-1
 
 Dupont Jumper Wires:
 https://grabcad.com/library/dupont-jumper-wire-1
+
+USB-A-Cable:
+https://grabcad.com/library/usb-usb-cable-5
+
+JST PH Connector:
+https://grabcad.com/library/jst-ph-connectors-2mm-pitch-step-files-2-to-12-1
+
+JST PH Receptacle:
+https://grabcad.com/library/jst-ph-2-00mm-connector-set-1
+
+Fan Screws:
+https://grabcad.com/library/fan-screw-kb5-10-1

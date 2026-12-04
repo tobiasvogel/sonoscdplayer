@@ -7803,6 +7803,12 @@
 		(uuid "f0fe4823-842e-44cb-9d7f-06f033c5557c")
 	)
 	(junction
+		(at 140.97 101.6)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "06a8b2a7-4b9d-452f-b2fc-f05c4ec8cde9")
+	)
+	(junction
 		(at 252.73 166.37)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -8167,6 +8173,12 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "dc0d0bd1-f180-4b38-9bdb-e0522264e28e")
+	)
+	(junction
+		(at 140.97 109.22)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "dee2ecc2-9a51-45b8-a4b9-52d2d1d8ba15")
 	)
 	(junction
 		(at 231.14 81.28)
@@ -8706,6 +8718,16 @@
 	)
 	(wire
 		(pts
+			(xy 140.97 109.22) (xy 140.97 106.68)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "1cebb8d5-85ed-43e4-9181-fedab3939c8b")
+	)
+	(wire
+		(pts
 			(xy 223.52 77.47) (xy 231.14 77.47)
 		)
 		(stroke
@@ -9196,6 +9218,16 @@
 	)
 	(wire
 		(pts
+			(xy 140.97 104.14) (xy 144.78 104.14)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "36944504-360f-47ca-93df-76a6990357eb")
+	)
+	(wire
+		(pts
 			(xy 104.14 158.75) (xy 110.49 158.75)
 		)
 		(stroke
@@ -9636,6 +9668,16 @@
 	)
 	(wire
 		(pts
+			(xy 140.97 113.03) (xy 140.97 109.22)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "5266f7af-c7d0-4836-8e87-f0d485be65a6")
+	)
+	(wire
+		(pts
 			(xy 346.71 53.34) (xy 346.71 72.39)
 		)
 		(stroke
@@ -9736,6 +9778,16 @@
 	)
 	(wire
 		(pts
+			(xy 140.97 109.22) (xy 144.78 109.22)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "57b812fd-3d2b-4f21-852d-e3c3ee76bb7e")
+	)
+	(wire
+		(pts
 			(xy 224.79 163.83) (xy 224.79 166.37)
 		)
 		(stroke
@@ -9833,6 +9885,16 @@
 			(type default)
 		)
 		(uuid "5c82eae0-f62b-4cad-ab82-97c9bcd7e189")
+	)
+	(wire
+		(pts
+			(xy 140.97 106.68) (xy 144.78 106.68)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "5d26fe4d-e211-4adc-8de9-cb1868ee6602")
 	)
 	(wire
 		(pts
@@ -10313,6 +10375,16 @@
 			(type default)
 		)
 		(uuid "76def761-f043-426c-b18c-73f414a28ad3")
+	)
+	(wire
+		(pts
+			(xy 140.97 96.52) (xy 140.97 101.6)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "77923cd7-e9ee-4784-a981-8227818c7928")
 	)
 	(wire
 		(pts
@@ -10936,6 +11008,16 @@
 	)
 	(wire
 		(pts
+			(xy 140.97 101.6) (xy 140.97 104.14)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a6c7979c-e5af-4f34-83ce-f65e0e9faa21")
+	)
+	(wire
+		(pts
 			(xy 337.82 123.19) (xy 372.11 123.19)
 		)
 		(stroke
@@ -10996,7 +11078,7 @@
 	)
 	(wire
 		(pts
-			(xy 187.96 154.94) (xy 187.96 153.67)
+			(xy 187.96 154.94) (xy 187.96 152.4)
 		)
 		(stroke
 			(width 0)
@@ -12283,6 +12365,16 @@
 			(type default)
 		)
 		(uuid "f69a10d1-b667-460c-b3bd-6a21bf7538a7")
+	)
+	(wire
+		(pts
+			(xy 140.97 101.6) (xy 144.78 101.6)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f6dcc4bd-2429-4b6d-a53e-284b9eca7933")
 	)
 	(wire
 		(pts
@@ -13882,7 +13974,7 @@
 	)
 	(symbol
 		(lib_id "SonosCDPla-easyedapro:Power-VCC")
-		(at 187.96 153.67 0)
+		(at 187.96 152.4 0)
 		(unit 1)
 		(body_style 0)
 		(exclude_from_sim no)
@@ -13892,7 +13984,7 @@
 		(dnp no)
 		(uuid "046d6b42-1d52-42cf-a7af-08f3a42b1b0e")
 		(property "Reference" "#PWR001"
-			(at 187.96 153.67 0)
+			(at 187.96 152.4 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13903,7 +13995,7 @@
 			)
 		)
 		(property "Value" "VCC"
-			(at 187.96 149.86 0)
+			(at 187.96 148.59 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -13913,7 +14005,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 187.96 153.67 0)
+			(at 187.96 152.4 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13924,7 +14016,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 187.96 153.67 0)
+			(at 187.96 152.4 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13935,7 +14027,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 187.96 153.67 0)
+			(at 187.96 152.4 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -18237,6 +18329,148 @@
 			(project "SonosCDPlayer"
 				(path "/88739837-724c-4d0a-9e0e-c7b260b25771"
 					(reference "#PWR009")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "SonosCDPla-easyedapro:PZ254V-11-04P_C2691448")
+		(at 149.86 105.41 0)
+		(unit 1)
+		(body_style 0)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "23065eef-8215-420c-81ae-f071339b175a")
+		(property "Reference" "H14"
+			(at 147.32 99.06 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.0414 1.0414)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Value" "PZ254V-11-04P"
+			(at 147.32 114.3 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.5748 1.5748)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Footprint" "SonosCDPlayer-import-fps:HDR-TH_4P-P2.54-V-M"
+			(at 149.86 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://item.szlcsc.com/datasheet/PZ254V-11-04P/2801085.html"
+			(at 149.86 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 149.86 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Manufacturer Part" "PZ254V-11-04P"
+			(at 149.86 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Manufacturer" "XFCN(兴飞)"
+			(at 149.86 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier Part" "C2691448"
+			(at 149.86 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier" "LCSC"
+			(at 149.86 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC Part Name" "1x4P 间距:2.54mm 方针 直插"
+			(at 149.86 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "4"
+			(uuid "9db5b336-a230-4c74-b989-7f0615f3e722")
+		)
+		(pin "1"
+			(uuid "06134962-1b92-4b63-aa2a-1e10b565d4b1")
+		)
+		(pin "2"
+			(uuid "ccc09e05-5a57-45e5-80ed-5c6440c884b6")
+		)
+		(pin "3"
+			(uuid "6066610e-958d-47fe-b6f8-a0d536276ead")
+		)
+		(instances
+			(project "SonosCDPlayer"
+				(path "/88739837-724c-4d0a-9e0e-c7b260b25771"
+					(reference "H14")
 					(unit 1)
 				)
 			)
@@ -24100,6 +24334,83 @@
 		)
 	)
 	(symbol
+		(lib_id "SonosCDPla-easyedapro:Ground-GND")
+		(at 140.97 113.03 0)
+		(unit 1)
+		(body_style 0)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "5f1b7dac-d1a4-4b6b-bbd9-8fc16e605d1d")
+		(property "Reference" "#PWR060"
+			(at 140.97 113.03 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "GND"
+			(at 140.97 119.38 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.5748 1.5748)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 140.97 113.03 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 140.97 113.03 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 140.97 113.03 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "dbe218b6-2dac-4dd9-b72d-bcc24377c337")
+		)
+		(instances
+			(project "SonosCDPlayer"
+				(path "/88739837-724c-4d0a-9e0e-c7b260b25771"
+					(reference "#PWR060")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "SonosCDPla-easyedapro:RC0805JR-0710KL")
 		(at 198.12 60.96 90)
 		(unit 1)
@@ -27200,6 +27511,83 @@
 			(project "SonosCDPlayer"
 				(path "/88739837-724c-4d0a-9e0e-c7b260b25771"
 					(reference "R20")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "SonosCDPla-easyedapro:Power-VCC")
+		(at 140.97 96.52 0)
+		(unit 1)
+		(body_style 0)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "803a4a5d-9016-40a2-b1cc-aeff149d0f69")
+		(property "Reference" "#PWR059"
+			(at 140.97 96.52 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "VCC"
+			(at 140.97 92.71 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.5748 1.5748)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 140.97 96.52 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 140.97 96.52 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 140.97 96.52 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "0bd0ecce-cf3f-4104-8430-ef5749f17963")
+		)
+		(instances
+			(project "SonosCDPlayer"
+				(path "/88739837-724c-4d0a-9e0e-c7b260b25771"
+					(reference "#PWR059")
 					(unit 1)
 				)
 			)
@@ -44908,6 +45296,11 @@
 					(unit 1)
 				)
 			)
+		)
+	)
+	(sheet_instances
+		(path "/"
+			(page "1")
 		)
 	)
 	(embedded_fonts no)
