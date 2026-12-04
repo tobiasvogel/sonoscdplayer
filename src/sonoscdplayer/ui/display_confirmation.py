@@ -128,6 +128,11 @@ class DisplayConfirmation:
             self._press_ns = None
         return self.view
 
+    def invalidate_input(self):
+        """Discard a partly observed press after an input sampling gap."""
+        self._released = False
+        self._press_ns = None
+
     def sample(self, *, pressed: bool, turn: int = 0, now_ns: int):
         """Consume a fresh local sample, never a queued semantic UI command.
 
