@@ -137,6 +137,11 @@ def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Pa
             emit(f'shutdown_frame_{name}_{identifiers[lang]}', pack_image(
                 system_screen.compose_image(path, frame_text(name, lang),
                                             grayscale=not spec.color)))
+        # Only the forward swap uses native output. Recovery must not depend
+        # on additional display access, even when the trial screen still works.
+        from sonoscdplayer.ui.renderers.oled_128_display_change import render_display_change
+        emit(f'shutdown_frame_swap_wait_{identifiers[lang]}', pack_image(
+            render_display_change('swap_wait', color=spec.color, language=lang)))
     if diagnostic:
         data = diagnostic_frame()
         pixels = bytes(shade*17 for byte in data for shade in (byte >> 4, byte & 15))
@@ -144,13 +149,15 @@ def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Pa
     lines += ['struct shutdown_frame_set {',
               '    const char *language;',
               '    const uint8_t *wait, *final, *reboot, *transition, *safe;',
+              '    const uint8_t *swap_wait;',
               '};',
               'static const struct shutdown_frame_set shutdown_frame_sets[] = {']
     for lang in languages:
         ident = identifiers[lang]
         safe_ref = f'shutdown_frame_safe_{ident}' if safe is not None else 'NULL'
         lines.append(f'    {{"{lang}", shutdown_frame_wait_{ident}, shutdown_frame_final_{ident}, '
-                     f'shutdown_frame_reboot_{ident}, shutdown_frame_transition_{ident}, {safe_ref}}},')
+                     f'shutdown_frame_reboot_{ident}, shutdown_frame_transition_{ident}, {safe_ref}, '
+                     f'shutdown_frame_swap_wait_{ident}}},')
     lines += ['};',
               f'#define SHUTDOWN_FRAME_SET_COUNT {len(languages)}u',
               '#endif']

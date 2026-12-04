@@ -14,6 +14,9 @@ static int frame_for_phase(const struct shutdown_frame_set *set, const char *pha
     else if (strcmp(phase, "reboot") == 0) *frame = set->reboot;
     else if (strcmp(phase, "wait") == 0) *frame = set->wait;
     else if (strcmp(phase, "final") == 0) *frame = set->final;
+    /* Explicit coordinator requests only; never infer a transition from
+     * language state or ordinary shutdown. This frame does not certify safety. */
+    else if (strcmp(phase, "swap_wait") == 0) *frame = set->swap_wait;
     else return -1;
     return 0;
 }
@@ -24,7 +27,7 @@ int main(int argc, char **argv) {
     const struct shutdown_frame_set *set = shutdown_frames_select(shutdown_state_dir());
     if ((argc != 2 && argc != 3) || frame_for_phase(set, argv[1], &frame, &size) != 0 ||
         (argc == 3 && strcmp(argv[2], "--dry-run") != 0)) {
-        fprintf(stderr, "usage: %s transition|wait|final|reboot [--dry-run]\n", argv[0]);
+        fprintf(stderr, "usage: %s transition|wait|final|reboot|swap_wait [--dry-run]\n", argv[0]);
         return 2;
     }
     const display_backend_t *backend = &shutdown_display_backend;
