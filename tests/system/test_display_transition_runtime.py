@@ -69,7 +69,10 @@ class Fixture:
         self.events = []
         self.overrides = {}
         self.start_ok = self.poweroff_ok = self.swap_ok = self.dry_run_ok = True
-        self.dry_run_output = 'phase=swap_wait language=de backend=ssd1327 128x128 format=gray4-packed size=8192'
+        self.dry_run_output = (
+            'phase=swap_wait language=de backend=ssd1327 128x128 format=gray4-packed size=8192 '
+            'config_version=1 interface=spi spi_bus=0 spi_device=0 dc_pin=25 rst_pin=24 '
+            'spi_hz=2000000 rotation=0 color_order=rgb')
         self.units = self.root / 'etc/systemd/system'
         for unit in gate.UNITS:
             if unit == 'sonoscdplayer-exitrd.service':
@@ -360,7 +363,7 @@ def test_late_hook_requires_permit(tmp_path, verb, phase):
 
 def test_wrong_native_backend_does_not_arm(f):
     state = f.prepare()
-    f.dry_run_output = 'phase=swap_wait language=de backend=ssd1351 128x128 format=rgb565 size=32768'
+    f.dry_run_output = f.dry_run_output.replace('backend=ssd1327', 'backend=ssd1351')
     with pytest.raises(TransitionError, match='swap_wait'):
         f.adapter().arm(state)
     assert f.store.load() == state and 'poweroff' not in f.events
@@ -389,3 +392,18 @@ def test_native_swap_timeout_is_bounded(f, reapable):
     assert timeouts == [5, 1]
     assert 'kill-swap' in f.events and 'poweroff' not in f.events
     assert f.store.load().phase == 'armed' and not f.permit.exists()
+
+@pytest.mark.parametrize('old,new', [
+    (' dc_pin=25', ' dc_pin=22'), (' rst_pin=24', ' rst_pin=27'),
+    (' spi_hz=2000000', ' spi_hz=4000000'), (' rotation=0', ' rotation=90'),
+    (' color_order=rgb', ' color_order=bgr'), (' spi_bus=0', ' spi_bus=1'),
+    (' spi_device=0', ' spi_device=1'), (' interface=spi', ' interface=i2c'),
+    (' config_version=1', ''), (' dc_pin=25', ' dc_pin=25 dc_pin=22'),
+])
+def test_stale_native_metadata_does_not_arm(f, old, new):
+    state = f.prepare()
+    f.dry_run_output = f.dry_run_output.replace(old, new)
+    with pytest.raises(TransitionError, match='swap_wait'):
+        f.adapter().arm(state)
+    assert f.store.load() == state
+    assert 'swap' not in f.events and 'poweroff' not in f.events

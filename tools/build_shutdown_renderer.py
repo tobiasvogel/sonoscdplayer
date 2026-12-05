@@ -124,6 +124,18 @@ def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Pa
              '#define SHUTDOWN_FRAME_HEIGHT 128u',
              f'#define SHUTDOWN_FRAME_BYTES {32768 if spec.color else 8192}u',
              f'#define SHUTDOWN_FRAME_FORMAT "{spec.pixel_format}"',
+             # Build provenance for the offline native preflight. Keep the
+             # frame settings separate from the transport header so a stale
+             # or inconsistent pair of generated headers is detectable.
+             f'#define SHUTDOWN_CONFIG_CONTROLLER "{config.controller}"',
+             f'#define SHUTDOWN_CONFIG_INTERFACE "{config.interface}"',
+             f'#define SHUTDOWN_CONFIG_SPI_BUS {config.spi_bus}u',
+             f'#define SHUTDOWN_CONFIG_SPI_DEVICE {config.spi_device}u',
+             f'#define SHUTDOWN_CONFIG_DC_PIN {config.dc_pin}u',
+             f'#define SHUTDOWN_CONFIG_RST_PIN {config.rst_pin}u',
+             f'#define SHUTDOWN_CONFIG_SPI_HZ {config.spi_hz}u',
+             f'#define SHUTDOWN_CONFIG_ROTATION {config.rotation}u',
+             f'#define SHUTDOWN_CONFIG_COLOR_ORDER "{config.color_order}"',
              f'#define SHUTDOWN_DEFAULT_LANGUAGE "{default}"']
 
     def emit(name, data):

@@ -7,6 +7,28 @@
 #include "shutdown_frames.h" /* generated at build time from source PNGs and locales */
 #include "frame_language.h"
 
+/* The production build supplies the same header to the transport backend.
+ * External/mock builds without it retain ordinary frame selection, but cannot
+ * report verified transport metadata and are ineligible for managed swaps. */
+#if defined(__has_include) && __has_include("display_config.h")
+#include "display_config.h"
+#define HAS_TRANSPORT_CONFIG 1
+#endif
+
+#if defined(HAS_TRANSPORT_CONFIG)
+static int config_matches(void) {
+    return strcmp(SHUTDOWN_CONFIG_CONTROLLER, SONOSCDPLAYER_DISPLAY_CONTROLLER) == 0 &&
+           strcmp(SHUTDOWN_CONFIG_INTERFACE, "spi") == 0 &&
+           SHUTDOWN_CONFIG_SPI_BUS == SONOSCDPLAYER_OLED_SPI_BUS &&
+           SHUTDOWN_CONFIG_SPI_DEVICE == SONOSCDPLAYER_OLED_SPI_DEVICE &&
+           /* The current native backends actually open /dev/spidev0.0. */
+           SONOSCDPLAYER_OLED_SPI_BUS == 0u && SONOSCDPLAYER_OLED_SPI_DEVICE == 0u &&
+           SHUTDOWN_CONFIG_DC_PIN == SONOSCDPLAYER_OLED_DC_PIN &&
+           SHUTDOWN_CONFIG_RST_PIN == SONOSCDPLAYER_OLED_RST_PIN &&
+           SHUTDOWN_CONFIG_SPI_HZ == SONOSCDPLAYER_DISPLAY_SPI_HZ;
+}
+#endif
+
 static int frame_for_phase(const struct shutdown_frame_set *set, const char *phase,
                            const uint8_t **frame, size_t *size) {
     *size = SHUTDOWN_FRAME_BYTES;
@@ -38,10 +60,27 @@ int main(int argc, char **argv) {
         fprintf(stderr, "shutdown-display: frame/backend mismatch\n");
         return 1;
     }
+#if defined(HAS_TRANSPORT_CONFIG)
+    if (!config_matches()) {
+        fprintf(stderr, "shutdown-display: frame/transport configuration mismatch\n");
+        return 1;
+    }
+#endif
     if (argc == 3) {
-        printf("phase=%s language=%s backend=%s %ux%u format=%s size=%zu\n", argv[1],
+        printf("phase=%s language=%s backend=%s %ux%u format=%s size=%zu", argv[1],
                set->language, backend->name, backend->width, backend->height,
                backend->pixel_format, size);
+#if defined(HAS_TRANSPORT_CONFIG)
+        /* RESET and color order describe build provenance; handover does not
+         * reset the panel or reprogram its color-order register. */
+        printf(" config_version=1 interface=spi spi_bus=%u spi_device=%u dc_pin=%u"
+               " rst_pin=%u spi_hz=%u rotation=%u color_order=%s",
+               SONOSCDPLAYER_OLED_SPI_BUS, SONOSCDPLAYER_OLED_SPI_DEVICE,
+               SONOSCDPLAYER_OLED_DC_PIN, SONOSCDPLAYER_OLED_RST_PIN,
+               SONOSCDPLAYER_DISPLAY_SPI_HZ, SHUTDOWN_CONFIG_ROTATION,
+               SHUTDOWN_CONFIG_COLOR_ORDER);
+#endif
+        putchar('\n');
         return 0;
     }
     if (backend->show(frame, size) != 0) {

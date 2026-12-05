@@ -14,6 +14,8 @@ from sonoscdplayer.ui.i18n import available_languages
 from sonoscdplayer.ui.renderers.oled_128_display_change import render_display_change
 from tools.build_display_splash import frame_bytes
 from tools.build_shutdown_renderer import c_identifier, generate
+from tools.display_config import render_header
+from tools.native_display_metadata import matches_swap_metadata
 
 ROOT = Path(__file__).resolve().parents[2]
 NATIVE = ROOT / 'src/native/shutdown'
@@ -30,12 +32,15 @@ def embedded(header, phase, language):
 @pytest.fixture(scope='module', params=[('ssd1327', 0), ('ssd1351', 0), ('ssd1351', 90)])
 def native_build(request, tmp_path_factory):
     controller, rotation = request.param
-    config = DisplayPins(controller=controller, rotation=rotation)
+    config = DisplayPins(controller=controller, rotation=rotation,
+                         dc_pin=22, rst_pin=27, spi_hz=4_000_000,
+                         color_order='bgr' if rotation else 'rgb')
     spec = backend_for(controller)
     directory = tmp_path_factory.mktemp(controller)
     artwork = directory / 'artwork.png'
     Image.new('RGB', (128, 128), 'black').save(artwork)
     header = directory / 'shutdown_frames.h'
+    (directory / 'display_config.h').write_text(render_header(config), encoding='ascii')
     generate(artwork, artwork, artwork, artwork, header, controller,
              language='de', display_config=config)
     size = 32768 if spec.color else 8192
@@ -93,6 +98,28 @@ def test_dry_run_uses_fallback_without_writing(native_build, tmp_path):
     assert result.returncode == 0, result.stderr
     assert f'phase={phase} language=de '.encode() in result.stdout
     assert len(result.stdout) < 256
+    config, _, _ = native_build
+    # The mock uses its own backend name. All build settings are real.
+    output = result.stdout.decode('ascii').replace('backend=mock', 'backend=' + config.controller)
+    assert matches_swap_metadata(output, config, backend_for(config.controller))
+
+
+def test_inconsistent_transport_header_rejects_even_normal_output(native_build, tmp_path):
+    config, header, binaries = native_build
+    original = binaries['display_shutdown'].parent
+    (tmp_path / 'shutdown_frames.h').write_text(header, encoding='ascii')
+    (tmp_path / 'display_config.h').write_text(
+        render_header(config).replace('OLED_DC_PIN 22u', 'OLED_DC_PIN 25u'), encoding='ascii')
+    executable = tmp_path / 'mismatched'
+    subprocess.run([shutil.which('cc') or 'cc', '-std=c11', '-Wall', '-Wextra',
+                    '-Werror', '-I' + str(NATIVE), '-I' + str(tmp_path),
+                    str(NATIVE / 'display_shutdown.c'), str(original / 'mock.c'),
+                    '-o', str(executable)], check=True, capture_output=True)
+    for args in [('swap_wait', '--dry-run'), ('wait',)]:
+        result = subprocess.run([str(executable), *args], capture_output=True, timeout=5)
+        assert result.returncode == 1
+        assert b'configuration mismatch' in result.stderr
+        assert not result.stdout
 
 
 @pytest.mark.parametrize('phase', ['safe', 'confirmed', 'prepare', 'rollback', 'return_wait', 'unknown'])
