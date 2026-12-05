@@ -60,7 +60,7 @@ class ServiceGate:
 
     def _properties(self, unit):
         result = self._systemctl('show', '--no-pager', '--all',
-            '--property=LoadState,ActiveState,Job,MainPID,ControlPID,ControlGroup,KillMode,SendSIGKILL,DropInPaths',
+            '--property=LoadState,ActiveState,Job,MainPID,ControlPID,ControlGroup,KillMode,SendSIGKILL,DropInPaths,NeedDaemonReload',
             unit)
         values = {}
         for line in result.stdout.splitlines():

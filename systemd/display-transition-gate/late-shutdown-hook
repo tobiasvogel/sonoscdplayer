@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Opt-in replacement for the legacy project late hook. Never execute a native
+# renderer during a display transition, including interrupted trial boots.
+[ -f /run/sonoscdplayer-display-gate/normal-ready ] || exit 0
+case "${1:-}" in
+    poweroff) phase=final ;;
+    reboot) phase=reboot ;;
+    *) exit 0 ;;
+esac
+renderer=/usr/local/libexec/sonoscdplayer-shutdown-display
+[ -x "$renderer" ] || exit 0
+"$renderer" "$phase" >/dev/null 2>&1 || :
+exit 0

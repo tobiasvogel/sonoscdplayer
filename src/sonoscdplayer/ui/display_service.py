@@ -393,7 +393,10 @@ def main(argv=None):
     backend = backend_for(display_pins.controller)
     args.spi_hz, args.contrast = display_pins.spi_hz, display_pins.contrast
     args.ambient_auto = display_pins.ambient_auto
-    args.adopt_boot_splash = display_pins.adopt_boot_splash
+    # The guarded service cannot infer that firmware initialized the panel
+    # in this boot (trial, rollback or supervisor restart). Never force adoption.
+    args.adopt_boot_splash = (display_pins.adopt_boot_splash and
+                              os.environ.get('SONOSCDPLAYER_FORCE_DISPLAY_INIT') != '1')
     args.preserve_display_on_exit = display_pins.preserve_on_exit
     args.oled_recover_on_error = display_pins.recover_on_error
     converter = partial(image_to_frame, color=True) if backend.color else image_to_frame
