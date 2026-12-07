@@ -211,7 +211,8 @@ def test_real_worker_launch_drops_credentials():
             process.stop()
 
 
-@pytest.mark.parametrize('scenario', ['passed', 'wrong_boot', 'expired', 'wrong_config', 'late'])
+@pytest.mark.parametrize('scenario', ['passed', 'wrong_boot', 'expired', 'wrong_config', 'late',
+                                        'saved_language', 'language_timeout'])
 def test_worker_checks_candidate_and_deadline(monkeypatch, scenario):
     # Exercise the worker's real validation, replacing only hardware imports.
     monkeypatch.setattr(trial.os, 'geteuid', lambda: 1001)
@@ -219,7 +220,10 @@ def test_worker_checks_candidate_and_deadline(monkeypatch, scenario):
     monkeypatch.setattr(trial.sys, 'path', list(trial.sys.path))
     boot = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
     clock = Mock(side_effect=[100 if scenario == 'expired' else 10,
+                              100 if scenario == 'language_timeout' else 15,
                               100 if scenario == 'late' else 20])
+    resolve_language = Mock(return_value='en')
+    monkeypatch.setattr(trial, 'trial_language', resolve_language)
     monkeypatch.setattr(trial, 'boottime_ns', clock)
     display = Candidate(controller='ssd1327' if scenario == 'wrong_config' else 'ssd1351',
                         adopt_boot_splash=False)
@@ -236,16 +240,60 @@ def test_worker_checks_candidate_and_deadline(monkeypatch, scenario):
         monkeypatch.setitem(sys.modules, name, module)
     args = SimpleNamespace(parent_pid=2, boot_id='wrong' if scenario == 'wrong_boot' else boot,
                            deadline_ns=100, player_config='player', interface_config='interface',
-                           language='de', candidate=json.dumps({'controller': 'ssd1351',
+                           language=None if scenario in ('saved_language', 'language_timeout') else 'de',
+                           candidate=json.dumps({'controller': 'ssd1351',
                                                                'adopt_boot_splash': False}))
     if scenario in ('wrong_boot', 'wrong_config'):
         with pytest.raises(RuntimeError):
             trial.worker(args)
         run.assert_not_called()
     else:
-        assert trial.worker(args) == (0 if scenario == 'passed' else 11)
-        if scenario == 'expired':
+        assert trial.worker(args) == (0 if scenario in ('passed', 'saved_language') else 11)
+        if scenario in ('expired', 'language_timeout'):
             run.assert_not_called()
         else:
             run.assert_called_once_with(display, load_interface.return_value,
-                                        deadline_ns=100, language='de')
+                                        deadline_ns=100, language='en' if scenario == 'saved_language' else 'de')
+    if scenario in ('saved_language', 'language_timeout'):
+        resolve_language.assert_called_once_with('player')
+    else:
+        resolve_language.assert_not_called()
+
+
+def test_default_launch_leaves_language_to_worker(adapter, monkeypatch):
+    adapter.language = None
+    spawn = Mock()
+    monkeypatch.setattr(trial.subprocess, 'Popen', spawn)
+    assert adapter.start()
+    assert '--language' not in spawn.call_args.args[0]
+    assert 'STATE_DIRECTORY' not in spawn.call_args.kwargs['env']
+
+
+@pytest.mark.parametrize('saved,configured,expected', [
+    ('en', 'de', 'en'), (None, 'de', 'de'), (None, 'en', 'en'),
+    (None, ValueError('invalid UI TOML'), 'en'),
+    (None, OSError('unreadable UI TOML'), 'en'),
+])
+def test_worker_language_uses_existing_ui_preference(monkeypatch, tmp_path,
+                                                    saved, configured, expected):
+    languages = ('de', 'en')
+    state = Mock()
+    state.language.return_value = saved
+    load_ui_config = Mock()
+    if isinstance(configured, Exception):
+        load_ui_config.side_effect = configured
+    else:
+        load_ui_config.return_value = SimpleNamespace(language=configured)
+    modules = {
+        'sonoscdplayer.ui.config': SimpleNamespace(load_ui_config=load_ui_config),
+        'sonoscdplayer.ui.i18n': SimpleNamespace(available_languages=lambda: languages),
+        'sonoscdplayer.ui.language_state': SimpleNamespace(UiState=Mock(return_value=state)),
+    }
+    for name, module in modules.items():
+        monkeypatch.setitem(sys.modules, name, module)
+    assert trial.trial_language(tmp_path / 'player.toml') == expected
+    state.language.assert_called_once_with(languages)
+    if saved is None:
+        load_ui_config.assert_called_once_with(tmp_path / 'ui.toml')
+    else:
+        load_ui_config.assert_not_called()

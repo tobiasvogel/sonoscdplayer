@@ -12,6 +12,7 @@ import argparse
 import ctypes
 from dataclasses import asdict
 import json
+import logging
 import os
 from pathlib import Path
 import pwd
@@ -39,7 +40,7 @@ class TrialProcess:
     """
 
     def __init__(self, store, *, boot_id, player_config, interface_config,
-                 language, clock=boottime_ns, python=None, service_user=None,
+                 language=None, clock=boottime_ns, python=None, service_user=None,
                  worker_script=None):
         self.store = store
         self.boot_id = boot_id
@@ -90,15 +91,18 @@ class TrialProcess:
         candidate = asdict(state.candidate)
         candidate['adopt_boot_splash'] = False
         self.state = state
-        self.process = subprocess.Popen([
+        args = [
             str(self.python), '-I', '-B', str(self.worker_script),
             '--worker', '--parent-pid', str(os.getpid()),
             '--boot-id', self.boot_id, '--candidate', json.dumps(candidate),
             '--deadline-ns', str(state.deadline_ns),
             '--player-config', str(self.player_config),
             '--interface-config', str(self.interface_config),
-            '--language', self.language,
-        ], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        ]
+        if self.language is not None:
+            args.extend(('--language', self.language))
+        self.process = subprocess.Popen(
+            args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             close_fds=True, **options)
         return True
 
@@ -147,6 +151,23 @@ def _bind_parent(parent_pid):
         raise RuntimeError('trial supervisor exited')
 
 
+def trial_language(player_config):
+    """Use the normal UI preference in the unprivileged worker only."""
+    from sonoscdplayer.ui.config import load_ui_config
+    from sonoscdplayer.ui.i18n import available_languages
+    from sonoscdplayer.ui.language_state import UiState
+
+    # The worker has a clean environment, not the supervisor's StateDirectory.
+    saved = UiState().language(available_languages())
+    if saved is not None:
+        return saved
+    try:
+        return load_ui_config(Path(player_config).with_name('ui.toml')).language
+    except (OSError, ValueError):
+        logging.getLogger(__name__).warning('Invalid UI configuration; using English for display trial')
+        return 'en'
+
+
 def worker(args):
     if os.geteuid() == 0:
         raise PermissionError('display trial worker must not run as root')
@@ -167,8 +188,10 @@ def worker(args):
     interface = load_config(args.interface_config)
     # run_trial returns only after hardware cleanup. An exception, signal or
     # unrecognized status cannot produce a successful exit code.
-    status = run_trial(display, interface, deadline_ns=args.deadline_ns,
-                       language=args.language)
+    language = args.language if args.language is not None else trial_language(args.player_config)
+    if boottime_ns() >= args.deadline_ns:
+        return 11
+    status = run_trial(display, interface, deadline_ns=args.deadline_ns, language=language)
     if boottime_ns() >= args.deadline_ns:
         return 11
     return {value: code for code, value in RESULTS.items()}.get(status, 1)
@@ -183,7 +206,7 @@ def main(argv=None):
     parser.add_argument('--deadline-ns', type=int, required=True)
     parser.add_argument('--player-config', type=Path, required=True)
     parser.add_argument('--interface-config', type=Path, required=True)
-    parser.add_argument('--language', required=True)
+    parser.add_argument('--language', help='Override the normal UI language preference')
     return worker(parser.parse_args(argv))
 
 

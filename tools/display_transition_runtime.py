@@ -8,7 +8,6 @@ point is enabled here. The boot service owns the entire worker cgroup.
 from contextlib import contextmanager
 import argparse
 import fcntl
-import json
 import os
 from pathlib import Path
 import stat
@@ -298,25 +297,6 @@ class RuntimeCoordinator:
             return result
 
 
-def trial_language():
-    """Read the unprivileged UI preference without following a final symlink.
-
-    Do not use STATE_DIRECTORY: this privileged unit has a separate directory.
-    The preference is only presentation data, never a command or path.
-    """
-    from sonoscdplayer.ui.config import load_ui_config
-    from sonoscdplayer.ui.i18n import available_languages
-    try:
-        raw, _ = backup._read_file(Path('/var/lib/sonoscdplayer/ui.json'), 16384)
-        data = json.loads(raw)
-        if (isinstance(data, dict) and data.get('version') == 1 and
-                isinstance(data.get('language'), str) and data['language'] in available_languages()):
-            return data['language']
-    except (OSError, ValueError):
-        pass
-    return load_ui_config().language
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--boot', required=True, action='store_true')
@@ -335,7 +315,7 @@ def main(argv=None):
     coordinator = DisplayCoordinator(store, boot_id=boot_id, player_config=player,
                                      boot_directory=Path('/boot/firmware'), system_root=Path('/'))
     trial = TrialProcess(store, boot_id=boot_id, player_config=player,
-                         interface_config=config_paths.interface_config(), language=trial_language(),
+                         interface_config=config_paths.interface_config(),
                          service_user=args.service_user, python=args.trial_python,
                          worker_script=args.trial_checkout / 'tools/display_trial_process.py')
     result = RuntimeCoordinator(coordinator, services.ServiceGate(), trial).boot()
