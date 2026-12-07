@@ -31,6 +31,7 @@ UNITS = (
     'sonoscdplayer-web.service',
 )
 EARLY_UNIT = 'sonoscdplayer-early-power-led.service'
+TRANSITION_UNIT = 'sonoscdplayer-display-transition.service'
 POLKIT_RULE = '50-sonoscdplayer-power.rules'
 NETWORK_RULE = '50-sonoscdplayer-network.rules'
 PLACEHOLDER = re.compile(r'@SONOSCDPLAYER_[A-Z_]+@')
@@ -171,6 +172,34 @@ def render(source_dir, *, checkout, python_venv, user, power_actions=True,
     return rendered
 
 
+def render_display_transition(root, *, checkout, python_venv, user):
+    """Prepare the opt-in supervisor for the same installed program tree.
+
+    Rendering does not establish ownership or authorize activation. Install
+    only from an administrator-owned program tree, with an initialized state,
+    the hardware gates and the guarded shutdown hook. The normal installer
+    deliberately does not select this unit yet.
+    """
+    checkout = Path(absolute_path(str(checkout)))
+    if checkout.name != 'src':
+        raise ValueError('Display transition checkout must be the installed src directory')
+    program = checkout.parent
+    python_venv = absolute_path(str(python_venv))
+    config_dir = absolute_path(str(config_paths.config_dir()))
+    # These values are inserted directly into a privileged systemd command.
+    # Do not accept systemd quoting, specifiers or environment expansion.
+    for value in (str(program), str(checkout), python_venv, config_dir):
+        if not re.fullmatch(r'/[A-Za-z0-9_./+-]+', value) or '..' in Path(value).parts:
+            raise ValueError('Unsupported path in display transition unit: ' + value)
+    user = service_user(user)
+    text = strip_template_comments((Path(root) / 'display-transition-gate' /
+                                    TRANSITION_UNIT).read_text(encoding='utf-8'))
+    for placeholder, value in (('PROGRAM', str(program)), ('PYTHON', python_venv),
+                               ('USER', user), ('CONFIG_DIR', config_dir)):
+        text = text.replace('@SONOSCDPLAYER_' + placeholder + '@', value)
+    return require_rendered(TRANSITION_UNIT, text)
+
+
 def render_early_unit(root, player_config):
     """Provide the configured power LED pin mapping to the early boot service."""
     text = strip_template_comments((Path(root) / EARLY_UNIT).read_text(encoding='utf-8'))
@@ -223,6 +252,8 @@ def main(argv=None):
                    default=True, help='CONNECT short/long gestures and speaker_select')
     p.add_argument('--network-setup', action=argparse.BooleanOptionalAction, default=True,
                    help='WLAN setup hotspot (CONNECT 10 s); renders the NetworkManager polkit rule')
+    p.add_argument('--display-transition', action='store_true',
+                   help='Also render the experimental supervisor (preview only; do not install)')
     p.add_argument('--systemd-dir', type=Path, default=Path('/etc/systemd/system'),
                    help='Read-only check for installed drop-ins overriding rendered units')
     args = p.parse_args(argv)
@@ -236,6 +267,14 @@ def main(argv=None):
                    drive_activity_events=args.drive_activity_events,
                    connect_gestures=args.connect_gestures,
                    network_setup=args.network_setup)
+    if args.display_transition:
+        try:
+            units[TRANSITION_UNIT] = render_display_transition(
+                args.repo_root / 'systemd', checkout=args.checkout,
+                python_venv=args.python_venv, user=args.service_user)
+        except (OSError, ValueError) as exc:
+            p.error(str(exc))
+        print('Display transition preview only: do not install or enable until integration is complete.')
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for name, text in units.items():
         out = args.output_dir / name
