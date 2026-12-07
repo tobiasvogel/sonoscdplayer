@@ -77,6 +77,8 @@ def inspect_runtime_units(repo: Path, service_user: str, venv: Path, flags: dict
                         early_led=early_led,
                         shutdown_units_dir=(repo / 'systemd' if shutdown else None),
                         web=web)
+            for path in module.obsolete_gate_dropins(Path('/etc/systemd/system')):
+                warnings.append(f'Service installation will remove obsolete display gate: {path}')
         except PermissionError as exc:
             message = (f'Cannot inspect protected service/Polkit file: {exc}; '
                        'rerun with sudo for a complete conflict check')

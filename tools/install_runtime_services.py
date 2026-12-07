@@ -2,7 +2,8 @@
 """Install reviewed rendered units and polkit rules without implicit activation.
 
 Use render_runtime_units.py first. Existing different files and drop-ins block
-installation; nothing is replaced implicitly. No changes unless --apply.
+installation, except the three obsolete display gate drop-ins from the
+pre-release transition prototype. No changes unless --apply.
 """
 import argparse
 import os
@@ -22,6 +23,32 @@ SHUTDOWN_UNITS = ('sonoscdplayer-oled-shutdown-sentinel.service',
                   'sonoscdplayer-shutdown-screen.service')
 SENSOR = 'apds9306d.service'
 TARGET = 'sonoscdplayer.target'
+# Exact contents of the retired templates (SIMPLIFY-03). Never remove a
+# locally modified override or a different drop-in merely because of its name.
+_GATE_HEADER = (b'# Opt-in only; install as a reviewed drop-in before enabling the coordinator.\n'
+                b'[Unit]\nConditionPathExists=/run/sonoscdplayer-display-gate/normal-ready\n')
+_GATE_SERVICE = _GATE_HEADER + b'\n[Service]\nKillMode=control-group\nSendSIGKILL=yes\n'
+_OBSOLETE_GATES = {TARGET: _GATE_HEADER, UNITS[0]: _GATE_SERVICE, WEB: _GATE_SERVICE}
+
+
+def obsolete_gate_dropins(unit_dir, *, web_only=False):
+    """Return exact obsolete overrides; reject modified files and symlinks."""
+    paths = []
+    for unit, expected in _OBSOLETE_GATES.items():
+        if web_only and unit != WEB:
+            continue
+        directory = unit_dir / (unit + '.d')
+        if directory.is_symlink():
+            raise ValueError(f'Refusing symlink: {directory}')
+        path = directory / '50-display-transition-gate.conf'
+        if path.is_symlink():
+            raise ValueError(f'Refusing symlink: {path}')
+        if not path.exists():
+            continue
+        if not path.is_file() or path.read_bytes() != expected:
+            raise ValueError(f'Modified obsolete display gate requires manual review: {path}')
+        paths.append(path)
+    return paths
 
 
 def plan(rendered, unit_dir, polkit_dir, sensor_unit=None, target_unit=None,
@@ -30,6 +57,7 @@ def plan(rendered, unit_dir, polkit_dir, sensor_unit=None, target_unit=None,
     if web_only and (web or target_unit is not None or sensor_unit is not None
                      or early_led or shutdown_units_dir is not None):
         raise ValueError('web-only cannot install the target or other components')
+    obsolete = set(obsolete_gate_dropins(unit_dir, web_only=web_only))
     files = []
     names = ((WEB,) if web_only else
              UNITS[:4] + ((UNITS[4],) if early_led else ())
@@ -64,7 +92,7 @@ def plan(rendered, unit_dir, polkit_dir, sensor_unit=None, target_unit=None,
             raise ValueError(f'Existing file differs (manual migration required): {target}')
         if target.suffix == '.service':
             dropins = target.parent / (target.name + '.d')
-            if dropins.is_dir() and list(dropins.glob('*.conf')):
+            if dropins.is_dir() and set(dropins.glob('*.conf')) - obsolete:
                 raise ValueError(f'Existing drop-ins require review: {dropins}')
     return files
 
@@ -114,16 +142,29 @@ def main(argv=None):
         files = plan(args.rendered_dir, args.unit_dir, args.polkit_dir,
                      args.sensor_unit, args.target_unit, args.early_led,
                      args.shutdown_units_dir, web=args.web, web_only=args.web_only)
+        obsolete = obsolete_gate_dropins(args.unit_dir, web_only=args.web_only)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     for _, target in files:
         print(f'{"Keep" if target.exists() else "Would install"}: {target}')
+    for path in obsolete:
+        print(f'Would remove obsolete display gate: {path}')
     if not args.apply:
         print('Preview only; no changes made.')
         return 0
     if os.geteuid() != 0:
         parser.error('--apply requires root')
     install_files(files)
+    # Recheck the entire removal set before changing any override. The setup
+    # is an explicit administrator operation, not a background migration.
+    try:
+        if obsolete_gate_dropins(args.unit_dir, web_only=args.web_only) != obsolete:
+            raise ValueError('Obsolete display gates changed during installation')
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    for path in obsolete:
+        path.unlink()
+        print(f'Removed obsolete display gate: {path}')
     subprocess.run(['systemctl', 'daemon-reload'], check=True)
     services = [WEB] if args.web_only else [TARGET]
     if args.web:
