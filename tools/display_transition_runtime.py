@@ -320,7 +320,12 @@ def trial_language():
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--boot', required=True, action='store_true')
-    parser.parse_args(argv)
+    parser.add_argument('--service-user', required=True)
+    parser.add_argument('--trial-python', type=Path, required=True)
+    parser.add_argument('--trial-checkout', type=Path, required=True)
+    args = parser.parse_args(argv)
+    if not args.trial_python.is_absolute() or not args.trial_checkout.is_absolute():
+        parser.error('trial Python and checkout must be absolute paths')
     if os.geteuid() != 0:
         parser.error('the display runtime requires a privileged systemd service')
     from sonoscdplayer.system import config_paths
@@ -330,7 +335,9 @@ def main(argv=None):
     coordinator = DisplayCoordinator(store, boot_id=boot_id, player_config=player,
                                      boot_directory=Path('/boot/firmware'), system_root=Path('/'))
     trial = TrialProcess(store, boot_id=boot_id, player_config=player,
-                         interface_config=config_paths.interface_config(), language=trial_language())
+                         interface_config=config_paths.interface_config(), language=trial_language(),
+                         service_user=args.service_user, python=args.trial_python,
+                         worker_script=args.trial_checkout / 'tools/display_trial_process.py')
     result = RuntimeCoordinator(coordinator, services.ServiceGate(), trial).boot()
     print('display runtime:', result.action, flush=True)
     return 0

@@ -3,14 +3,18 @@
 The privileged coordinator owns the transition lock and gates all competing
 consumers. The future systemd service MUST kill its entire control group on
 exit/restart, including any surviving trial worker, before recovery starts.
+The worker runs as the normal service user and never opens privileged state.
 No service, firmware or state changes are made by this module.
 """
 from __future__ import annotations
 
 import argparse
 import ctypes
+from dataclasses import asdict
+import json
 import os
 from pathlib import Path
+import pwd
 import signal
 import subprocess
 import sys
@@ -35,18 +39,44 @@ class TrialProcess:
     """
 
     def __init__(self, store, *, boot_id, player_config, interface_config,
-                 language, clock=boottime_ns, python=sys.executable):
+                 language, clock=boottime_ns, python=None, service_user=None,
+                 worker_script=None):
         self.store = store
         self.boot_id = boot_id
         self.player_config = Path(player_config).absolute()
         self.interface_config = Path(interface_config).absolute()
         self.language = language
         self.clock = clock
-        self.python = python
+        self.python = Path(python) if python is not None else None
+        self.service_user = service_user
+        self.worker_script = Path(worker_script) if worker_script is not None else None
         self.process = None
         self.state = None
         self.attempted = False
         self.stopped = False
+
+    def _launch_options(self):
+        # These paths and the account come from the administrator's service
+        # configuration, not from the candidate or a UI request. The parent
+        # never imports from or executes the application checkout as root.
+        if (not self.service_user or self.python is None or self.worker_script is None
+                or not self.python.is_absolute() or not self.worker_script.is_absolute()):
+            raise ValueError('explicit service user and absolute trial paths required')
+        account = pwd.getpwnam(self.service_user)
+        if account.pw_uid == 0 or account.pw_gid == 0:
+            raise ValueError('display trial requires a non-root service account')
+        groups = os.getgrouplist(account.pw_name, account.pw_gid)
+        if 0 in groups:
+            raise ValueError('display trial service account must not use the root group')
+        if os.geteuid() == 0:
+            credentials = dict(user=account.pw_uid, group=account.pw_gid, extra_groups=groups)
+        elif os.geteuid() == account.pw_uid:
+            credentials = {}
+        else:
+            raise PermissionError('cannot launch trial as a different service user')
+        return dict(credentials, cwd=self.worker_script.parents[1], umask=0o077,
+                    env={'PATH': '/usr/bin:/bin', 'HOME': account.pw_dir,
+                         'USER': account.pw_name, 'LOGNAME': account.pw_name})
 
     def start(self):
         if self.attempted or self.stopped:
@@ -56,18 +86,20 @@ class TrialProcess:
         if (state is None or state.phase != 'pending_confirmation' or
                 state.boot_id != self.boot_id or self.clock() >= state.deadline_ns):
             return False
+        options = self._launch_options()
+        candidate = asdict(state.candidate)
+        candidate['adopt_boot_splash'] = False
         self.state = state
         self.process = subprocess.Popen([
-            self.python, str(Path(__file__).resolve()),
+            str(self.python), '-I', '-B', str(self.worker_script),
             '--worker', '--parent-pid', str(os.getpid()),
-            '--state-dir', str(self.store.directory.absolute()),
-            '--boot-id', self.boot_id, '--transition-id', state.transition_id,
+            '--boot-id', self.boot_id, '--candidate', json.dumps(candidate),
             '--deadline-ns', str(state.deadline_ns),
             '--player-config', str(self.player_config),
             '--interface-config', str(self.interface_config),
             '--language', self.language,
-        ], cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-            close_fds=True)
+        ], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            close_fds=True, **options)
         return True
 
     def poll(self):
@@ -116,33 +148,28 @@ def _bind_parent(parent_pid):
 
 
 def worker(args):
+    if os.geteuid() == 0:
+        raise PermissionError('display trial worker must not run as root')
     _bind_parent(args.parent_pid)
     sys.path.insert(0, str(ROOT / 'src'))
-    from sonoscdplayer.hardware.displays.transition import TransitionStore
-    from sonoscdplayer.hardware.displays.pins import load_display_pins
+    from sonoscdplayer.hardware.displays.pins import DisplayPins, load_display_pins
     from sonoscdplayer.hardware.inputs.event_engine import load_config
     from sonoscdplayer.ui.display_trial import run_trial
-    from dataclasses import replace
-
-    store = TransitionStore(args.state_dir)
-    state = store.load()
     boot_id = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
-    if (state is None or state.phase != 'pending_confirmation' or
-            state.boot_id != args.boot_id or boot_id != args.boot_id or
-            state.transition_id != args.transition_id or
-            state.deadline_ns != args.deadline_ns):
+    if boot_id != args.boot_id:
         raise RuntimeError('stale trial worker invocation')
-    if boottime_ns() >= state.deadline_ns:
+    if boottime_ns() >= args.deadline_ns:
         return 11
     display = load_display_pins(args.player_config)
-    if display != replace(state.candidate, adopt_boot_splash=False):
+    candidate = DisplayPins(**json.loads(args.candidate))
+    if candidate.adopt_boot_splash or display != candidate:
         raise RuntimeError('installed trial display configuration differs')
     interface = load_config(args.interface_config)
     # run_trial returns only after hardware cleanup. An exception, signal or
     # unrecognized status cannot produce a successful exit code.
-    status = run_trial(display, interface, deadline_ns=state.deadline_ns,
+    status = run_trial(display, interface, deadline_ns=args.deadline_ns,
                        language=args.language)
-    if boottime_ns() >= state.deadline_ns:
+    if boottime_ns() >= args.deadline_ns:
         return 11
     return {value: code for code, value in RESULTS.items()}.get(status, 1)
 
@@ -151,9 +178,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--worker', action='store_true', required=True)
     parser.add_argument('--parent-pid', type=int, required=True)
-    parser.add_argument('--state-dir', type=Path, required=True)
     parser.add_argument('--boot-id', required=True)
-    parser.add_argument('--transition-id', required=True)
+    parser.add_argument('--candidate', required=True)
     parser.add_argument('--deadline-ns', type=int, required=True)
     parser.add_argument('--player-config', type=Path, required=True)
     parser.add_argument('--interface-config', type=Path, required=True)
