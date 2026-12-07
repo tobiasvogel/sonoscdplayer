@@ -189,8 +189,10 @@ class RuntimeCoordinator:
 
     def _start_units(self, installed):
         if any(installed.get(unit) != 'loaded' for unit in services.REQUIRED):
-            raise TransitionError('required normal services are not available')
-        units = [services.TARGET]
+            raise TransitionError('required hardware services are not available')
+        # The target is already independent of the display permit. Start
+        # skipped hardware units explicitly, without touching playback.
+        units = list(services.REQUIRED)
         for unit in OPTIONAL_START:
             if installed.get(unit) != 'loaded':
                 continue

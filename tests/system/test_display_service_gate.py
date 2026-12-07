@@ -59,7 +59,7 @@ def test_unsafe_required_service_denies_quiescence(fixture, field, value):
 
 def test_absent_optional_unit(fixture):
     adapter, _, calls, overrides = fixture
-    unit = 'sonoscdplayer-web.service'
+    unit = 'sonoscdplayer-shutdown-screen.service'
     overrides[unit] = {'LoadState': 'not-found'}
     assert adapter.quiesce()
     assert unit not in next(args for args, _ in calls if args[1] == 'stop')
@@ -114,11 +114,21 @@ def test_reviewed_dropins_cover_every_consumer():
     for path in files:
         text = path.read_text()
         assert 'ConditionPathExists=/run/sonoscdplayer-display-gate/normal-ready\n' in text
-        if path.parent.name != gate.TARGET + '.d':
-            assert 'KillMode=control-group\n' in text
-            assert 'SendSIGKILL=yes\n' in text
+        assert 'KillMode=control-group\n' in text
+        assert 'SendSIGKILL=yes\n' in text
         assert 'return_wait' not in text
         if path.parent.name in ('sonoscdplayer-shutdown-screen.service.d',
                                 'sonoscdplayer-oled-shutdown-sentinel.service.d'):
             assert 'ExecStop=\n' in text
             assert "if [ -f /run/sonoscdplayer-display-gate/normal-ready ]; then exec " in text
+
+
+@pytest.mark.parametrize('unit', ['sonoscdplayer.target', 'sonoscdplayer-player.service',
+                                  'sonoscdplayer-web.service', 'ssh.service'])
+def test_independent_services_never_touched(fixture, unit):
+    adapter, permit, calls, overrides = fixture
+    overrides[unit] = {'LoadState': 'not-found', 'ActiveState': 'active'}
+    assert adapter.quiesce()
+    assert not permit.exists()
+    assert unit not in gate.UNITS
+    assert all(unit not in args for args, _ in calls)

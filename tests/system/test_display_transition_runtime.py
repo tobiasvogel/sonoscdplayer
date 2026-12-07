@@ -87,6 +87,9 @@ class Fixture:
     def systemctl(self, args, **kwargs):
         assert args[0] == '/usr/bin/systemctl'
         command = args[1]
+        # No transition path may query, stop or start independent services.
+        assert not {'sonoscdplayer.target', 'sonoscdplayer-player.service',
+                    'sonoscdplayer-web.service', 'ssh.service'}.intersection(args[2:])
         if command == 'show':
             unit = args[-1]
             relative = Path(unit + '.d/50-display-transition-gate.conf')
@@ -99,7 +102,7 @@ class Fixture:
             values.update(self.overrides.get(unit, {}))
             return SimpleNamespace(returncode=0, stdout='\n'.join(f'{k}={v}' for k, v in values.items()))
         if command == 'is-enabled':
-            enabled = args[-1] in ('sonoscdplayer-web.service', 'apds9306d.service')
+            enabled = args[-1] == 'apds9306d.service'
             return SimpleNamespace(returncode=0 if enabled else 1,
                                    stdout='enabled\n' if enabled else 'disabled\n')
         if command == 'stop':
@@ -180,7 +183,7 @@ def test_confirmed_release_starts_only_enabled_optional_units(f):
     f.store.initialize(f.old)
     assert f.adapter().boot().action == 'normal_ready'
     assert f.permit.is_file() and f.permit.stat().st_mode & 0o777 == 0o600
-    assert f.events[-1] == (gate.TARGET, 'sonoscdplayer-web.service', 'apds9306d.service')
+    assert f.events[-1] == (*gate.REQUIRED, 'apds9306d.service')
 
 
 def test_real_arm_and_successful_trial(f):

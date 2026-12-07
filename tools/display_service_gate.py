@@ -13,10 +13,11 @@ import subprocess
 
 GATE_DIRECTORY = Path('/run/sonoscdplayer-display-gate')
 PERMIT = 'normal-ready'
-TARGET = 'sonoscdplayer.target'
-REQUIRED = (TARGET, 'sonoscdplayer-player.service', 'sonoscdplayer-oled.service',
-            'sonoscdplayer-buttons.service', 'sonoscdplayer-led.service')
-OPTIONAL = ('sonoscdplayer-web.service', 'sonoscdplayer-early-power-led.service',
+# Only hardware consumers: never stop the target (PartOf propagates stops),
+# player or web service. Configurable GPIO pins can overlap LED/I2C pins.
+REQUIRED = ('sonoscdplayer-oled.service', 'sonoscdplayer-buttons.service',
+            'sonoscdplayer-led.service')
+OPTIONAL = ('sonoscdplayer-early-power-led.service',
             'sonoscdplayer-oled-shutdown-sentinel.service',
             'sonoscdplayer-shutdown-screen.service', 'sonoscdplayer-exitrd.service',
             'apds9306d.service')
@@ -91,7 +92,7 @@ class ServiceGate:
         return [line for line in events.splitlines() if line.startswith('populated ')] == ['populated 0']
 
     def quiesce(self):
-        """Return True only after the gate is closed and all consumers stopped.
+        """Return True only after the gate is closed and hardware consumers stopped.
 
         The caller must keep the gate closed on False or exception. systemd
         stop is bounded; a timed-out or unkillable consumer is NOT quiesced.
@@ -122,8 +123,7 @@ class ServiceGate:
                     return False
                 if values.get('ActiveState') not in ('inactive', 'failed') or values.get('Job') != '0':
                     return False
-                if unit != TARGET and (
-                        values.get('MainPID') != '0' or values.get('ControlPID') != '0' or
+                if (values.get('MainPID') != '0' or values.get('ControlPID') != '0' or
                         values.get('KillMode') != 'control-group' or values.get('SendSIGKILL') != 'yes' or
                         'ControlGroup' not in values or not self._empty_cgroup(values['ControlGroup'])):
                     return False
