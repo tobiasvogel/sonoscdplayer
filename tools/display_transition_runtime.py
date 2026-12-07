@@ -26,6 +26,7 @@ from tools.display_trial_process import TrialProcess
 from tools.native_display_metadata import matches_swap_metadata
 from sonoscdplayer.hardware.displays import transition_backup as backup
 from sonoscdplayer.hardware.displays.runtime import backend_for
+from sonoscdplayer.hardware.displays.pins import load_display_pins
 from sonoscdplayer.hardware.displays.transition import TransitionError, TransitionStore
 
 STATE_DIRECTORY = Path('/var/lib/sonoscdplayer-display-transition')
@@ -249,9 +250,17 @@ class RuntimeCoordinator:
     def boot(self):
         """One supervised boot invocation. Missing state or return stays gated."""
         with runtime_lock(self.store):
+            # A cold normal boot has no permit yet, so the installed gates
+            # already prevent hardware consumers from starting. Do not stop
+            # every unit merely to release it again. A repeated invocation
+            # with a live permit or an unfinished transition still quiesces.
+            had_permit = backup._exists(self.gate.directory / services.PERMIT)
             self.gate.close()
             try:
-                monitor._require_quiescence(self.quiesce)
+                state = self.store.load()
+                if (had_permit or state is None or
+                        state.phase not in ('confirmed', 'prepared')):
+                    monitor._require_quiescence(self.quiesce)
                 self._verify_shutdown_environment()
                 result = self.coordinator.boot(
                     quiesce=self.quiesce, start_trial=self.trial.start,
@@ -297,21 +306,50 @@ class RuntimeCoordinator:
             return result
 
 
+def initialize_confirmed(store, player_config):
+    """Record the installed display explicitly confirmed by the administrator.
+
+    This is a one-time setup action, not a hardware test or recovery command.
+    Never infer a confirmed display from missing state during boot.
+    """
+    store.directory.mkdir(mode=0o700, exist_ok=True)
+    with runtime_lock(store):
+        if store.load() is not None:
+            raise TransitionError('display transition state already exists')
+        # An absent record with leftover transition files is not a fresh setup.
+        if any(path.name not in ('runtime.lock', 'transition.lock')
+               for path in store.directory.iterdir()):
+            raise TransitionError('existing display transition files require recovery')
+        return store.initialize(load_display_pins(player_config))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--boot', required=True, action='store_true')
-    parser.add_argument('--service-user', required=True)
-    parser.add_argument('--trial-python', type=Path, required=True)
-    parser.add_argument('--trial-checkout', type=Path, required=True)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument('--boot', action='store_true')
+    action.add_argument('--initialize-confirmed', action='store_true',
+                        help='Record the installed display after verifying it works')
+    parser.add_argument('--service-user')
+    parser.add_argument('--trial-python', type=Path)
+    parser.add_argument('--trial-checkout', type=Path)
     args = parser.parse_args(argv)
-    if not args.trial_python.is_absolute() or not args.trial_checkout.is_absolute():
-        parser.error('trial Python and checkout must be absolute paths')
     if os.geteuid() != 0:
-        parser.error('the display runtime requires a privileged systemd service')
+        parser.error('the display runtime requires root')
     from sonoscdplayer.system import config_paths
-    boot_id = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
     store = TransitionStore(STATE_DIRECTORY)
     player = config_paths.player_config()
+    if args.initialize_confirmed:
+        if any(value is not None for value in (args.service_user, args.trial_python,
+                                               args.trial_checkout)):
+            parser.error('trial options require --boot')
+        initialize_confirmed(store, player)
+        print('Initial display configuration recorded; no services changed.', flush=True)
+        return 0
+    if not args.service_user or args.trial_python is None or args.trial_checkout is None:
+        parser.error('--boot requires --service-user, --trial-python and --trial-checkout')
+    if not args.trial_python.is_absolute() or not args.trial_checkout.is_absolute():
+        parser.error('trial Python and checkout must be absolute paths')
+    boot_id = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
     coordinator = DisplayCoordinator(store, boot_id=boot_id, player_config=player,
                                      boot_directory=Path('/boot/firmware'), system_root=Path('/'))
     trial = TrialProcess(store, boot_id=boot_id, player_config=player,

@@ -184,6 +184,35 @@ def test_confirmed_release_starts_only_enabled_optional_units(f):
     assert f.adapter().boot().action == 'normal_ready'
     assert f.permit.is_file() and f.permit.stat().st_mode & 0o777 == 0o600
     assert f.events[-1] == (*gate.REQUIRED, 'apds9306d.service')
+    assert 'stop-units' not in f.events
+
+
+def test_prepared_boot_does_not_stop_hardware(f):
+    prepared = f.store.prepare(f.store.initialize(f.old), f.candidate, boot_id=f.boot_id)
+    assert f.adapter().boot().action == 'preparation_pending'
+    assert f.store.load() == prepared
+    assert f.permit.exists()
+    assert 'stop-units' not in f.events
+    assert 'trial-start' not in f.events and 'poweroff' not in f.events
+
+
+def test_repeated_boot_with_live_permit_still_quiesces(f):
+    f.store.initialize(f.old)
+    assert f.adapter().boot().action == 'normal_ready'
+    f.events.clear()
+    assert f.adapter().boot().action == 'normal_ready'
+    assert 'stop-units' in f.events
+    assert f.permit.exists()
+
+
+def test_changed_confirmed_config_does_not_release(f):
+    f.store.initialize(f.old)
+    f.player.write_text('[display]\ncontroller = "ssd1351"\n')
+    with pytest.raises(TransitionError, match='differs'):
+        f.adapter().boot()
+    assert not f.permit.exists()
+    assert 'stop-units' not in f.events
+    assert not any(isinstance(event, tuple) for event in f.events)
 
 
 def test_real_arm_and_successful_trial(f):
@@ -297,7 +326,7 @@ def test_start_failure_revokes_permit_and_stops_queued_units(f):
     with pytest.raises(TransitionError, match='start jobs'):
         f.adapter().boot()
     assert not f.permit.exists()
-    assert f.events.count('stop-units') == 2
+    assert f.events.count('stop-units') == 1
 
 
 def test_stale_ready_result_cannot_release(f):
