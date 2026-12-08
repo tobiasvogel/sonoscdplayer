@@ -19,6 +19,78 @@ import tomllib
 
 
 CONFIG_NAMES = ('player.toml', 'interface.toml', 'ui.toml')
+DISPLAY_STATE = 'var/lib/sonoscdplayer-display-transition'
+
+
+def display_maintenance_mode(repo, *, system_root=Path('/'), player_config=None):
+    """Read the existing transition record without creating locks or state.
+
+    Actual setup/screen updates also hold runtime.lock, shared with the
+    runtime entry points. Preparation entry points must use that same lock.
+    Initial deployment (before a state directory exists) remains an explicit,
+    serialized administrator operation.
+    """
+    directory = system_root / DISPLAY_STATE
+    units = system_root / 'etc/systemd/system'
+    gates = repo / 'systemd/display-transition-gate'
+    hooks = system_root / 'usr/lib/systemd/system-shutdown'
+    hook = hooks / 'sonoscdplayer-final-screen'
+    guarded = gates / 'late-shutdown-hook'
+    managed = (os.path.lexists(units / 'sonoscdplayer-display-transition.service') or
+               any(os.path.lexists(units / source.relative_to(gates))
+                   for source in gates.glob('*.service.d/50-display-transition-gate.conf')) or
+               (hook.is_file() and guarded.is_file() and
+                hook.read_bytes() == guarded.read_bytes()))
+    if not os.path.lexists(directory):
+        if managed:
+            raise ValueError('Display transition installation has no state; recovery required')
+        return 'ordinary'
+
+    # Reuse the strict existing record parser, but do not call load(): it
+    # creates a lock file and would make the preflight write to the host.
+    sys.path.insert(0, str(repo / 'src'))
+    from sonoscdplayer.hardware.displays.transition import TransitionStore
+    from sonoscdplayer.hardware.displays.pins import load_display_pins
+
+    store = TransitionStore(directory)
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        store._private(fd, directory=True)
+        state = store._read(fd)
+        if state is None or state.phase != 'confirmed':
+            phase = state.phase if state is not None else 'missing'
+            raise ValueError(f'Display transition state is {phase}; finish recovery or cancel preparation before setup')
+        lock = os.open('runtime.lock', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                       dir_fd=fd)
+        try:
+            store._private(lock)
+        finally:
+            os.close(lock)
+    finally:
+        os.close(fd)
+    if player_config is None:
+        config = Path(os.environ.get('SONOSCDPLAYER_CONFIG_DIR') or '/etc/sonoscdplayer')
+        player_config = config / 'player.toml'
+    if load_display_pins(player_config) != state.confirmed:
+        raise ValueError('Installed display differs from confirmed configuration; resolve before setup')
+
+    if managed:
+        # The existing screen installer rebuilds native hooks even if they
+        # are not executable. Do not re-enable a legacy hook behind the gate.
+        for path in hooks.glob('sonoscdplayer-*'):
+            if (path != hook or path.is_symlink() or not path.is_file() or
+                    path.read_bytes() != guarded.read_bytes()):
+                raise ValueError(f'Unexpected shutdown hook in display transition installation: {path}')
+        if any(os.path.lexists(system_root / name) for name in (
+                'usr/local/libexec/sonoscdplayer-exitrd/shutdown',
+                'run/initramfs/shutdown', 'etc/systemd/system/sonoscdplayer-exitrd.service')):
+            raise ValueError('Experimental exitrd is not supported with display transitions')
+        with open(player_config, 'rb') as stream:
+            service = tomllib.load(stream).get('service', {})
+        if not isinstance(service, dict) or service.get('experimental_safe_screen', False) is not False:
+            raise ValueError('Experimental exitrd is not supported with display transitions')
+        return 'guarded'
+    return 'ordinary'
 
 
 def verify_toml(path: Path, errors: list[str]) -> None:
@@ -95,6 +167,11 @@ def check(args: argparse.Namespace, *, pi_model: Path = Path('/proc/device-tree/
     errors: list[str] = []
     warnings: list[str] = []
     repo = args.repo.resolve()
+    try:
+        display_maintenance_mode(repo)
+    except (OSError, ValueError) as exc:
+        errors.append(f'Display maintenance unavailable: {exc}')
+        return errors, warnings
     if not (repo / 'scripts/packages.lst').is_file():
         errors.append('Missing scripts/packages.lst')
     if not (repo / 'src/sonoscdplayer/player/service.py').is_file():
@@ -173,6 +250,20 @@ def check(args: argparse.Namespace, *, pi_model: Path = Path('/proc/device-tree/
 
 
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    # Shared read-only check used by the two existing shell installers.
+    if argv and argv[0] == '--check-display-maintenance':
+        parser = argparse.ArgumentParser(description='Check display maintenance state without writes')
+        parser.add_argument('--system-root', type=Path, default=Path('/'))
+        parser.add_argument('--player-config', type=Path)
+        args = parser.parse_args(argv[1:])
+        try:
+            print(display_maintenance_mode(Path(__file__).resolve().parents[1],
+                                           system_root=args.system_root,
+                                           player_config=args.player_config))
+        except (OSError, ValueError) as exc:
+            parser.error(f'Display maintenance unavailable: {exc}')
+        return 0
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--repo', type=Path, required=True)
     parser.add_argument('--service-user', required=True)

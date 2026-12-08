@@ -55,6 +55,23 @@ find_assembler() {
 
 [ -f "$PLAYER_CONFIG" ] || { echo "player config not found: $PLAYER_CONFIG" >&2; exit 2; }
 
+# A standalone screen rebuild is subject to the same maintenance check as
+# setup. In particular it must not re-enable the renderer after rollback.
+check_maintenance() {
+    "$PYTHON" -I -B "$ROOT/tools/setup_preflight.py" --check-display-maintenance \
+        --system-root "${DEST:-/}" --player-config "$PLAYER_CONFIG" >/dev/null
+}
+check_maintenance || exit 3
+state_dir="$DEST/var/lib/sonoscdplayer-display-transition"
+if [ "$DRY_RUN" = 0 ] && [ -d "$state_dir" ]; then
+    # Reuse setup's open file description rather than deadlocking on it.
+    if ! [ "$state_dir/runtime.lock" -ef "/proc/$$/fd/9" ]; then
+        exec 9< "$state_dir/runtime.lock"
+    fi
+    flock -n 9 || { echo 'Display transition is running; finish it before updating screens' >&2; exit 3; }
+    check_maintenance || exit 3
+fi
+
 # 1. Firmware boot splash
 SPLASH_BUILD="$ROOT/build/boot-splash"
 splash_arg=""
