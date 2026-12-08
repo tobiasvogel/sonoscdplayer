@@ -57,16 +57,16 @@ def activate(prepared, *, timeout=monitor.TRIAL_TIMEOUT_NS):
 def run(prepared, state, local, **overrides):
     store, _, paths, *_ = prepared
     args = dict(boot_id=state.boot_id, **paths, start_trial=local.start,
-                poll_trial=local.poll, quiesce=local.quiesce, poweroff=local.poweroff,
+                poll_trial=local.poll, quiesce=local.quiesce,
                 clock=local.clock, sleep=local.sleep)
     return monitor.monitor_trial(store, state, **(args | overrides))
 
 
 def assert_restored(prepared, result, local):
     store, original, paths, _, _, renderer, hook, script = prepared
-    assert result.action == 'poweroff_requested'
+    assert result.action == 'headless_recovery'
     assert result.state.phase == 'restored' and store.load() == result.state
-    assert local.events[-2:] == ['quiesce', 'poweroff']
+    assert local.events[-1] == 'quiesce' and 'poweroff' not in local.events
     assert load_display_pins(paths['player_config']) == original.confirmed
     assert b'splash_screen=' not in (paths['boot_directory'] / 'config.txt').read_bytes()
     assert all(p.stat().st_mode & 0o111 == 0 for p in (renderer, hook, script))
@@ -81,7 +81,7 @@ def test_trial_failure_or_unavailable_finalizer_rolls_back(prepared, status, rea
     result = run(prepared, state, local)
     assert_restored(prepared, result, local)
     assert result.reason == reason
-    assert local.events == ['start', 'poll', 'quiesce', 'poweroff']
+    assert local.events == ['start', 'poll', 'quiesce']
 
 
 def test_no_input_expires_at_original_deadline(prepared):
@@ -99,7 +99,7 @@ def test_already_expired_does_not_start_ui(prepared):
     local = LocalTrial(state)
     local.now = state.deadline_ns
     assert_restored(prepared, run(prepared, state, local), local)
-    assert local.events == ['quiesce', 'poweroff']
+    assert local.events == ['quiesce']
 
 
 def test_late_pass_during_poll_loses_to_deadline(prepared):
@@ -225,7 +225,7 @@ def test_monitor_restart_does_not_retry_trial(prepared):
     result = run(prepared, state, local)
     assert_restored(prepared, result, local)
     assert result.reason == 'interrupted_monitor'
-    assert local.events == ['quiesce', 'poweroff']
+    assert local.events == ['quiesce']
 
 
 def test_corrupt_claim_still_prevents_second_trial(prepared):
@@ -300,17 +300,14 @@ def test_restore_error_stays_gated_and_can_resume(prepared, monkeypatch):
     assert local.events.count('start') == 1
 
 
-def test_failed_poweroff_can_retry_without_new_trial(prepared):
+def test_restored_same_boot_remains_headless_without_new_trial(prepared):
     state = activate(prepared)
     local = LocalTrial(state, ['failed'])
-    local.poweroff_accepted = False
-    with pytest.raises(TransitionError, match='poweroff'):
-        run(prepared, state, local)
-    restored = prepared[0].load()
+    restored = run(prepared, state, local).state
     assert restored.phase == 'restored'
-    local.poweroff_accepted = True
+    local.events.clear()
     assert_restored(prepared, run(prepared, restored, local), local)
-    assert local.events.count('start') == 1
+    assert local.events == ['quiesce']
 
 
 def test_restored_new_boot_requires_physical_return_verification(prepared):

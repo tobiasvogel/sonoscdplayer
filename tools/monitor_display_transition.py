@@ -70,11 +70,11 @@ def _require_quiescence(quiesce):
 
 def _shutdown(state, poweroff, reason):
     if poweroff() is not True:
-        raise TransitionError('recovery poweroff was not accepted')
+        raise TransitionError('display swap poweroff was not accepted')
     return MonitorResult('poweroff_requested', state, reason)
 
 
-def _rollback(store, state, *, boot_id, paths, quiesce, poweroff, reason):
+def _rollback(store, state, *, boot_id, paths, quiesce, reason):
     # Fail closed on a stale state instead of undoing somebody else's commit.
     if store.load() != state:
         raise TransitionError('display transition changed during supervision')
@@ -82,11 +82,11 @@ def _rollback(store, state, *, boot_id, paths, quiesce, poweroff, reason):
     _require_quiescence(quiesce)
     restored = recovery.restore_for_shutdown(
         store, pending, boot_id=boot_id, display_quiesced=True, **paths)
-    return _shutdown(restored, poweroff, reason)
+    return MonitorResult('headless_recovery', restored, reason)
 
 
 def monitor_trial(store, state, *, boot_id, player_config, boot_directory,
-                  system_root, start_trial, poll_trial, quiesce, poweroff,
+                  system_root, start_trial, poll_trial, quiesce,
                   commit_candidate=None, clock=boottime_ns, sleep=time.sleep):
     """Supervise one activated trial, or resume recovery, under exclusive lock.
 
@@ -96,10 +96,9 @@ def monitor_trial(store, state, *, boot_id, player_config, boot_directory,
     value or exception is a failure. The adapter must reject stale results,
     bind them to this transition and boot, and check process liveness.
 
-    quiesce() stops/gates ALL display/player consumers (including shutdown
-    services) and returns exactly True only when safe. poweroff() requests
-    poweroff, never reboot, and returns exactly True if accepted. Neither is
-    supplied by this patch; normal services must remain gated on any exception.
+    quiesce() stops/gates hardware consumers (including shutdown services)
+    and returns exactly True only when safe. Recovery never requests poweroff.
+    Hardware services must remain gated on any exception.
 
     commit_candidate(state, *, boot_id, clock, **paths) is reserved for the
     future transactional finalizer. It must durably publish all final assets,
@@ -123,13 +122,13 @@ def monitor_trial(store, state, *, boot_id, player_config, boot_directory,
             if state.boot_id != boot_id:
                 return MonitorResult('return_verification_required', state, 'restored')
             _require_quiescence(quiesce)
-            return _shutdown(state, poweroff, 'restored')
+            return MonitorResult('headless_recovery', state, 'restored')
         if state.phase == 'rollback_required':
             return _rollback(store, state, boot_id=boot_id, paths=paths,
-                             quiesce=quiesce, poweroff=poweroff, reason='resume_rollback')
+                             quiesce=quiesce, reason='resume_rollback')
         if state.phase == 'armed' and state.boot_id != boot_id:
             return _rollback(store, state, boot_id=boot_id, paths=paths,
-                             quiesce=quiesce, poweroff=poweroff, reason='incomplete_activation')
+                             quiesce=quiesce, reason='incomplete_activation')
         if state.phase != 'pending_confirmation':
             raise TransitionError('monitor requires an activated trial or recovery')
 
@@ -198,4 +197,4 @@ def monitor_trial(store, state, *, boot_id, player_config, boot_directory,
             logging.getLogger(__name__).exception('Display trial supervision failed')
             reason = 'trial_error'
         return _rollback(store, state, boot_id=boot_id, paths=paths,
-                         quiesce=quiesce, poweroff=poweroff, reason=reason)
+                         quiesce=quiesce, reason=reason)

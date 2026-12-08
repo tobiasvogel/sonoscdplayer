@@ -91,7 +91,7 @@ class DisplayCoordinator:
                 raise TransitionError('swap instruction not presented; keep services gated')
             return monitor._shutdown(armed, poweroff, 'display_swap')
 
-    def boot(self, *, quiesce, start_trial, poll_trial, poweroff):
+    def boot(self, *, quiesce, start_trial, poll_trial):
         """Dispatch the persistent state; never enable normal services here.
 
         No state is ambiguous (first install or legacy migration). An armed
@@ -130,7 +130,7 @@ class DisplayCoordinator:
         result = monitor.monitor_trial(
             self.store, state, boot_id=self.boot_id, **self.paths,
             start_trial=start_trial, poll_trial=poll_trial, quiesce=quiesce,
-            poweroff=poweroff, commit_candidate=partial(finalization.finalize_candidate, self.store),
+            commit_candidate=partial(finalization.finalize_candidate, self.store),
             clock=self.clock, sleep=self.sleep)
         return BootResult(result.action, result.state)
 

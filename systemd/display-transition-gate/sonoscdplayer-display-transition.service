@@ -8,7 +8,9 @@ StartLimitIntervalSec=600
 StartLimitBurst=3
 
 [Service]
-Type=oneshot
+# Recovery may remain active until the user deliberately shuts down or
+# completes restoration. Do not block the multi-user boot transaction.
+Type=exec
 User=root
 WorkingDirectory=@SONOSCDPLAYER_PROGRAM@
 Environment=SONOSCDPLAYER_CONFIG_DIR=@SONOSCDPLAYER_CONFIG_DIR@

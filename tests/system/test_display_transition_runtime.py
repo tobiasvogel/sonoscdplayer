@@ -233,12 +233,12 @@ def test_real_rollback_never_starts_native_output(f, status):
     f.arm()
     f.events.clear()
     result = f.adapter(status, new_boot=True).boot()
-    assert result.action == 'poweroff_requested' and result.state.phase == 'restored'
+    assert result.action == 'headless_recovery' and result.state.phase == 'restored'
     assert not f.permit.exists()
     assert not f.renderer.stat().st_mode & 0o111
     assert not f.hook.stat().st_mode & 0o111
     assert 'swap' not in f.events and 'swap-dry-run' not in f.events
-    assert f.events[-1] == 'poweroff'
+    assert 'poweroff' not in f.events
 
 
 def test_return_requires_local_verification(f):
@@ -354,11 +354,15 @@ def test_failed_swap_after_arm_stays_gated(f):
     assert not f.permit.exists() and 'poweroff' not in f.events
 
 
-def test_failed_recovery_poweroff_remains_restored(f):
+def test_recovery_restart_does_not_poweroff_or_retry(f):
     f.arm()
+    f.events.clear()
     f.poweroff_ok = False
-    with pytest.raises(TransitionError, match='poweroff'):
-        f.adapter('failed', new_boot=True).boot()
+    result = f.adapter('failed', new_boot=True).boot()
+    assert result.action == 'headless_recovery'
+    f.events.clear()
+    assert f.adapter().boot() == result
+    assert 'poweroff' not in f.events and 'trial-start' not in f.events
     assert f.store.load().phase == 'restored' and not f.permit.exists()
 
 
@@ -439,3 +443,28 @@ def test_stale_native_metadata_does_not_arm(f, old, new):
         f.adapter().arm(state)
     assert f.store.load() == state
     assert 'swap' not in f.events and 'poweroff' not in f.events
+
+
+@pytest.mark.parametrize('action', ['headless_recovery', 'return_verification_required'])
+def test_recovery_sync_runs_outside_locks_and_stops_after_return(f, action):
+    f.arm()
+    result = f.adapter('failed', new_boot=True).boot()
+    if action == 'return_verification_required':
+        result = f.adapter(new_boot=True).boot()
+    assert result.action == action
+    calls = []
+
+    def sync():
+        with runtime.runtime_lock(f.store), runtime.monitor.coordinator_lock(f.store):
+            calls.append('sync')
+
+    def sleep(seconds):
+        calls.append(seconds)
+        if calls.count('sync') == 3:
+            # A real return requires another boot and local verification.
+            f.adapter(new_boot=True).finish_return(result.state, physical_verified=True)
+
+    runtime.sync_during_recovery(f.store, result, sync=sync, sleep=sleep)
+    assert calls == ['sync', 2, 'sync', 2, 'sync', 2]
+    assert f.store.load().phase == 'confirmed'
+    assert f.permit.exists()

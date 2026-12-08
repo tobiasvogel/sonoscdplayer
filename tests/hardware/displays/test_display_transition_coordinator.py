@@ -31,7 +31,7 @@ def arm(prepared):
 def boot(prepared, local, boot_id=None):
     return make(prepared, boot_id or str(uuid.uuid4()), local).boot(
         quiesce=local.quiesce, start_trial=local.start,
-        poll_trial=local.poll, poweroff=local.poweroff)
+        poll_trial=local.poll)
 
 
 def test_prepared_is_not_activated(prepared):
@@ -47,7 +47,7 @@ def test_first_install_is_not_initialized(prepared, tmp_path):
     local = LocalTrial(prepared[1])
     c = coordinator.DisplayCoordinator(store, boot_id=prepared[1].boot_id, **prepared[2])
     result = c.boot(quiesce=local.quiesce, start_trial=local.start,
-                    poll_trial=local.poll, poweroff=local.poweroff)
+                    poll_trial=local.poll)
     assert result.action == 'initial_configuration_required'
     assert store.load() is None and local.events == []
     with pytest.raises(TransitionError):
@@ -78,9 +78,9 @@ def test_failed_trial_recovers_without_display_callback(prepared, status):
     armed = arm(prepared)
     local = LocalTrial(armed, [status])
     result = boot(prepared, local)
-    assert result.action == 'poweroff_requested'
+    assert result.action == 'headless_recovery'
     assert result.state.phase == 'restored'
-    assert local.events[-2:] == ['quiesce', 'poweroff']
+    assert local.events[-1] == 'quiesce' and 'poweroff' not in local.events
     assert all(p.stat().st_mode & 0o111 == 0 for p in prepared[5:])
 
 
@@ -98,7 +98,7 @@ def test_return_requires_explicit_verification(prepared):
     restored = boot(prepared, local).state
     returning = make(prepared, str(uuid.uuid4()), local)
     assert returning.boot(quiesce=local.quiesce, start_trial=local.start,
-                         poll_trial=local.poll, poweroff=local.poweroff).action == 'return_verification_required'
+                         poll_trial=local.poll).action == 'return_verification_required'
     with pytest.raises(TransitionError):
         returning.finish_return(restored, physical_verified=False, quiesce=local.quiesce)
     result = returning.finish_return(restored, physical_verified=True, quiesce=local.quiesce)

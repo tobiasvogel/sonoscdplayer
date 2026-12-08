@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import tomllib
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -148,7 +149,7 @@ class RuntimeCoordinator:
 
     def _poweroff(self):
         state = self.store.load()
-        if (state is None or state.phase not in ('armed', 'restored') or
+        if (state is None or state.phase != 'armed' or
                 state.boot_id != self.coordinator.boot_id or
                 backup._exists(self.gate.directory / services.PERMIT) or
                 self.trial.stop() is not True):
@@ -264,7 +265,7 @@ class RuntimeCoordinator:
                 self._verify_shutdown_environment()
                 result = self.coordinator.boot(
                     quiesce=self.quiesce, start_trial=self.trial.start,
-                    poll_trial=self.trial.poll, poweroff=self._poweroff)
+                    poll_trial=self.trial.poll)
                 if result.action in READY_ACTIONS:
                     self._release(result)
                 return result
@@ -323,6 +324,22 @@ def initialize_confirmed(store, player_config):
         return store.initialize(load_display_pins(player_config))
 
 
+def sync_during_recovery(store, result, *, sync=os.sync, sleep=time.sleep):
+    """Flush immediately, then every two seconds until recovery is completed.
+
+    Called after boot() has returned and released its runtime/coordinator
+    locks. Each state read releases its short lock before sync or sleep.
+    Never start the loop for a normal boot or a successful trial.
+    """
+    if result.action not in ('headless_recovery', 'return_verification_required'):
+        return
+    if result.state is None or result.state.phase != 'restored':
+        raise TransitionError('invalid headless recovery state')
+    while store.load() == result.state:
+        sync()
+        sleep(2)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group(required=True)
@@ -358,6 +375,7 @@ def main(argv=None):
                          worker_script=args.trial_checkout / 'tools/display_trial_process.py')
     result = RuntimeCoordinator(coordinator, services.ServiceGate(), trial).boot()
     print('display runtime:', result.action, flush=True)
+    sync_during_recovery(store, result)
     return 0
 
 
