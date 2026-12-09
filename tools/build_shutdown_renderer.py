@@ -124,18 +124,6 @@ def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Pa
              '#define SHUTDOWN_FRAME_HEIGHT 128u',
              f'#define SHUTDOWN_FRAME_BYTES {32768 if spec.color else 8192}u',
              f'#define SHUTDOWN_FRAME_FORMAT "{spec.pixel_format}"',
-             # Build provenance for the offline native preflight. Keep the
-             # frame settings separate from the transport header so a stale
-             # or inconsistent pair of generated headers is detectable.
-             f'#define SHUTDOWN_CONFIG_CONTROLLER "{config.controller}"',
-             f'#define SHUTDOWN_CONFIG_INTERFACE "{config.interface}"',
-             f'#define SHUTDOWN_CONFIG_SPI_BUS {config.spi_bus}u',
-             f'#define SHUTDOWN_CONFIG_SPI_DEVICE {config.spi_device}u',
-             f'#define SHUTDOWN_CONFIG_DC_PIN {config.dc_pin}u',
-             f'#define SHUTDOWN_CONFIG_RST_PIN {config.rst_pin}u',
-             f'#define SHUTDOWN_CONFIG_SPI_HZ {config.spi_hz}u',
-             f'#define SHUTDOWN_CONFIG_ROTATION {config.rotation}u',
-             f'#define SHUTDOWN_CONFIG_COLOR_ORDER "{config.color_order}"',
              f'#define SHUTDOWN_DEFAULT_LANGUAGE "{default}"']
 
     def emit(name, data):
@@ -149,11 +137,6 @@ def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Pa
             emit(f'shutdown_frame_{name}_{identifiers[lang]}', pack_image(
                 system_screen.compose_image(path, frame_text(name, lang),
                                             grayscale=not spec.color)))
-        # Only the forward swap uses native output. Recovery must not depend
-        # on additional display access, even when the trial screen still works.
-        from sonoscdplayer.ui.renderers.oled_128_display_change import render_display_change
-        emit(f'shutdown_frame_swap_wait_{identifiers[lang]}', pack_image(
-            render_display_change('swap_wait', color=spec.color, language=lang)))
     if diagnostic:
         data = diagnostic_frame()
         pixels = bytes(shade*17 for byte in data for shade in (byte >> 4, byte & 15))
@@ -161,15 +144,13 @@ def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Pa
     lines += ['struct shutdown_frame_set {',
               '    const char *language;',
               '    const uint8_t *wait, *final, *reboot, *transition, *safe;',
-              '    const uint8_t *swap_wait;',
               '};',
               'static const struct shutdown_frame_set shutdown_frame_sets[] = {']
     for lang in languages:
         ident = identifiers[lang]
         safe_ref = f'shutdown_frame_safe_{ident}' if safe is not None else 'NULL'
         lines.append(f'    {{"{lang}", shutdown_frame_wait_{ident}, shutdown_frame_final_{ident}, '
-                     f'shutdown_frame_reboot_{ident}, shutdown_frame_transition_{ident}, {safe_ref}, '
-                     f'shutdown_frame_swap_wait_{ident}}},')
+                     f'shutdown_frame_reboot_{ident}, shutdown_frame_transition_{ident}, {safe_ref}}},')
     lines += ['};',
               f'#define SHUTDOWN_FRAME_SET_COUNT {len(languages)}u',
               '#endif']

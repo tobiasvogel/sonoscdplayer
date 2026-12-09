@@ -108,6 +108,7 @@
     if (name === 'settings') {
       loadSettings();
       if ($('#metadata').classList.contains('active')) loadCoverStorage();
+      if ($('#display').classList.contains('active')) loadDisplayBackup();
     }
   }
   function showPanel(panel) {
@@ -1036,10 +1037,54 @@
   $('#modal-confirm').addEventListener('click', () => {
     const toRun = modalCommand;
     closeModal();
-    if (toRun) command(toRun);
+    if (typeof toRun === 'function') toRun();
+    else if (toRun) command(toRun);
   });
   dialog.addEventListener('click', event => { if (event.target === dialog) closeModal(); });
   document.addEventListener('keydown', event => { if (event.key === 'Escape') closeModal(); });
+
+  // Keep or restore the display configuration saved before a display switch.
+  // The server starts a fixed root helper; restore powers the device off.
+  async function loadDisplayBackup() {
+    const status = $('#display-backup-status');
+    const buttons = [$('#display-backup-keep'), $('#display-backup-restore')];
+    try {
+      const data = await request('/api/display-backup');
+      const open = data.available === true;
+      const running = [data.restore, data.keep].some(unit => unit && unit.running === true);
+      const failed = [data.restore, data.keep].some(unit => unit && unit.failed === true);
+      let text = open ? tr('web.display_backup.open', {
+        saved: typeof data.saved === 'string' ? new Date(data.saved).toLocaleString(language) : '—',
+        previous: data.previous || '—', current: data.current || '—'
+      }) : tr('web.display_backup.none');
+      if (running) text = tr('web.display_backup.running');
+      else if (open && failed) text += ' ' + tr('web.display_backup.failed');
+      status.textContent = text;
+      $('#display-backup-hint').hidden = !open;
+      buttons.forEach(button => { button.hidden = !open; button.disabled = running; });
+    } catch (_) {
+      status.textContent = tr('web.display_backup.unavailable');
+      buttons.forEach(button => { button.hidden = true; });
+    }
+  }
+  async function displayBackup(action) {
+    try {
+      await request('/api/display-backup/' + action, {});
+      toast(tr(action === 'restore' ? 'web.display_backup.restore_started' : 'web.display_backup.kept'));
+    } catch (error) {
+      toast(error.message);
+    }
+    setTimeout(loadDisplayBackup, 1500);
+  }
+  $('#display-backup-keep').addEventListener('click', () => displayBackup('keep'));
+  $('#display-backup-restore').addEventListener('click', () => {
+    modalCommand = () => displayBackup('restore');
+    $('#modal-title').textContent = tr('web.display_backup.confirm_title');
+    $('#modal-text').textContent = tr('web.display_backup.confirm_text');
+    $('#modal-confirm').textContent = tr('web.display_backup.restore');
+    dialog.classList.add('open');
+    $('#modal-cancel').focus();
+  });
 
   // WEB-04a: server-side, paginated, read-only CD library. Never render HTML from metadata.
   let libraryBusy = false;

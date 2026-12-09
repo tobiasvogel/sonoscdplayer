@@ -21,6 +21,7 @@ from sonoscdplayer.metadata.manual_cover import MAX_UPLOAD_BYTES
 from sonoscdplayer.metadata.cover_preferences import read_cover_preferences
 from .cover_storage import cover_storage_snapshot
 from .cover_file import read_player_cover
+from . import display_backup
 from .http_server import BoundedHTTPServer
 from .state import WebPreferences
 from .dashboard_projection import public_dashboard, public_release_detail
@@ -139,6 +140,21 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
             self.end_headers()
             self.wfile.write(data)
 
+        def _display_backup(self, action):
+            # Restoring rebuilds the screens and powers off: never during playback.
+            if action == 'restore':
+                try:
+                    idle = display_backup.player_idle(player.request({'command': 'status'}, timeout=3))
+                except PlayerUnavailable:
+                    idle = True  # nothing to interrupt; the root helper checks again
+                if not idle:
+                    return self._json(409, {'ok': False, 'error': 'web.api.display_backup_busy'})
+            try:
+                display_backup.request(action)
+            except display_backup.DisplayBackupUnavailable:
+                return self._json(409, {'ok': False, 'error': 'web.api.display_backup_unavailable'})
+            return self._json(202, {'ok': True, 'queued': True})
+
         def do_GET(self):
             path = urlsplit(self.path).path
             if path == '/':
@@ -172,6 +188,8 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
                 return self._json(200, {'ok': True, 'values': values})
             if path == '/api/theme':
                 return self._json(200, {'theme': preferences.read()})
+            if path == '/api/display-backup':
+                return self._json(200, display_backup.snapshot())
             if path == '/api/status':
                 try:
                     reply = public_status(player.request({'command': 'status'}, timeout=3))
@@ -255,7 +273,8 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
                             '/api/library/query', '/api/library/detail',
                             '/api/library/manage', '/api/library/maintenance',
                             '/api/settings/playback', '/api/settings/language',
-                            '/api/settings/cover', '/api/settings/input'):
+                            '/api/settings/cover', '/api/settings/input',
+                            '/api/display-backup/restore', '/api/display-backup/keep'):
                 return self._json(404, {'error': 'web.api.not_found'})
             if not allowed_browser_write(self.headers):
                 return self._json(403, {'error': 'web.api.cross_origin'})
@@ -288,6 +307,8 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
                 finally:
                     if upload_id and not accepted:
                         discard_upload(preferences.path.parent, upload_id)
+            if path.startswith('/api/display-backup/'):
+                return self._display_backup(path.rsplit('/', 1)[1])
             if self.headers.get_content_type() != 'application/json':
                 return self._json(415, {'error': 'web.api.json_required'})
             try:

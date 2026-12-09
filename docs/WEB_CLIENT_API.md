@@ -77,6 +77,20 @@ is intentional: it is a read-only music dashboard plus a separate management
 area. The command API stays available to third-party integrations and a future
 opt-in web player.
 
+## After a display switch
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/display-backup` | Whether a display configuration saved before a switch exists, the previous and current controller name, and the state of the last keep/restore run (no pin values) |
+| `POST` | `/api/display-backup/keep` | The new display works: delete the saved configuration |
+| `POST` | `/api/display-backup/restore` | Put the saved configuration back, rebuild the boot and shutdown screens, then power off |
+
+Both POST requests take no body and answer 202 once systemd has accepted the
+request; the work runs on in the root unit `sonoscdplayer-display-backup@.service`,
+which a polkit rule lets only the service account start. Restore is refused with
+409 while a CD plays or a Sonos session is owned, and the helper checks again.
+See [DISPLAY_CONFIGURATION.md](DISPLAY_CONFIGURATION.md).
+
 ## Deployment and testing
 
 The service runs with the same service account as the player because the

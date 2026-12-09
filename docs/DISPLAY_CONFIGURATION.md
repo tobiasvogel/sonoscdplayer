@@ -38,9 +38,55 @@ RGB/BGR selection are implemented for SSD1351. The SSD1327 backend currently
 requires rotation 0 and the default color order. Unsupported combinations fail
 before hardware is opened. Both currently require SPI0/CE0.
 
+## Change the display on an installed device
+
+Use the configuration wizard on the device. It audits the pins, saves the
+current configuration and writes only `[display]`:
+
+```sh
+cd /opt/sonoscdplayer
+sudo .venv/bin/python tools/configure.py --apply --display-switch
+```
+
+Choose the new display in the display section, finish, review the pin audit and
+type `SWITCH`. Pin conflicts, unknown assignments, a running CD and an owned
+Sonos session stop the switch before anything is written. The wizard then
+
+1. saves `player.toml` as `player.toml.display-backup` (same owner and mode),
+2. writes the new `[display]` values,
+3. rebuilds the boot splash, the managed `config.txt` block and the installed
+   shutdown programs for the new display. If this fails, the previous
+   configuration is written back and rebuilt.
+
+Then power off (`sudo poweroff`), disconnect power, connect the new display and
+power on. Until power-off the old display keeps running; its shutdown screen may
+stay dark because the shutdown programs were already built for the new one.
+
+Playback, buttons and the web client do not depend on the display service, so
+they keep working when the new display stays dark. In the web client, Settings,
+Display, *Display switch*:
+
+- **Keep new display** deletes the saved configuration.
+- **Restore previous** puts it back, rebuilds the screens and powers the device
+  off. Then disconnect power, reconnect the previous display and power on.
+
+The same over SSH:
+
+```sh
+sudo .venv/bin/python tools/configure.py --display-keep
+sudo .venv/bin/python tools/configure.py --display-restore
+```
+
+There is one saved configuration only: a new switch is refused until the
+previous one was kept or restored. The web client starts the fixed root unit
+`sonoscdplayer-display-backup@restore.service` or `@keep.service`; the polkit
+rule `50-sonoscdplayer-display.rules` lets only the service account start these
+two, and setup installs both together with the web client.
+
 ## Apply the configuration
 
-After updating the branch and changing the installed `player.toml`, preview:
+To refresh the installed screens for an unchanged display (for example after
+new artwork or texts), or after editing `player.toml` by hand, preview:
 
 ```sh
 python3 tools/apply_display_config.py

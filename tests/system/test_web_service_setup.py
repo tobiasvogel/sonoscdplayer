@@ -29,13 +29,25 @@ def setup_files(tmp_path):
         (rendered / name).write_text('[Unit]\nDescription=Core\n', encoding='utf-8')
     (rendered / installer.WEB).write_text(
         '[Unit]\nDescription=Web\n', encoding='utf-8')
+    unit, rule = installer.DISPLAY
+    (rendered / unit).write_text('[Unit]\nDescription=Display backup\n', encoding='utf-8')
+    (rendered / rule).write_text('// rule\n', encoding='utf-8')
     return rendered, units, rules, target
 
 
 def test_web_unit_is_not_implicitly_selected(setup_files):
     rendered, units, rules, target = setup_files
     files = installer.plan(rendered, units, rules, target_unit=target)
-    assert installer.WEB not in {dest.name for _, dest in files}
+    names = {dest.name for _, dest in files}
+    assert installer.WEB not in names
+    assert not names & set(installer.DISPLAY)
+
+
+def test_display_backup_unit_comes_with_the_web_client(setup_files):
+    rendered, units, rules, target = setup_files
+    (rendered / installer.DISPLAY[0]).unlink()
+    with pytest.raises(ValueError, match='Missing required rendered unit'):
+        installer.plan(rendered, units, rules, target_unit=target, web=True)
 
 
 def test_complete_install_can_opt_in_to_web(setup_files):
@@ -50,7 +62,8 @@ def test_web_only_does_not_inspect_or_change_core_units(setup_files):
     units.mkdir()
     (units / installer.UNITS[0]).write_text('custom installation', encoding='utf-8')
     selected = installer.plan(rendered, units, rules, web_only=True)
-    assert [dest.name for _, dest in selected] == [installer.WEB]
+    assert [dest.name for _, dest in selected] == [installer.WEB, *installer.DISPLAY]
+    assert selected[2][1] == rules / installer.DISPLAY[1]
     assert (units / installer.UNITS[0]).read_text(encoding='utf-8') == 'custom installation'
 
 

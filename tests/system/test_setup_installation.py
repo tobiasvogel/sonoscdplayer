@@ -157,7 +157,7 @@ class SetupShellTests(unittest.TestCase):
 
     def test_fully_specified_preview(self):
         # Exercise the real shell orchestration, independently of the host's
-        # /opt ownership, installed units and display-transition state. The
+        # /opt ownership and installed units. The
         # actual preflight and deployment helpers have their own unit tests.
         import shutil
         with tempfile.TemporaryDirectory() as directory:

@@ -27,7 +27,6 @@ mkdir -p "$BUILD_DIR"
     "$ROOT/src/native/shutdown/transport/linux_spi_gpio.c" \
     -o "$BUILD_DIR/sonoscdplayer-shutdown-display"
 "$BUILD_DIR/sonoscdplayer-shutdown-display" transition --dry-run
-"$BUILD_DIR/sonoscdplayer-shutdown-display" swap_wait --dry-run
 "$BUILD_DIR/sonoscdplayer-shutdown-display" reboot --dry-run
 "$BUILD_DIR/sonoscdplayer-shutdown-display" wait --dry-run
 "$BUILD_DIR/sonoscdplayer-shutdown-display" final --dry-run

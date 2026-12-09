@@ -12,6 +12,13 @@ All notable changes for users of SonosCDPlayer. The version number is in
   with this player's own stream address are touched.
 - The tests run automatically on GitHub for every push and pull request
   (Python 3.11 and 3.13).
+- Changing the display on an installed device: `tools/configure.py --apply
+  --display-switch` checks the pins, keeps the previous configuration and
+  rebuilds the boot and shutdown screens for the new display. If the new
+  display stays dark after rewiring, the web client (Settings, Display) or
+  `--display-restore` puts the previous configuration back and powers off;
+  `--display-keep` or the web client confirms the new one. See
+  [docs/DISPLAY_CONFIGURATION.md](docs/DISPLAY_CONFIGURATION.md).
 
 ## 0.9.0 – 2026-12-01
 

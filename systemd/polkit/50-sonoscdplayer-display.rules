@@ -1,0 +1,20 @@
+// SonosCDPlayer: let the web client keep or restore the display configuration
+// saved before a display switch.
+//
+// Template only: render it with
+//   tools/render_runtime_units.py --service-user <account> ...
+// and install the rendered copy (root) into /etc/polkit-1/rules.d/.
+// Remove the file to revoke. Granted to this one account only, and only to
+// start exactly these two instances; no other unit and no other verb.
+polkit.addRule(function(action, subject) {
+    var allowed = [
+        "sonoscdplayer-display-backup@restore.service",
+        "sonoscdplayer-display-backup@keep.service"
+    ];
+    if (action.id === "org.freedesktop.systemd1.manage-units" &&
+        subject.user === "@SONOSCDPLAYER_USER@" &&
+        action.lookup("verb") === "start" &&
+        allowed.indexOf(action.lookup("unit")) >= 0) {
+        return polkit.Result.YES;
+    }
+});

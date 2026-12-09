@@ -27,13 +27,6 @@ def apply_config(path, *, apply=False, run=subprocess.run):
     print(f'Display configuration valid: {config.controller}; ' +
           ('applying' if apply else 'preview only'))
     if apply:
-        # Managed installations must not bypass the cold-switch coordinator
-        # or stop the frontend before the screen installer's recovery check.
-        sys.path.insert(0, str(ROOT))
-        from tools.setup_preflight import DISPLAY_STATE, display_maintenance_mode
-        if os.path.lexists(Path('/') / DISPLAY_STATE) or display_maintenance_mode(ROOT) != 'ordinary':
-            raise ValueError('Use the display switch wizard on a managed installation; '
-                             'use install_screens.sh to refresh existing screen artwork')
         env = os.environ | {'DISPLAY_CONFIG': str(Path(path).resolve()), 'PYTHON': sys.executable}
         for command in commands:
             run(command, cwd=ROOT, env=env, check=True)

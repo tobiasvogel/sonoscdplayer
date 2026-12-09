@@ -1,0 +1,11 @@
+#@ Template only: tools/render_runtime_units.py fills in the program and Python paths.
+#@ Never enabled. The web client starts the instance "restore" or "keep" through
+#@ polkit/50-sonoscdplayer-display.rules after a display switch.
+[Unit]
+Description=SonosCDPlayer: %i the display configuration saved before a display switch
+
+[Service]
+Type=oneshot
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=@SONOSCDPLAYER_PYTHON@ -I -B @SONOSCDPLAYER_PROGRAM@/tools/display_switch.py --web-request %i
+TimeoutStartSec=15min

@@ -719,7 +719,7 @@ def interactive_choices(current, recommendation, *, parsed=None, ui_current=None
                 show_display_preflight(parsed or {}, proposed['controller'],
                                        interface_path=interface_path,
                                        proposed_display=proposed, out=out)
-                out('Display changes remain preview-only; no hardware change authorized.')
+                out('Display changes are applied only with --apply --display-switch.')
             if ui_current is not None and (any(key in ui_current for key in changes)
                                            and any(key not in ui_current for key in changes)):
                 out('Changes affect both player.toml and ui.toml. Apply one file '
@@ -860,6 +860,31 @@ def show_display_preflight(parsed, target, *, interface_path=None, backlight_pin
         out(line)
 
 
+def apply_display_switch(player_path, interface_path, raw, parsed, changes, current,
+                         ui_current, *, ui_path, ui_raw, read=input, out=print):
+    """Write only [display] after the pin audit; see tools/display_switch.py."""
+    if any(section != 'display' for section, _ in changes):
+        raise ValueError('Apply display changes separately from other settings')
+    _, updated, _, _ = plan_update(changes, current, ui_current, player_path=player_path,
+                                   ui_path=ui_path, raw=raw, ui_raw=ui_raw)
+    proposed = display_values(tomllib.loads(updated))
+    lines = []
+    show_display_preflight(parsed, proposed['controller'], interface_path=interface_path,
+                           proposed_display=proposed, out=lines.append)
+    for line in lines:
+        out(line)
+    if any(line.startswith(('  CONFLICT:', '  UNKNOWN:')) for line in lines):
+        raise ValueError('Resolve the pin conflicts and unknown assignments first; nothing changed.')
+    sys.path.insert(0, str(ROOT))
+    from tools import display_switch
+    try:
+        return display_switch.switch(
+            player_path, updated.encode('utf-8'), out=out,
+            confirm=lambda: read('Type SWITCH to save the new display configuration: ').strip() == 'SWITCH')
+    except display_switch.SwitchError as exc:
+        raise ValueError(str(exc)) from exc
+
+
 def load_swap():
     spec = importlib.util.spec_from_file_location('sonos_config_swap', SWAP_PATH)
     if not spec or not spec.loader:
@@ -871,12 +896,17 @@ def load_swap():
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in ('--display-restore', '--display-keep'):
+        sys.path.insert(0, str(ROOT))
+        from tools.display_switch import main as display_backup
+        return display_backup(['--restore' if argv[0] == '--display-restore' else '--keep', *argv[1:]])
     if argv and argv[0] == '--initial-hardware':
         sys.path.insert(0, str(ROOT))
         from tools.configure_hardware import main as initial_hardware
         return initial_hardware(argv[1:])
     p = argparse.ArgumentParser(description=__doc__,
-                                epilog="Initial hardware: --initial-hardware --sensor yes|no [--apply]")
+                                epilog="Initial hardware: --initial-hardware --sensor yes|no [--apply]. "
+                                       "After a display switch: --display-keep or --display-restore [--config PATH].")
     p.add_argument('--config', type=Path, help='player.toml (default: installed location)')
     p.add_argument('--ui-config', type=Path, help='ui.toml (default: same directory as player.toml)')
     p.add_argument('--display-report', action='store_true',
@@ -891,7 +921,7 @@ def main(argv=None) -> int:
     p.add_argument('--buffer-mib', type=int, help='explicit 16..512 MiB value for automation')
     p.add_argument('--yes', action='store_true', help='confirm apply without a terminal (requires --apply)')
     p.add_argument('--display-switch', action='store_true',
-                   help='enable a cold hardware change in the interactive apply wizard')
+                   help='apply a display change in the interactive wizard (then power off and rewire)')
     args = p.parse_args(argv)
     if args.display_switch and (not args.apply or args.yes or not sys.stdin.isatty()
                                 or args.buffer_mib is not None):
@@ -956,13 +986,12 @@ def main(argv=None) -> int:
             print('Note: the language saved on the device in ui.json takes precedence over ui.toml. '
                   'Use the device language menu to change an existing saved selection.')
         display_changed = any(section == 'display' for section, _ in changes)
+        if display_changed and args.display_switch:
+            return apply_display_switch(args.config, interface_path, raw, parsed, changes,
+                                        current, ui_current, ui_path=ui_path, ui_raw=ui_raw)
         if display_changed:
-            if args.apply and args.display_switch:
-                sys.path.insert(0, str(ROOT))
-                from tools.configure_display_switch import apply_from_wizard
-                return apply_from_wizard(ROOT, args.config, interface_path, raw, changes)
             if args.apply:
-                raise ValueError('Display changes are preview-only until screen deployment is integrated; nothing changed.')
+                raise ValueError('Display changes require --display-switch; nothing changed.')
             current.update({('display', key): value for key, value in display_values(parsed).items()})
         target_config, updated, target_reference, target_services = plan_update(
             changes, current, ui_current, player_path=args.config, ui_path=ui_path,

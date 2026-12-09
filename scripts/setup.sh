@@ -10,11 +10,6 @@ umask 022
 CONFIG_DIR="${SONOSCDPLAYER_CONFIG_DIR:-/etc/sonoscdplayer}"
 PACKAGES="$ROOT/scripts/packages.lst"
 
-# Activate only after ordinary setup and explicit verification of the display.
-if [[ "${1:-}" == --activate-display-transition ]]; then
-  exec /usr/bin/python3 -I -B "$ROOT/tools/install_runtime_services.py" "$@"
-fi
-
 usage() {
   cat <<'EOF'
 Usage: bash scripts/setup.sh [--apply|--dry-run] [--service-user NAME] [--venv PATH]
@@ -26,10 +21,6 @@ Usage: bash scripts/setup.sh [--apply|--dry-run] [--service-user NAME] [--venv P
   [--enable-services yes|no] [--start-services yes|no] [--confirm-apply]
   [--confirm-hardware]
   [--color auto|always|never]
-
-Existing working installation (no restart):
-  bash scripts/setup.sh --activate-display-transition --service-user NAME --venv PATH
-    [--dry-run | --apply --confirm-working-display]
 
 Ordinary setup installs to /opt/sonoscdplayer with its own .venv.
 An existing installation is never replaced by a different source tree.
@@ -235,14 +226,6 @@ if [[ "$CONFIRM_APPLY" != yes ]]; then
   [[ "$answer" == APPLY ]] || fail 'Installation not confirmed; nothing changed.'
 fi
 command -v python3 >/dev/null || fail 'python3 is required'
-# An initialized display transition already has a runtime lock. Hold it
-# across setup; install_screens.sh reuses the inherited descriptor.
-state_dir=/var/lib/sonoscdplayer-display-transition
-if [[ -e "$state_dir" || -L "$state_dir" ]]; then
-  exec 9< "$state_dir/runtime.lock" || fail 'Cannot open display runtime lock'
-  flock -n 9 || fail 'Display transition is running; finish it before setup'
-fi
-display_mode=$(python3 -I -B "$ROOT/tools/setup_preflight.py" --check-display-maintenance) || fail 'Display maintenance unavailable'
 if [[ "$SPI" == yes || "$I2C" == yes ]]; then
   command -v raspi-config >/dev/null || fail 'raspi-config is required to configure SPI or I2C'
 fi
@@ -300,11 +283,7 @@ if [[ "$SCREENS" == yes ]]; then
   info 'Installing C shutdown renderer and final shutdown hook'
   install -d -m 0755 /usr/local/libexec /usr/lib/systemd/system-shutdown
   install -m 0755 "$ROOT/build/shutdown/sonoscdplayer-shutdown-display" /usr/local/libexec/sonoscdplayer-shutdown-display
-  hook_source="$ROOT/systemd/sonoscdplayer-final-shutdown-hook"
-  if [[ "$display_mode" == guarded ]]; then
-    hook_source="$ROOT/systemd/display-transition-gate/late-shutdown-hook"
-  fi
-  install -m 0755 "$hook_source" /usr/lib/systemd/system-shutdown/sonoscdplayer-final-screen
+  install -m 0755 "$ROOT/systemd/sonoscdplayer-final-shutdown-hook" /usr/lib/systemd/system-shutdown/sonoscdplayer-final-screen
   info 'Updating configured boot and existing shutdown hooks'
   sh "$ROOT/tools/install_screens.sh" --renderer-installed
 fi

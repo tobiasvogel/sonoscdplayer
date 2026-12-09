@@ -167,13 +167,12 @@ def show_wiring(player_raw, interface_raw, *, out=print):
 
 
 def assert_initial_installation(system_root=Path('/')):
-    """Do not let the initial wizard bypass the live display switch workflow."""
+    """Initial wiring editing is only for a system without installed services."""
     units = [system_root / directory for directory in ('etc/systemd/system', 'usr/lib/systemd/system',
                                                         'lib/systemd/system', 'run/systemd/system')]
     if (any(any(directory.glob('sonoscdplayer*.service')) or
             any(directory.glob('sonoscdplayer*.target')) or
             any(directory.glob('sonoscdplayer*.service.d')) for directory in units) or
-            os.path.lexists(system_root / 'var/lib/sonoscdplayer-display-transition') or
             os.path.lexists(system_root / 'usr/local/libexec/sonoscdplayer-shutdown-display') or
             any((system_root / 'usr/lib/systemd/system-shutdown').glob('sonoscdplayer-*'))):
         raise ValueError('Existing hardware installation: use ordinary configuration/display switch tools; initial editing is not allowed')

@@ -154,6 +154,10 @@ class PlannedInstallationTests(unittest.TestCase):
                 '[Unit]\nDescription=Test\nAfter=local-fs.target\n[Service]\n'
                 'User=@SONOSCDPLAYER_USER@\nWorkingDirectory=@SONOSCDPLAYER_SRC@\n'
                 'ExecStart=@SONOSCDPLAYER_PYTHON@\n')
+        (self.units / 'sonoscdplayer-display-backup@.service').write_text(
+            '[Service]\nExecStart=@SONOSCDPLAYER_PYTHON@ @SONOSCDPLAYER_PROGRAM@/tools/display_switch.py\n')
+        (self.units / 'polkit').mkdir()
+        (self.units / 'polkit/50-sonoscdplayer-display.rules').write_text('// @SONOSCDPLAYER_USER@\n')
         (self.units / 'sonoscdplayer-early-power-led.service').write_text(
             '[Service]\nExecStart=/usr/bin/python3 -I -B /opt/sonoscdplayer/tools/early_power_led.py --execute\n')
         self.output = self.base / 'rendered'
@@ -179,6 +183,9 @@ class PlannedInstallationTests(unittest.TestCase):
             self.assertNotIn(str(self.source), text)
             if name != 'led':
                 self.assertIn(f'ExecStart={self.target}/.venv/bin/python ', text)
+        text = (self.output / 'sonoscdplayer-display-backup@.service').read_text()
+        self.assertIn(f'ExecStart={self.target}/.venv/bin/python {self.target}/tools/display_switch.py', text)
+        self.assertNotIn(str(self.source), text)
 
     def test_ordinary_render_still_refuses_nonexistent_checkout(self):
         result = self.render(False)

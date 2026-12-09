@@ -183,12 +183,6 @@ class InitialInstallationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Existing hardware installation'):
             hardware.assert_initial_installation(self.base)
 
-    def test_initial_guard_refuses_managed_state(self):
-        state = self.base / 'var/lib/sonoscdplayer-display-transition'
-        state.mkdir(parents=True)
-        with self.assertRaisesRegex(ValueError, 'Existing hardware installation'):
-            hardware.assert_initial_installation(self.base)
-
     def test_initial_guard_refuses_shutdown_renderer(self):
         renderer = self.base / 'usr/local/libexec/sonoscdplayer-shutdown-display'
         renderer.parent.mkdir(parents=True)
