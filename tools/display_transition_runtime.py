@@ -276,25 +276,26 @@ class RuntimeCoordinator:
                 raise
 
     def arm(self, expected):
-        """Explicit admin action, not wired to the wizard in this patch.
-
-        The installed native renderer must report matching build metadata for
-        the confirmed display. This does not verify physical wiring or panel
-        initialization; the administrator-owned build remains trusted.
-        A failed instruction after arming leaves the system gated for an
-        explicit administrator decision; never start a trial in this boot.
-        """
+        """Explicit administrator action under the existing runtime lock."""
         with runtime_lock(self.store):
-            self.coordinator._check(expected)
-            if expected is None or expected.phase != 'prepared' or expected.boot_id != self.coordinator.boot_id:
-                raise TransitionError('arming requires preparation in this boot')
-            self._verify_shutdown_environment()
-            self._verify_dropins()
-            if self._native_swap(dry_run=True) is not True:
-                raise TransitionError('installed renderer lacks matching swap_wait build metadata')
-            return self.coordinator.arm_and_poweroff(
-                expected, quiesce=self.quiesce, show_swap=self._native_swap,
-                poweroff=self._poweroff)
+            return self._arm_locked(expected)
+
+    def _arm_locked(self, expected):
+        """Arm while the caller already holds runtime_lock.
+
+        A failed instruction after arming leaves the system gated. Never
+        attempt to cancel or automatically retry an armed transition.
+        """
+        self.coordinator._check(expected)
+        if expected is None or expected.phase != 'prepared' or expected.boot_id != self.coordinator.boot_id:
+            raise TransitionError('arming requires preparation in this boot')
+        self._verify_shutdown_environment()
+        self._verify_dropins()
+        if self._native_swap(dry_run=True) is not True:
+            raise TransitionError('installed renderer lacks matching swap_wait build metadata')
+        return self.coordinator.arm_and_poweroff(
+            expected, quiesce=self.quiesce, show_swap=self._native_swap,
+            poweroff=self._poweroff)
 
     def finish_return(self, expected, *, physical_verified):
         """Only a trusted local verification adapter may call this method."""

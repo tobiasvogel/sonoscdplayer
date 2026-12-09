@@ -884,7 +884,12 @@ def main(argv=None) -> int:
     p.add_argument('--apply', action='store_true', help='apply after preview and explicit confirmation')
     p.add_argument('--buffer-mib', type=int, help='explicit 16..512 MiB value for automation')
     p.add_argument('--yes', action='store_true', help='confirm apply without a terminal (requires --apply)')
+    p.add_argument('--display-switch', action='store_true',
+                   help='enable a cold hardware change in the interactive apply wizard')
     args = p.parse_args(argv)
+    if args.display_switch and (not args.apply or args.yes or not sys.stdin.isatty()
+                                or args.buffer_mib is not None):
+        p.error('--display-switch requires interactive --apply without --yes')
     if args.display_report and (args.apply or args.yes or args.buffer_mib is not None):
         p.error('--display-report cannot be combined with --apply, --yes or --buffer-mib')
     if args.display_preflight and (args.display_report or args.apply or args.yes
@@ -946,6 +951,10 @@ def main(argv=None) -> int:
                   'Use the device language menu to change an existing saved selection.')
         display_changed = any(section == 'display' for section, _ in changes)
         if display_changed:
+            if args.apply and args.display_switch:
+                sys.path.insert(0, str(ROOT))
+                from tools.configure_display_switch import apply_from_wizard
+                return apply_from_wizard(ROOT, args.config, interface_path, raw, changes)
             if args.apply:
                 raise ValueError('Display changes are preview-only until screen deployment is integrated; nothing changed.')
             current.update({('display', key): value for key, value in display_values(parsed).items()})
