@@ -17,6 +17,7 @@ Only key names are ever printed, never values.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import json
 import os
 import socket
@@ -143,14 +144,71 @@ def systemctl(run, action, services):
         raise SwapError(f'systemctl {action} failed')
 
 
+@contextmanager
+def display_maintenance(config, *, apply):
+    """Serialize installed configuration swaps with an active display runtime."""
+    if not apply:
+        yield None
+        return
+    root = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(root))
+    sys.path.insert(0, str(root / 'src'))
+    from sonoscdplayer.system import config_paths
+    installed = (config_paths.player_config(), config_paths.interface_config(),
+                 config_paths.ui_config())
+    if Path(config).resolve() not in {path.resolve() for path in installed}:
+        yield None
+        return
+    from tools import setup_preflight
+    directory = Path('/') / setup_preflight.DISPLAY_STATE
+    if not os.path.lexists(directory):
+        try:
+            setup_preflight.display_maintenance_mode(root)
+        except (OSError, ValueError) as exc:
+            raise SwapError(str(exc)) from exc
+        yield None
+        return
+    from tools import display_transition_runtime as runtime
+    store = runtime.TransitionStore(directory)
+    try:
+        with runtime.runtime_lock(store):
+            setup_preflight.display_maintenance_mode(root)
+            state = store.load()
+            if state is None or state.phase != 'confirmed':
+                raise SwapError('Finish the display transition before changing configuration')
+            yield state if Path(config).resolve() == installed[0].resolve() else None
+    except (OSError, ValueError) as exc:
+        raise SwapError(str(exc)) from exc
+
+
 def swap(config, new, *, services, reference=None, socket_path=DEFAULT_SOCKET,
          apply=False, force=False, run=subprocess.run, read_state=None,
          sleep=time.sleep, settle=5.0, out=print):
+    with display_maintenance(config, apply=apply) as confirmed:
+        return _swap(config, new, services=services, reference=reference,
+                     socket_path=socket_path, apply=apply, force=force, run=run,
+                     read_state=read_state, sleep=sleep, settle=settle, out=out,
+                     confirmed=confirmed)
+
+
+def _swap(config, new, *, services, reference, socket_path, apply, force, run,
+          read_state, sleep, settle, out, confirmed):
     config, new = Path(config), Path(new)
     if config.is_symlink():
         raise SwapError(f'{config.name}: refusing to replace a symlink')
     old_raw, _ = read_toml(config)
     new_raw, new_cfg = read_toml(new)
+    if confirmed is not None:
+        from sonoscdplayer.hardware.displays.pins import DisplayPins
+        try:
+            pins = DisplayPins(**new_cfg.get('display', {}))
+        except (TypeError, ValueError) as exc:
+            raise SwapError('Invalid proposed display configuration') from exc
+        if pins != confirmed.confirmed:
+            raise SwapError('Use the display switch wizard for hardware changes; direct display edits are not supported')
+        service = new_cfg.get('service', {})
+        if not isinstance(service, dict) or service.get('experimental_safe_screen', False) is not False:
+            raise SwapError('Experimental exitrd is not supported with display transitions')
     if new_raw == old_raw:
         out('new configuration is identical to the current one; nothing to do')
         return 0

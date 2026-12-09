@@ -2,14 +2,15 @@
 """Opt-in runtime adapter for the cold display transition coordinator.
 
 Deploy only with the reviewed gate drop-ins, guarded late hook (if any), and
-an administrator-owned code/interpreter tree. No installer or wizard entry
-point is enabled here. The boot service owns the entire worker cgroup.
+an administrator-owned code/interpreter tree. The boot service owns the
+entire worker cgroup, including explicitly requested return tests.
 """
 from contextlib import contextmanager
 import argparse
 import fcntl
 import os
 from pathlib import Path
+import signal
 import stat
 import subprocess
 import sys
@@ -22,6 +23,7 @@ sys.path.insert(0, str(ROOT / 'src'))
 
 from tools import display_service_gate as services
 from tools import monitor_display_transition as monitor
+from tools import rollback_display_transition as recovery
 from tools.coordinate_display_transition import DisplayCoordinator
 from tools.display_trial_process import TrialProcess
 from tools.native_display_metadata import matches_swap_metadata
@@ -33,6 +35,7 @@ from sonoscdplayer.hardware.displays.transition import TransitionError, Transiti
 STATE_DIRECTORY = Path('/var/lib/sonoscdplayer-display-transition')
 GATE_SOURCE = ROOT / 'systemd/display-transition-gate'
 HOOK_SOURCE = GATE_SOURCE / 'late-shutdown-hook'
+SUPERVISOR = 'sonoscdplayer-display-transition.service'
 READY_ACTIONS = {'normal_ready', 'preparation_pending', 'confirmed'}
 # Early LED belongs to the early boot transaction. Never start it behind the
 # regular LED frontend; exitrd is deliberately unsupported.
@@ -297,6 +300,56 @@ class RuntimeCoordinator:
             expected, quiesce=self.quiesce, show_swap=self._native_swap,
             poweroff=self._poweroff)
 
+    def verify_return(self, expected):
+        """One explicitly requested local test of the restored original panel.
+
+        Keep the worker inside the existing supervisor cgroup. The runtime
+        lock excludes preparation, setup and other return attempts. Only a
+        passing, reaped worker permits final restoration and service release.
+        """
+        with runtime_lock(self.store):
+            self.coordinator._check(expected)
+            if (expected is None or expected.phase != 'restored' or
+                    expected.boot_id == self.coordinator.boot_id):
+                raise TransitionError('return verification requires a subsequent boot')
+            self.gate.close()
+            self._verify_shutdown_environment()
+            monitor._require_quiescence(self.quiesce)
+            # The return test must start with the exact neutral recovery
+            # artifacts, not a half-finished restoration or changed wiring.
+            _, plan = recovery._plan(self.store, expected, neutral=True,
+                                      **self.coordinator.paths)
+            if any(wanted != current for _, _, wanted, current in plan.values()):
+                raise TransitionError('restored artifacts differ; recovery required')
+            deadline = self.coordinator.clock() + monitor.TRIAL_TIMEOUT_NS
+            passed = False
+            next_sync = self.coordinator.clock()
+            try:
+                if self.trial.start_return(expected, deadline) is not True:
+                    return False
+                while self.coordinator.clock() < deadline:
+                    self.coordinator._check(expected)
+                    if self.coordinator.clock() >= next_sync:
+                        os.sync()
+                        next_sync = self.coordinator.clock() + 2_000_000_000
+                    status = self.trial.poll()
+                    now = self.coordinator.clock()
+                    if now >= deadline:
+                        break
+                    if status != 'pending':
+                        passed = status == 'passed'
+                        break
+                    self.coordinator.sleep(min(monitor.POLL_NS, deadline - now) / 1_000_000_000)
+            finally:
+                if self.trial.stop() is not True:
+                    raise TransitionError('cannot reap local return test')
+            if not passed or self.coordinator.clock() >= deadline:
+                return False
+            result = self.coordinator.finish_return(
+                expected, physical_verified=True, quiesce=self.quiesce)
+            self._release(result)
+            return True
+
     def finish_return(self, expected, *, physical_verified):
         """Only a trusted local verification adapter may call this method."""
         with runtime_lock(self.store):
@@ -325,7 +378,7 @@ def initialize_confirmed(store, player_config):
         return store.initialize(load_display_pins(player_config))
 
 
-def sync_during_recovery(store, result, *, sync=os.sync, sleep=time.sleep):
+def sync_during_recovery(store, result, *, sync=os.sync, sleep=time.sleep, on_wait=None):
     """Flush immediately, then every two seconds until recovery is completed.
 
     Called after boot() has returned and released its runtime/coordinator
@@ -338,7 +391,51 @@ def sync_during_recovery(store, result, *, sync=os.sync, sleep=time.sleep):
         raise TransitionError('invalid headless recovery state')
     while store.load() == result.state:
         sync()
+        if on_wait is not None and result.action == 'return_verification_required':
+            on_wait()
+            if store.load() != result.state:
+                break
         sleep(2)
+
+
+class ReturnRequest:
+    """Coalesce explicit SIGUSR1 requests only while awaiting physical return.
+
+    The signal handler never touches state, GPIO or systemd. Signals arriving
+    before recovery is ready or during a test are ignored, not queued.
+    """
+
+    def __init__(self):
+        self.accepting = False
+        self.requested = False
+
+    def receive(self, signum, frame):
+        if self.accepting:
+            self.requested = True
+
+    def serve(self, adapter, result):
+        if self.requested:
+            self.accepting = False
+            self.requested = False
+            try:
+                print('Testing the restored original display locally.', flush=True)
+                if adapter.verify_return(result.state):
+                    print('Original display verified; normal service starts requested.', flush=True)
+                else:
+                    print('Return test failed; recovery remains active. Request another test explicitly.', flush=True)
+            finally:
+                self.accepting = True
+
+
+def request_return(store, boot_id, gate):
+    """Ask the already running supervisor to test the original panel once."""
+    state = store.load()
+    if state is None or state.phase != 'restored' or state.boot_id == boot_id:
+        raise TransitionError('Reinstall the original display with power disconnected, then boot before requesting verification')
+    result = gate._systemctl('kill', '--kill-who=main', '--signal=SIGUSR1', SUPERVISOR)
+    if result.returncode:
+        raise TransitionError('Could not request the local return test; check the display supervisor journal')
+    print('Return test requested. Complete both tasks on the original display; check the supervisor journal for the outcome.', flush=True)
 
 
 def main(argv=None):
@@ -347,6 +444,8 @@ def main(argv=None):
     action.add_argument('--boot', action='store_true')
     action.add_argument('--initialize-confirmed', action='store_true',
                         help='Record the installed display after verifying it works')
+    action.add_argument('--verify-return', action='store_true',
+                        help='Request a local test after reinstalling the original display with power disconnected and booting')
     parser.add_argument('--service-user')
     parser.add_argument('--trial-python', type=Path)
     parser.add_argument('--trial-checkout', type=Path)
@@ -363,6 +462,16 @@ def main(argv=None):
         initialize_confirmed(store, player)
         print('Initial display configuration recorded; no services changed.', flush=True)
         return 0
+    if args.verify_return:
+        if any(value is not None for value in (args.service_user, args.trial_python,
+                                               args.trial_checkout)):
+            parser.error('trial options require --boot')
+        try:
+            request_return(store, Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
+                           services.ServiceGate())
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            parser.error(str(exc))
+        return 0
     if not args.service_user or args.trial_python is None or args.trial_checkout is None:
         parser.error('--boot requires --service-user, --trial-python and --trial-checkout')
     if not args.trial_python.is_absolute() or not args.trial_checkout.is_absolute():
@@ -374,9 +483,19 @@ def main(argv=None):
                          interface_config=config_paths.interface_config(),
                          service_user=args.service_user, python=args.trial_python,
                          worker_script=args.trial_checkout / 'tools/display_trial_process.py')
-    result = RuntimeCoordinator(coordinator, services.ServiceGate(), trial).boot()
-    print('display runtime:', result.action, flush=True)
-    sync_during_recovery(store, result)
+    adapter = RuntimeCoordinator(coordinator, services.ServiceGate(), trial)
+    requests = ReturnRequest()
+    previous_handler = signal.signal(signal.SIGUSR1, requests.receive)
+    try:
+        result = adapter.boot()
+        print('display runtime:', result.action, flush=True)
+        requests.accepting = result.action == 'return_verification_required'
+        if requests.accepting:
+            print('Original display return requires --verify-return after physical reinstallation.', flush=True)
+        sync_during_recovery(store, result, on_wait=lambda: requests.serve(adapter, result))
+    finally:
+        requests.accepting = False
+        signal.signal(signal.SIGUSR1, previous_handler)
     return 0
 
 

@@ -36,7 +36,8 @@ class TrialProcess:
 
     start() is called only after the monitor's durable claim. stop() must
     succeed before the caller restores any artifacts. An unreapable child
-    is an error, not evidence of quiescence. No retry or extended trial.
+    is an error, not evidence of quiescence. No retry of a candidate trial.
+    A return test requires a separate explicit request in a later boot.
     """
 
     def __init__(self, store, *, boot_id, player_config, interface_config,
@@ -53,6 +54,7 @@ class TrialProcess:
         self.worker_script = Path(worker_script) if worker_script is not None else None
         self.process = None
         self.state = None
+        self.deadline_ns = None
         self.attempted = False
         self.stopped = False
 
@@ -87,15 +89,36 @@ class TrialProcess:
         if (state is None or state.phase != 'pending_confirmation' or
                 state.boot_id != self.boot_id or self.clock() >= state.deadline_ns):
             return False
+        return self._start(state, state.candidate, state.deadline_ns)
+
+    def start_return(self, expected, deadline_ns):
+        """Test the restored original panel, never the rejected candidate.
+
+        The runtime has checked the neutral recovery artifacts and received an
+        explicit administrator request. A new request may retry a failed return
+        test only after its previous worker has exited.
+        """
+        state = self.store.load()
+        if (state is None or state != expected or state.phase != 'restored' or
+                state.boot_id == self.boot_id or self.clock() >= deadline_ns or
+                (self.process is not None and self.process.poll() is None)):
+            return False
+        self.attempted = True
+        self.stopped = False
+        self.process = None
+        return self._start(state, state.confirmed, deadline_ns)
+
+    def _start(self, state, display, deadline_ns):
         options = self._launch_options()
-        candidate = asdict(state.candidate)
+        candidate = asdict(display)
         candidate['adopt_boot_splash'] = False
         self.state = state
+        self.deadline_ns = deadline_ns
         args = [
             str(self.python), '-I', '-B', str(self.worker_script),
             '--worker', '--parent-pid', str(os.getpid()),
             '--boot-id', self.boot_id, '--candidate', json.dumps(candidate),
-            '--deadline-ns', str(state.deadline_ns),
+            '--deadline-ns', str(deadline_ns),
             '--player-config', str(self.player_config),
             '--interface-config', str(self.interface_config),
         ]
@@ -111,7 +134,7 @@ class TrialProcess:
             return 'exited'
         if self.store.load() != self.state:
             return 'exited'
-        if self.clock() >= self.state.deadline_ns:
+        if self.clock() >= self.deadline_ns:
             return 'timed_out'
         code = self.process.poll()
         if code is None:
