@@ -156,18 +156,51 @@ class SetupShellTests(unittest.TestCase):
         self.assertIn('Missing required configuration', result.stderr)
 
     def test_fully_specified_preview(self):
-        installed = Path('/opt/sonoscdplayer')
-        if os.path.lexists(installed) and ROOT.resolve() != installed:
-            self.skipTest('existing deployment prevents new source installation')
-        result = subprocess.run(['bash', str(ROOT / 'scripts/setup.sh'), '--dry-run',
-                                 '--service-user', 'nobody',
-                                 '--packages', 'no', '--spi', 'no', '--i2c', 'no',
-                                 '--config', 'no', '--sensor', 'no', '--services', 'no',
-                                 '--screens', 'no', '--color', 'never'],
-                                stdin=subprocess.DEVNULL, env=self.env, capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('Preview only', result.stdout)
-        self.assertNotIn('\x1b[', result.stdout)
+        # Exercise the real shell orchestration, independently of the host's
+        # /opt ownership, installed units and display-transition state. The
+        # actual preflight and deployment helpers have their own unit tests.
+        import shutil
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'software source'
+            (source / 'scripts').mkdir(parents=True)
+            (source / 'tools').mkdir()
+            script = source / 'scripts/setup.sh'
+            shutil.copyfile(ROOT / 'scripts/setup.sh', script)
+            (source / 'tools/setup_preflight.py').write_text(
+                "import sys\n"
+                "assert sys.argv[sys.argv.index('--mode') + 1] == 'preview'\n"
+                "assert sys.argv[sys.argv.index('--install-root') + 1] == '/opt/sonoscdplayer'\n"
+                "assert sys.argv[sys.argv.index('--venv') + 1] == '/opt/sonoscdplayer/.venv'\n"
+                "print('TEST: preflight preview')\n", encoding='utf-8')
+            installer = source / 'tools/install_program.py'
+            installer.write_text(
+                "import sys\n"
+                "from pathlib import Path\n"
+                "assert sys.argv[1:] == ['--source', str(Path(__file__).resolve().parents[1])]\n"
+                "print('TEST: program preview')\n", encoding='utf-8')
+            command = ['bash', str(script), '--dry-run', '--service-user', 'nobody',
+                       '--packages', 'no', '--spi', 'no', '--i2c', 'no',
+                       '--config', 'no', '--sensor', 'no', '--services', 'no',
+                       '--screens', 'no', '--color', 'never']
+            before = {p.relative_to(source): p.read_bytes()
+                      for p in source.rglob('*') if p.is_file()}
+            result = subprocess.run(command, stdin=subprocess.DEVNULL,
+                                    env=self.env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('TEST: preflight preview', result.stdout)
+            self.assertIn('TEST: program preview', result.stdout)
+            self.assertIn('Preview only', result.stdout)
+            self.assertNotIn('\x1b[', result.stdout)
+            self.assertEqual(before, {p.relative_to(source): p.read_bytes()
+                                      for p in source.rglob('*') if p.is_file()})
+
+            # Isolation must not hide a genuine deployment preflight failure.
+            installer.write_text("raise SystemExit(1)\n", encoding='utf-8')
+            result = subprocess.run(command, stdin=subprocess.DEVNULL,
+                                    env=self.env, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('Program installation preflight failed', result.stderr)
+            self.assertNotIn('Preview only', result.stdout)
 
 
 if __name__ == '__main__':
