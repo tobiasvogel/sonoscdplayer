@@ -15,6 +15,7 @@ libfdt-dev
 libgnutls28-dev
 fonts-dejavu-core
 python3-rpi.gpio
+python3-spidev
 python3-pytest
 python3-libdiscid
 python3-pdoc

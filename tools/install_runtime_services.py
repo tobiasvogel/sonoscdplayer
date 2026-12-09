@@ -438,6 +438,17 @@ def main(argv=None):
         return 0
     if os.geteuid() != 0:
         parser.error('--apply requires root')
+    if args.early_led:
+        # The early boot process runs as root. Never execute a helper from
+        # a user-writable development checkout or installation directory.
+        helper = Path('/opt/sonoscdplayer/tools/early_power_led.py')
+        try:
+            for path in (helper, *helper.parents):
+                check_root_path(path)
+            if not helper.is_file():
+                raise ValueError(f'Missing early LED helper: {helper}')
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
     install_files(files)
     # Recheck the entire removal set before changing any override. The setup
     # is an explicit administrator operation, not a background migration.

@@ -161,7 +161,7 @@ ask_yes_no SENSOR 'Build/install the APDS9306 C sensor service?' no
 ask_yes_no SERVICES 'Render and install systemd services and Polkit rules?'
 if [[ "$SERVICES" == yes ]]; then
   ask_yes_no WEB 'Install local web client on port 8081?' no
-  ask_yes_no EARLY 'Install early-boot Power LED service? (SSD1327 reference wiring)' no
+  ask_yes_no EARLY 'Install early-boot Power LED service?' no
   ask_yes_no POWER 'Enable POWER actions in rendered services?' no
   ask_yes_no WAKE 'Enable optical-drive wake from buttons?'
   ask_yes_no CONNECT 'Enable CONNECT gestures?'
@@ -177,7 +177,7 @@ fi
 if [[ "$SENSOR" == yes && "$SERVICES" != yes ]]; then
   fail 'APDS9306 sensor service requires --services yes; no binaries have been installed.'
 fi
-ask_yes_no SCREENS 'Install SSD1327 boot settings, C renderer and final shutdown hook?' no
+ask_yes_no SCREENS 'Install configured display boot settings, C renderer and final shutdown hook?' no
 if [[ "$SCREENS" == yes ]]; then
   ask_yes_no ASSEMBLER 'Prepare pinned Raspberry Pi splash assembler from upstream Git?'
   if [[ "$SERVICES" == yes ]]; then
@@ -198,6 +198,9 @@ info "Service account: $SERVICE_USER; Python venv: $VENV"
 info "Packages=$PACKAGES_OPT SPI=$SPI I2C=$I2C Config=$CONFIG Sensor=$SENSOR Services=$SERVICES Screens=$SCREENS"
 info "EarlyLED=$EARLY Power=$POWER Wake=$WAKE Connect=$CONNECT Network=$NETWORK Web=$WEB Enable=$ENABLE Start=$START"
 info "SplashAssembler=$ASSEMBLER ShutdownServices=$SHUTDOWN"
+if [[ "$SERVICES" == yes ]]; then
+  info "Hardware access: add missing gpio, spi and cdrom groups to $SERVICE_USER; verify runtime dependencies"
+fi
 # The preflight is read-only. It also checks rendered units against installed files.
 preflight=(python3 -B "$ROOT/tools/setup_preflight.py" --repo "$ROOT" --install-root "$INSTALL_ROOT"
   --service-user "$SERVICE_USER" --venv "$VENV"
@@ -274,6 +277,10 @@ if [[ "$CONFIG" == yes || "$SCREENS" == yes || "$SERVICES" == yes ]]; then
 fi
 if [[ "$SPI" == yes ]]; then info 'Enabling SPI'; raspi-config nonint do_spi 0; fi
 if [[ "$I2C" == yes ]]; then info 'Enabling I2C'; raspi-config nonint do_i2c 0; fi
+if [[ "$SERVICES" == yes ]]; then
+  info 'Checking hardware groups and runtime dependencies'
+  python3 -I -B "$ROOT/tools/setup_runtime_access.py" --service-user "$SERVICE_USER" --venv "$VENV" --apply
+fi
 if [[ "$SENSOR" == yes ]]; then
   SENSOR_DIR="$ROOT/src/native/apds9306/service"
   info 'Compiling APDS9306 sensor helpers'
@@ -298,8 +305,8 @@ if [[ "$SCREENS" == yes ]]; then
     hook_source="$ROOT/systemd/display-transition-gate/late-shutdown-hook"
   fi
   install -m 0755 "$hook_source" /usr/lib/systemd/system-shutdown/sonoscdplayer-final-screen
-  info 'Updating configured boot and existing shutdown screens'
-  sh "$ROOT/tools/install_screens.sh"
+  info 'Updating configured boot and existing shutdown hooks'
+  sh "$ROOT/tools/install_screens.sh" --renderer-installed
 fi
 if [[ "$SERVICES" == yes ]]; then
   [[ -f "$CONFIG_DIR/player.toml" ]] || fail 'Missing player.toml; create configuration before service installation'
@@ -320,9 +327,6 @@ if [[ "$SERVICES" == yes ]]; then
   [[ "$ENABLE" == yes ]] && install_cmd+=(--enable)
   [[ "$START" == yes ]] && install_cmd+=(--start)
   if [[ "$EARLY" == yes ]]; then
-    info 'Installing early Power LED helper'
-    install -d -m 0755 /opt/sonoscdplayer-boot
-    install -m 0755 "$ROOT/tools/early_power_led.py" /opt/sonoscdplayer-boot/early_power_led.py
     install_cmd+=(--early-led)
   fi
   info 'Installing reviewed service files'; "${install_cmd[@]}"

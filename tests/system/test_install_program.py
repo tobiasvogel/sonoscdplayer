@@ -155,7 +155,7 @@ class PlannedInstallationTests(unittest.TestCase):
                 'User=@SONOSCDPLAYER_USER@\nWorkingDirectory=@SONOSCDPLAYER_SRC@\n'
                 'ExecStart=@SONOSCDPLAYER_PYTHON@\n')
         (self.units / 'sonoscdplayer-early-power-led.service').write_text(
-            '[Service]\nExecStart=/usr/bin/python3 /opt/sonoscdplayer-boot/early_power_led.py --execute\n')
+            '[Service]\nExecStart=/usr/bin/python3 -I -B /opt/sonoscdplayer/tools/early_power_led.py --execute\n')
         self.output = self.base / 'rendered'
 
     def render(self, planned):

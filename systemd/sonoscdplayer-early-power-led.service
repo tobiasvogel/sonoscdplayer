@@ -8,7 +8,7 @@ ConditionPathExists=/dev/gpiomem
 [Service]
 Type=simple
 User=root
-ExecStart=/usr/bin/python3 /opt/sonoscdplayer-boot/early_power_led.py --execute
+ExecStart=/usr/bin/python3 -I -B /opt/sonoscdplayer/tools/early_power_led.py --execute
 Restart=no
 TimeoutStopSec=3
 

@@ -27,12 +27,21 @@ DISPLAY_PROGRAM="$DEST/usr/local/libexec/sonoscdplayer-shutdown-display"
 HOOK_DIR="$DEST/usr/lib/systemd/system-shutdown"
 EXITRD="$DEST/usr/local/libexec/sonoscdplayer-exitrd/shutdown"
 DRY_RUN=0
+RENDERER_INSTALLED=0
 case "${1:-}" in
     '') ;;
     --dry-run) DRY_RUN=1 ;;
+    --renderer-installed) RENDERER_INSTALLED=1 ;;
     -h|--help) sed -n '3,20p' "$0"; exit 0 ;;
-    *) echo "usage: sh tools/install_screens.sh [--dry-run]" >&2; exit 2 ;;
+    *) echo "usage: sh tools/install_screens.sh [--dry-run|--renderer-installed]" >&2; exit 2 ;;
 esac
+
+# Setup has just built and installed this renderer. A standalone update
+# must still rebuild it by default.
+if [ "$RENDERER_INSTALLED" = 1 ] && [ ! -x "$DISPLAY_PROGRAM" ]; then
+    echo 'The shutdown renderer must already be installed and executable.' >&2
+    exit 3
+fi
 
 run() {
     if [ "$DRY_RUN" = 1 ]; then echo "would run: $*"; else "$@"; fi
@@ -116,9 +125,11 @@ fi
 found=0
 if [ -e "$DISPLAY_PROGRAM" ]; then
     found=1
-    run sh "$ROOT/tools/build_shutdown_renderer.sh"
-    run sudo install -m 0755 "$ROOT/build/shutdown/sonoscdplayer-shutdown-display" "$DISPLAY_PROGRAM"
-    echo "updated: $DISPLAY_PROGRAM"
+    if [ "$RENDERER_INSTALLED" = 0 ]; then
+        run sh "$ROOT/tools/build_shutdown_renderer.sh"
+        run sudo install -m 0755 "$ROOT/build/shutdown/sonoscdplayer-shutdown-display" "$DISPLAY_PROGRAM"
+        echo "updated: $DISPLAY_PROGRAM"
+    fi
 fi
 
 hook_built=0

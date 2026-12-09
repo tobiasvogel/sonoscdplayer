@@ -483,6 +483,7 @@ class RuntimeUnitRenderTests(unittest.TestCase):
         units = render(ROOT / 'systemd', **self.inputs)
         early = units[EARLY_UNIT]
         source = (ROOT / 'systemd' / EARLY_UNIT).read_text()
+        self.assertIn('/opt/sonoscdplayer/tools/early_power_led.py', early)
         self.assertIn('--execute --config /etc/example/player.toml', early)
         self.assertEqual(early.count('ExecStart='), 1)
         self.assertEqual(
