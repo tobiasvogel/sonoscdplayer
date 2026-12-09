@@ -241,6 +241,8 @@ def main(argv=None):
     p.add_argument('--output-dir', type=Path, required=True)
     p.add_argument('--checkout', required=True,
                    help='Absolute path to the intended production src directory')
+    p.add_argument('--planned-installation', action='store_true',
+                   help='Preview units for a future checkout; validate the source tree instead')
     p.add_argument('--python-venv', required=True)
     p.add_argument('--service-user', required=True,
                    help='Unprivileged account that runs the services')
@@ -258,7 +260,7 @@ def main(argv=None):
                    help='Read-only check for installed drop-ins overriding rendered units')
     args = p.parse_args(argv)
     try:
-        check_checkout(args.checkout)
+        check_checkout(args.repo_root / 'src' if args.planned_installation else args.checkout)
     except ValueError as exc:
         p.error(str(exc))
     units = render(args.repo_root / 'systemd',

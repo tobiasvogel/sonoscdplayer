@@ -120,16 +120,19 @@ def inspect_configs(repo: Path, config_dir: Path, create_config: bool,
 def inspect_runtime_units(repo: Path, service_user: str, venv: Path, flags: dict[str, bool],
                           sensor: bool, early_led: bool, shutdown: bool,
                           errors: list[str], warnings: list[str], preview: bool,
-                          *, web: bool = False) -> None:
+                          *, web: bool = False, checkout: Path | None = None) -> None:
     renderer = repo / 'tools/render_runtime_units.py'
     installer = repo / 'tools/install_runtime_services.py'
     if not renderer.is_file() or not installer.is_file():
         errors.append('Missing service rendering or installation helper')
         return
+    checkout = checkout if checkout is not None else repo / 'src'
     with tempfile.TemporaryDirectory(prefix='sonoscdplayer-preflight-') as tmp:
-        cmd = [sys.executable, str(renderer), '--repo-root', str(repo),
-               '--output-dir', tmp, '--checkout', str(repo / 'src'),
+        cmd = [sys.executable, '-B', str(renderer), '--repo-root', str(repo),
+               '--output-dir', tmp, '--checkout', str(checkout),
                '--python-venv', str(venv / 'bin/python'), '--service-user', service_user]
+        if checkout != repo / 'src':
+            cmd.append('--planned-installation')
         for name, selected in flags.items():
             cmd.append(('--' if selected else '--no-') + name)
         result = subprocess.run(cmd, text=True, capture_output=True, check=False)
@@ -232,7 +235,8 @@ def check(args: argparse.Namespace, *, pi_model: Path = Path('/proc/device-tree/
                                'network-setup': args.network_setup},
                               args.sensor, args.early_led, args.shutdown_services,
                                errors, warnings, args.mode == 'preview',
-                               web=getattr(args, 'web', False))
+                               web=getattr(args, 'web', False),
+                               checkout=(getattr(args, 'install_root', None) or repo) / 'src')
     if args.screens:
         for file in ('tools/build_shutdown_renderer.sh', 'tools/install_screens.sh',
                      'systemd/sonoscdplayer-final-shutdown-hook'):
@@ -266,6 +270,8 @@ def main(argv=None) -> int:
         return 0
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--repo', type=Path, required=True)
+    parser.add_argument('--install-root', type=Path,
+                        help='Final program directory for unit conflict checks (before copying)')
     parser.add_argument('--service-user', required=True)
     parser.add_argument('--venv', type=Path, required=True)
     parser.add_argument('--mode', choices=('apply', 'preview'), required=True)

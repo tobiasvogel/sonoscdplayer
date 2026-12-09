@@ -2,7 +2,10 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Interactive, explicit first-install orchestration; does not upgrade the OS.
 set -euo pipefail
-ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+INSTALL_ROOT=/opt/sonoscdplayer
+export PYTHONDONTWRITEBYTECODE=1
+umask 022
 # Same override as the player (src/sonoscdplayer/system/config_paths.py).
 CONFIG_DIR="${SONOSCDPLAYER_CONFIG_DIR:-/etc/sonoscdplayer}"
 PACKAGES="$ROOT/scripts/packages.lst"
@@ -27,6 +30,8 @@ Existing working installation (no restart):
   bash scripts/setup.sh --activate-display-transition --service-user NAME --venv PATH
     [--dry-run | --apply --confirm-working-display]
 
+Ordinary setup installs to /opt/sonoscdplayer with its own .venv.
+An existing installation is never replaced by a different source tree.
 --dry-run prints a plan and makes no system changes.
 Missing choices are asked interactively; without a terminal they are errors.
 --apply always requires a final typed confirmation or --confirm-apply.
@@ -142,8 +147,8 @@ fi
 ask_text SERVICE_USER 'Existing non-root service account' "$suggested_user"
 [[ "$SERVICE_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ && "$SERVICE_USER" != root ]] || fail 'Invalid service account name'
 getent passwd "$SERVICE_USER" >/dev/null || fail 'Service account does not exist; create it explicitly before setup'
-ask_text VENV 'Absolute path for the Python virtual environment' '/opt/sonoscdplayer/.venv'
-[[ "$VENV" == /* && "$VENV" != *[[:space:]]* ]] || fail 'Virtual environment path must be absolute and contain no whitespace'
+VENV="${VENV:-$INSTALL_ROOT/.venv}"
+[[ "$VENV" == "$INSTALL_ROOT/.venv" ]] || fail "Use the installed Python environment: $INSTALL_ROOT/.venv"
 ask_yes_no PACKAGES_OPT 'Install operating-system packages?'
 ask_yes_no SPI 'Enable SPI interface?'
 ask_yes_no I2C 'Enable I2C interface?'
@@ -183,13 +188,14 @@ else
   ASSEMBLER=no SHUTDOWN=no
 fi
 
-info "Repository: $ROOT"
+info "Software source: $ROOT"
+info "Program installation: $INSTALL_ROOT"
 info "Service account: $SERVICE_USER; Python venv: $VENV"
 info "Packages=$PACKAGES_OPT SPI=$SPI I2C=$I2C Config=$CONFIG Sensor=$SENSOR Services=$SERVICES Screens=$SCREENS"
 info "EarlyLED=$EARLY Power=$POWER Wake=$WAKE Connect=$CONNECT Network=$NETWORK Web=$WEB Enable=$ENABLE Start=$START"
 info "SplashAssembler=$ASSEMBLER ShutdownServices=$SHUTDOWN"
 # The preflight is read-only. It also checks rendered units against installed files.
-preflight=(python3 "$ROOT/tools/setup_preflight.py" --repo "$ROOT"
+preflight=(python3 -B "$ROOT/tools/setup_preflight.py" --repo "$ROOT" --install-root "$INSTALL_ROOT"
   --service-user "$SERVICE_USER" --venv "$VENV"
   --mode "$( [[ "$APPLY" == yes ]] && printf apply || printf preview )"
   --packages "$PACKAGES_OPT" --spi "$SPI" --i2c "$I2C"
@@ -203,6 +209,7 @@ if [[ "$APPLY" == no && "$CONFIRM_APPLY" == yes ]]; then
 fi
 info 'Running read-only preflight checks'
 "${preflight[@]}" || fail 'Preflight failed; no installation steps were started.'
+python3 -I -B "$ROOT/tools/install_program.py" --source "$ROOT" || fail 'Program installation preflight failed'
 if [[ "$APPLY" == no ]]; then
   ok 'Preview only; no system modifications performed. Rerun with --apply to install.'
   exit 0
@@ -227,6 +234,12 @@ if [[ "$SPI" == yes || "$I2C" == yes ]]; then
   command -v raspi-config >/dev/null || fail 'raspi-config is required to configure SPI or I2C'
 fi
 
+# All subsequent helpers, builds and services use the final program tree.
+python3 -I -B "$ROOT/tools/install_program.py" --source "$ROOT" --apply || fail 'Program installation failed'
+ROOT="$INSTALL_ROOT"
+cd -- "$ROOT"
+PACKAGES="$ROOT/scripts/packages.lst"
+
 if [[ "$PACKAGES_OPT" == yes ]]; then
   mapfile -t pkgs < <(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$PACKAGES")
   info 'Installing OS packages'; apt-get update; apt-get install -y "${pkgs[@]}"
@@ -239,6 +252,7 @@ if [[ ! -x "$VENV/bin/python" ]]; then
 fi
 info 'Installing Python runtime dependencies'
 "$VENV/bin/python" -m pip install -r "$ROOT/requirements.txt"
+export PYTHON="$VENV/bin/python"
 
 if [[ "$CONFIG" == yes ]]; then
   info 'Creating only missing configuration files'

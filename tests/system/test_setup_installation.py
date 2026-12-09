@@ -106,7 +106,7 @@ class SetupShellTests(unittest.TestCase):
 
     def test_no_choice_without_terminal(self):
         result = subprocess.run(['bash', str(ROOT / 'scripts/setup.sh'), '--dry-run',
-                                 '--service-user', 'nobody', '--venv', '/tmp/setup-test-venv'],
+                                 '--service-user', 'nobody', '--venv', '/opt/sonoscdplayer/.venv'],
                                 stdin=subprocess.DEVNULL, env=self.env, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Missing --packages_opt selection', result.stderr)
@@ -114,7 +114,7 @@ class SetupShellTests(unittest.TestCase):
     def test_sensor_without_services_refused_before_install(self):
         result = subprocess.run([
             'bash', str(ROOT / 'scripts/setup.sh'), '--dry-run',
-            '--service-user', 'nobody', '--venv', '/tmp/setup-test-venv',
+            '--service-user', 'nobody', '--venv', '/opt/sonoscdplayer/.venv',
             '--packages', 'no', '--spi', 'no', '--i2c', 'no',
             '--config', 'no', '--sensor', 'yes', '--services', 'no',
             '--screens', 'no', '--color', 'never'],
@@ -124,7 +124,7 @@ class SetupShellTests(unittest.TestCase):
 
     def test_noninteractive_screens_requires_splash_choice(self):
         cmd = ['bash', str(ROOT / 'scripts/setup.sh'), '--dry-run',
-               '--service-user', 'nobody', '--venv', '/tmp/setup-test-venv',
+               '--service-user', 'nobody', '--venv', '/opt/sonoscdplayer/.venv',
                '--packages', 'no', '--spi', 'no', '--i2c', 'no',
                '--config', 'no', '--sensor', 'no', '--services', 'no',
                '--screens', 'yes', '--color', 'never']
@@ -135,7 +135,7 @@ class SetupShellTests(unittest.TestCase):
 
     def test_shutdown_service_option_needs_screen_choice(self):
         cmd = ['bash', str(ROOT / 'scripts/setup.sh'), '--dry-run',
-               '--service-user', 'nobody', '--venv', '/tmp/setup-test-venv',
+               '--service-user', 'nobody', '--venv', '/opt/sonoscdplayer/.venv',
                '--packages', 'no', '--spi', 'no', '--i2c', 'no',
                '--config', 'no', '--sensor', 'no', '--services', 'no',
                '--screens', 'no', '--shutdown-services', 'yes', '--color', 'never']
@@ -146,7 +146,7 @@ class SetupShellTests(unittest.TestCase):
 
     def test_incomplete_screens_preview_reports_missing_prerequisites(self):
         cmd = ['bash', str(ROOT / 'scripts/setup.sh'), '--dry-run',
-               '--service-user', 'nobody', '--venv', '/tmp/setup-test-venv',
+               '--service-user', 'nobody', '--venv', '/opt/sonoscdplayer/.venv',
                '--packages', 'no', '--spi', 'no', '--i2c', 'no',
                '--config', 'no', '--sensor', 'no', '--services', 'no',
                '--screens', 'yes', '--splash-assembler', 'yes', '--color', 'never']
@@ -156,8 +156,11 @@ class SetupShellTests(unittest.TestCase):
         self.assertIn('Missing required configuration', result.stderr)
 
     def test_fully_specified_preview(self):
+        installed = Path('/opt/sonoscdplayer')
+        if os.path.lexists(installed) and ROOT.resolve() != installed:
+            self.skipTest('existing deployment prevents new source installation')
         result = subprocess.run(['bash', str(ROOT / 'scripts/setup.sh'), '--dry-run',
-                                 '--service-user', 'nobody', '--venv', '/tmp/setup-test-venv',
+                                 '--service-user', 'nobody',
                                  '--packages', 'no', '--spi', 'no', '--i2c', 'no',
                                  '--config', 'no', '--sensor', 'no', '--services', 'no',
                                  '--screens', 'no', '--color', 'never'],
@@ -244,7 +247,7 @@ class SetupPreflightTests(unittest.TestCase):
     def test_apply_confirmation_not_valid_in_preview(self):
         command = ['bash', str(ROOT / 'scripts/setup.sh'), '--dry-run',
                    '--confirm-apply', '--service-user', 'nobody',
-                   '--venv', str(self.base / '.venv'), '--packages', 'no',
+                   '--venv', '/opt/sonoscdplayer/.venv', '--packages', 'no',
                    '--spi', 'no', '--i2c', 'no', '--config', 'no',
                    '--sensor', 'no', '--services', 'no', '--screens', 'no',
                    '--color', 'never']
