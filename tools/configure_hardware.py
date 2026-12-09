@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""Review and configure wiring before the first hardware service installation."""
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+import tempfile
+import tomllib
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / 'src')]
+from tools.configure import display_values, replace_values
+from tools.display_preflight import preflight_lines
+from sonoscdplayer.hardware.inputs.event_engine import BUTTON_NAMES, load_config
+from sonoscdplayer.hardware.leds.led_service import load_config as load_led_config
+from sonoscdplayer.system.config_paths import player_config, interface_config
+
+
+def validate(player_raw, interface_raw):
+    """Use production parsers, then check the complete shared GPIO allocation."""
+    player, interface = tomllib.loads(player_raw), tomllib.loads(interface_raw)
+    display = display_values(player)
+    with tempfile.TemporaryDirectory(prefix='sonoscdplayer-hardware-') as tmp:
+        path = Path(tmp) / 'interface.toml'
+        path.write_text(interface_raw, encoding='utf-8')
+        load_config(path)
+        path = Path(tmp) / 'player.toml'
+        path.write_text(player_raw, encoding='utf-8')
+        load_led_config(str(path))
+    report = preflight_lines(player, interface, display['controller'],
+                             proposed_display=display)
+    if any(line.startswith(('  CONFLICT:', '  UNKNOWN:')) for line in report):
+        raise ValueError('\n'.join(report))
+    return report
+
+
+def ask_value(label, current, parse, *, read=input, out=print):
+    while True:
+        value = read(f'{label} [{current}]: ').strip()
+        try:
+            return parse(value) if value else current
+        except ValueError as exc:
+            out(f'Invalid selection: {exc}')
+
+
+def choice(*values):
+    def parse(raw):
+        if raw not in values:
+            raise ValueError('choose ' + '/'.join(values))
+        return raw
+    return parse
+
+
+def integer(low, high):
+    def parse(raw):
+        try:
+            value = int(raw)
+        except ValueError:
+            raise ValueError(f'enter an integer {low}..{high}') from None
+        if not low <= value <= high:
+            raise ValueError(f'enter an integer {low}..{high}')
+        return value
+    return parse
+
+
+def button_source(raw):
+    if re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*:(0|[1-9][0-9]*)', raw):
+        return raw
+    return integer(0, 27)(raw)
+
+
+def configure(player_raw, interface_raw, *, sensor, read=input, out=print):
+    """Stage both documents together; intermediate pin conflicts are harmless."""
+    player, interface = tomllib.loads(player_raw), tomllib.loads(interface_raw)
+    display = display_values(player)
+    pc, ic = {}, {}
+
+    def ask(target, section, key, current, parser, label=None):
+        value = ask_value(label or f'{section}.{key}', current, parser, read=read, out=out)
+        target[section, key] = value
+        return value
+
+    out('All pin numbers are BCM. Check actual wiring with power disconnected.')
+    controller = ask(pc, 'display', 'controller', display['controller'],
+                     choice('ssd1327', 'ssd1351'))
+    out('SPI0/CE0 is fixed by the runtime.')
+    for key in ('dc_pin', 'rst_pin'):
+        ask(pc, 'display', key, display[key], integer(0, 27))
+    if controller == 'ssd1351':
+        ask(pc, 'display', 'rotation', display['rotation'], lambda raw: int(choice('0', '90', '180', '270')(raw)))
+        ask(pc, 'display', 'color_order', display['color_order'], choice('rgb', 'bgr'))
+    else:
+        out('SSD1327 requires rotation 0 and RGB.')
+        pc['display', 'rotation'] = 0
+        pc['display', 'color_order'] = 'rgb'
+    ask(pc, 'display', 'spi_hz', display['spi_hz'], integer(100000, 8000000))
+    leds = player.get('led_outputs', {})
+    power = ask(pc, 'led_outputs', 'power_pin', leds.get('power_pin', 12), integer(12, 13))
+    pc['led_outputs', 'connection_pin'] = 25 - power
+    out(f'Connection LED: BCM{25 - power} (the other supported PWM pin).')
+    if not sensor:
+        out('No sensor selected: automatic display and LED brightness disabled.')
+        pc['display', 'ambient_auto'] = False
+        pc['led_outputs.ambient', 'enabled'] = False
+    else:
+        for section, key, default in (('display', 'ambient_auto', False),
+                                      ('led_outputs.ambient', 'enabled', False)):
+            values = display if section == 'display' else leds.get('ambient', {})
+            current = 'yes' if values.get(key, default) else 'no'
+            value = ask_value(f'{section}.{key} (yes/no)', current, choice('yes', 'no'), read=read, out=out)
+            pc[section, key] = value == 'yes'
+    registers = interface.get('shift_registers', {})
+    names = read('Additional 74HC165 register names (space-separated, blank=none): ').split()
+    if len(names) != len(set(names)) or any(not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*', n) for n in names):
+        raise ValueError('invalid or duplicate shift register name')
+    for name in dict.fromkeys([*registers, *names]):
+        group = registers.get(name, {})
+        section = 'shift_registers.' + name
+        ic[section, 'type'] = '74hc165'
+        for key in ('load_pin', 'clock_pin', 'data_pin'):
+            value = ask(ic, section, key, group.get(key, 'required'), integer(0, 27))
+            if type(value) is not int:
+                raise ValueError(f'{section}.{key} is required')
+        ask(ic, section, 'chips', group.get('chips', 1), integer(1, 8))
+    out('Buttons accept a BCM integer or register:channel; speaker_select may be -1.')
+    for name in BUTTON_NAMES:
+        parse = (lambda raw: -1 if raw == '-1' else button_source(raw)) if name == 'speaker_select' else button_source
+        ask(ic, 'buttons', name, interface['buttons'].get(name, -1), parse)
+    for key in ('encoder_a', 'encoder_b', 'encoder_sw'):
+        ask(ic, 'encoder', key, interface['encoder'][key], integer(0, 27))
+    for section, default_level in (('input_defaults', 'high'), ('encoder_input', 'low')):
+        group = interface.get(section, {})
+        ask(ic, section, 'pull', group.get('pull', 'off'), choice('off', 'up', 'down'))
+        ask(ic, section, 'active_level', group.get('active_level', default_level), choice('high', 'low'))
+    overrides = interface.get('button_overrides', {})
+    names = read('Buttons needing individual electrical settings (space-separated names, blank=keep): ').split()
+    if len(names) != len(set(names)) or any(name not in BUTTON_NAMES for name in names):
+        raise ValueError('invalid or duplicate button name')
+    for name in names:
+        if name == 'speaker_select' and ic['buttons', name] in (-1, '', 'null'):
+            raise ValueError('Cannot configure an unassigned speaker_select')
+        section = 'button_overrides.' + name
+        group = overrides.get(name, {})
+        ask(ic, section, 'pull', group.get('pull', ic['input_defaults', 'pull']),
+            choice('off', 'up', 'down'))
+        ask(ic, section, 'active_level', group.get('active_level', ic['input_defaults', 'active_level']),
+            choice('high', 'low'))
+        ask(ic, section, 'debounce_ms', group.get('debounce_ms', interface.get('input_defaults', {}).get('debounce_ms', 0)),
+            integer(0, 250))
+    return replace_values(player_raw, pc), replace_values(interface_raw, ic)
+
+
+def show_wiring(player_raw, interface_raw, *, out=print):
+    player, interface = tomllib.loads(player_raw), tomllib.loads(interface_raw)
+    for key, value in display_values(player).items():
+        out(f'display.{key}: {value}')
+    for key in ('power_pin', 'connection_pin'):
+        out(f'led_outputs.{key}: {player.get("led_outputs", {}).get(key, 12 if key == "power_pin" else 13)}')
+    out(f'led_outputs.ambient: {player.get("led_outputs", {}).get("ambient", {})}')
+    for section in ('buttons', 'encoder', 'shift_registers', 'input_defaults', 'encoder_input', 'button_overrides'):
+        out(f'{section}: {interface.get(section, {})}')
+
+
+def assert_initial_installation(system_root=Path('/')):
+    """Do not let the initial wizard bypass the live display switch workflow."""
+    units = [system_root / directory for directory in ('etc/systemd/system', 'usr/lib/systemd/system',
+                                                        'lib/systemd/system', 'run/systemd/system')]
+    if (any(any(directory.glob('sonoscdplayer*.service')) or
+            any(directory.glob('sonoscdplayer*.target')) or
+            any(directory.glob('sonoscdplayer*.service.d')) for directory in units) or
+            os.path.lexists(system_root / 'var/lib/sonoscdplayer-display-transition') or
+            os.path.lexists(system_root / 'usr/local/libexec/sonoscdplayer-shutdown-display') or
+            any((system_root / 'usr/lib/systemd/system-shutdown').glob('sonoscdplayer-*'))):
+        raise ValueError('Existing hardware installation: use ordinary configuration/display switch tools; initial editing is not allowed')
+
+
+def write_pair(paths, originals, proposals):
+    """Preserve owners and modes; undo the first write if the second fails."""
+    from tools.config_swap import replace_atomic
+    metadata = []
+    if paths[0].parent != paths[1].parent:
+        raise ValueError('Both hardware files must share the configuration directory')
+    directory = paths[0].parent
+    info = directory.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+        raise ValueError(f'Configuration directory must be root-owned and non-writable: {directory}')
+    for path, original in zip(paths, originals):
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+            raise ValueError(f'Configuration must be a root-owned regular file: {path}')
+        if path.read_bytes() != original:
+            raise ValueError(f'Configuration changed during review: {path}')
+        metadata.append(dict(mode=stat.S_IMODE(info.st_mode), owner=(info.st_uid, info.st_gid)))
+    changed = []
+    try:
+        for index, (path, original, proposal, options) in enumerate(zip(paths, originals, proposals, metadata)):
+            if proposal != original:
+                changed.append(index)
+                replace_atomic(path, proposal, **options)
+    except BaseException as exc:
+        failures = []
+        for index in reversed(changed):
+            try:
+                replace_atomic(paths[index], originals[index], **metadata[index])
+            except OSError as rollback:
+                failures.append(f'{paths[index].name}: {rollback}')
+        if failures:
+            raise OSError('Hardware configuration rollback failed: ' + '; '.join(failures)) from exc
+        raise
+
+
+def check_config_files(paths, *, apply=False):
+    if paths[0].parent != paths[1].parent:
+        raise ValueError('Both hardware files must share the configuration directory')
+    if any(not stat.S_ISREG(path.lstat().st_mode) for path in paths):
+        raise ValueError('Hardware configuration must contain two regular files')
+    if apply:
+        for path in (*paths, *paths[0].parents):
+            info = path.lstat()
+            if (info.st_uid != 0 or info.st_mode & 0o022 or
+                    not (stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode))):
+                raise ValueError(f'Root-owned non-writable configuration required: {path}')
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--sensor', choices=('yes', 'no'), required=True)
+    parser.add_argument('--apply', action='store_true')
+    parser.add_argument('--confirm-existing', action='store_true',
+                        help='Validate and explicitly accept existing wiring without editing')
+    args = parser.parse_args(argv)
+    if args.confirm_existing and not args.apply:
+        parser.error('--confirm-existing requires --apply')
+    if args.apply and os.geteuid() != 0:
+        parser.error('--apply requires root')
+    if args.apply and not args.confirm_existing and not sys.stdin.isatty():
+        parser.error('Interactive hardware review or --confirm-existing required')
+    try:
+        paths = (player_config(), interface_config())
+        check_config_files(paths, apply=args.apply)
+        originals = tuple(path.read_bytes() for path in paths)
+        current = tuple(raw.decode('utf-8') for raw in originals)
+        proposals = current
+        if args.apply and not args.confirm_existing:
+            show_wiring(*current)
+            answer = input('Review existing wiring [r], edit initial wiring [e], cancel [c]: ').strip().lower()
+            if answer == 'e':
+                assert_initial_installation()
+                proposals = configure(*current, sensor=args.sensor == 'yes', read=input)
+            elif answer != 'r':
+                raise ValueError('Hardware configuration cancelled')
+        report = validate(*proposals)
+        if args.sensor == 'no':
+            player = tomllib.loads(proposals[0])
+            sensor_already_installed = os.path.lexists('/etc/systemd/system/apds9306d.service')
+            if not sensor_already_installed and (display_values(player)['ambient_auto'] or
+                    player.get('led_outputs', {}).get('ambient', {}).get('enabled', False)):
+                raise ValueError('No sensor selected: disable both ambient brightness options in the hardware configuration')
+        show_wiring(*proposals)
+        print('\n'.join(report))
+        if not args.apply:
+            print('Preview only; no configuration changed.')
+            return 0
+        if not args.confirm_existing and input('Type HARDWARE to confirm the displayed wiring: ').strip() != 'HARDWARE':
+            raise ValueError('Hardware configuration not confirmed')
+        encoded = tuple(raw.encode('utf-8') for raw in proposals)
+        if encoded != originals:
+            assert_initial_installation()
+            write_pair(paths, originals, encoded)
+        elif any(path.read_bytes() != original for path, original in zip(paths, originals)):
+            raise ValueError('Configuration changed during review')
+        print('Hardware configuration confirmed; no GPIO or services opened.')
+        return 0
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, EOFError) as exc:
+        print(f'Hardware configuration: {exc}', file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

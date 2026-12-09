@@ -24,6 +24,7 @@ Usage: bash scripts/setup.sh [--apply|--dry-run] [--service-user NAME] [--venv P
   [--connect-gestures yes|no] [--network-setup yes|no] [--web yes|no]
   [--screens yes|no] [--shutdown-services yes|no] [--splash-assembler yes|no]
   [--enable-services yes|no] [--start-services yes|no] [--confirm-apply]
+  [--confirm-hardware]
   [--color auto|always|never]
 
 Existing working installation (no restart):
@@ -35,18 +36,21 @@ An existing installation is never replaced by a different source tree.
 --dry-run prints a plan and makes no system changes.
 Missing choices are asked interactively; without a terminal they are errors.
 --apply always requires a final typed confirmation or --confirm-apply.
-Existing configuration and different service files are never overwritten.
+Existing configuration is retained unless initial hardware editing is confirmed.
+--confirm-hardware accepts validated existing wiring without editing.
+Different service files are never overwritten.
 The setup does not change hostname, run full-upgrade, or reboot.
 EOF
 }
 
-APPLY='' COLOR=auto CONFIRM_APPLY=no
+APPLY='' COLOR=auto CONFIRM_APPLY=no CONFIRM_HARDWARE=no
 SERVICE_USER='' VENV=''
 PACKAGES_OPT='' SPI='' I2C='' CONFIG='' SENSOR='' SERVICES='' EARLY='' POWER='' WAKE='' CONNECT='' NETWORK='' WEB='' SCREENS='' SHUTDOWN='' ASSEMBLER='' ENABLE='' START=''
 while (($#)); do
   case "$1" in
     --help|-h) usage; exit 0 ;;
     --confirm-apply) CONFIRM_APPLY=yes; shift ;;
+    --confirm-hardware) CONFIRM_HARDWARE=yes; shift ;;
     --apply) [[ -z "$APPLY" ]] || { echo "Choose exactly one mode" >&2; exit 2; }; APPLY=yes; shift ;;
     --dry-run) [[ -z "$APPLY" ]] || { echo "Choose exactly one mode" >&2; exit 2; }; APPLY=no; shift ;;
     --service-user) SERVICE_USER="${2:?Missing service user}"; shift 2 ;;
@@ -207,6 +211,12 @@ preflight=(python3 -B "$ROOT/tools/setup_preflight.py" --repo "$ROOT" --install-
 if [[ "$APPLY" == no && "$CONFIRM_APPLY" == yes ]]; then
   fail '--confirm-apply requires --apply'
 fi
+if [[ "$APPLY" == no && "$CONFIRM_HARDWARE" == yes ]]; then
+  fail '--confirm-hardware requires --apply'
+fi
+if [[ "$APPLY" == yes && ( "$SCREENS" == yes || "$SERVICES" == yes || "$CONFIG" == yes ) && "$CONFIRM_HARDWARE" != yes && ! -t 0 ]]; then
+  fail 'Non-interactive setup requires --confirm-hardware after reviewing the actual wiring'
+fi
 info 'Running read-only preflight checks'
 "${preflight[@]}" || fail 'Preflight failed; no installation steps were started.'
 python3 -I -B "$ROOT/tools/install_program.py" --source "$ROOT" || fail 'Program installation preflight failed'
@@ -244,8 +254,6 @@ if [[ "$PACKAGES_OPT" == yes ]]; then
   mapfile -t pkgs < <(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$PACKAGES")
   info 'Installing OS packages'; apt-get update; apt-get install -y "${pkgs[@]}"
 fi
-if [[ "$SPI" == yes ]]; then info 'Enabling SPI'; raspi-config nonint do_spi 0; fi
-if [[ "$I2C" == yes ]]; then info 'Enabling I2C'; raspi-config nonint do_i2c 0; fi
 
 if [[ ! -x "$VENV/bin/python" ]]; then
   info 'Creating Python environment'; python3 -m venv --system-site-packages "$VENV"
@@ -258,6 +266,14 @@ if [[ "$CONFIG" == yes ]]; then
   info 'Creating only missing configuration files'
   python3 "$ROOT/tools/install_config.py" --service-user "$SERVICE_USER" --apply
 fi
+# Validate both files before any hardware setup, screen build or service start.
+if [[ "$CONFIG" == yes || "$SCREENS" == yes || "$SERVICES" == yes ]]; then
+  hardware=("$VENV/bin/python" -I -B "$ROOT/tools/configure.py" --initial-hardware --sensor "$SENSOR" --apply)
+  [[ "$CONFIRM_HARDWARE" == yes ]] && hardware+=(--confirm-existing)
+  "${hardware[@]}" || fail 'Hardware configuration not confirmed; no hardware setup or services started.'
+fi
+if [[ "$SPI" == yes ]]; then info 'Enabling SPI'; raspi-config nonint do_spi 0; fi
+if [[ "$I2C" == yes ]]; then info 'Enabling I2C'; raspi-config nonint do_i2c 0; fi
 if [[ "$SENSOR" == yes ]]; then
   SENSOR_DIR="$ROOT/src/native/apds9306/service"
   info 'Compiling APDS9306 sensor helpers'

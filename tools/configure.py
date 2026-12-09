@@ -870,7 +870,13 @@ def load_swap():
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description=__doc__)
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == '--initial-hardware':
+        sys.path.insert(0, str(ROOT))
+        from tools.configure_hardware import main as initial_hardware
+        return initial_hardware(argv[1:])
+    p = argparse.ArgumentParser(description=__doc__,
+                                epilog="Initial hardware: --initial-hardware --sensor yes|no [--apply]")
     p.add_argument('--config', type=Path, help='player.toml (default: installed location)')
     p.add_argument('--ui-config', type=Path, help='ui.toml (default: same directory as player.toml)')
     p.add_argument('--display-report', action='store_true',

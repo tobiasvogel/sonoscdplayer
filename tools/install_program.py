@@ -19,6 +19,7 @@ OPTIONAL_FILES = ('README.md', 'CHANGELOG.md')
 REQUIRED_ENTRIES = (
     'scripts/setup.sh', 'scripts/packages.lst', 'tools/install_program.py',
     'tools/setup_preflight.py', 'tools/install_config.py',
+    'tools/configure.py', 'tools/configure_hardware.py', 'tools/display_preflight.py',
     'tools/render_runtime_units.py', 'tools/install_runtime_services.py',
     'src/sonoscdplayer/player/service.py', 'systemd/sonoscdplayer.target',
     'config/player.example.toml', 'config/interface.example.toml',
