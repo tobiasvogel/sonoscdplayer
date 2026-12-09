@@ -7,6 +7,11 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIG_DIR="${SONOSCDPLAYER_CONFIG_DIR:-/etc/sonoscdplayer}"
 PACKAGES="$ROOT/scripts/packages.lst"
 
+# Activate only after ordinary setup and explicit verification of the display.
+if [[ "${1:-}" == --activate-display-transition ]]; then
+  exec /usr/bin/python3 -I -B "$ROOT/tools/install_runtime_services.py" "$@"
+fi
+
 usage() {
   cat <<'EOF'
 Usage: bash scripts/setup.sh [--apply|--dry-run] [--service-user NAME] [--venv PATH]
@@ -17,6 +22,10 @@ Usage: bash scripts/setup.sh [--apply|--dry-run] [--service-user NAME] [--venv P
   [--screens yes|no] [--shutdown-services yes|no] [--splash-assembler yes|no]
   [--enable-services yes|no] [--start-services yes|no] [--confirm-apply]
   [--color auto|always|never]
+
+Existing working installation (no restart):
+  bash scripts/setup.sh --activate-display-transition --service-user NAME --venv PATH
+    [--dry-run | --apply --confirm-working-display]
 
 --dry-run prints a plan and makes no system changes.
 Missing choices are asked interactively; without a terminal they are errors.
