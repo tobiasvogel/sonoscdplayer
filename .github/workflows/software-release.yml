@@ -1,0 +1,33 @@
+# Attach the installable software package to a maintainer-published release.
+name: software release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build software ZIP from the release commit
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: python tools/build_software_release.py --tag "$RELEASE_TAG" --output-dir build/releases
+      - name: Upload release assets (never overwrite)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          cd build/releases
+          sha256sum -c -- *.zip.sha256
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" -- *.zip *.zip.sha256

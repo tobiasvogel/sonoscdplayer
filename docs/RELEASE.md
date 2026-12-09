@@ -37,13 +37,42 @@ Run from the repository root on an up-to-date `main`.
    git tag -a v<number> -m "SonosCDPlayer <number>"
    git push origin main v<number>
    ```
-   Optionally create a GitHub release from the tag with the changelog
-   section as text.
+   Create and publish a GitHub release from the tag with the changelog
+   section as text. Publishing (not merely pushing a tag) triggers the
+   `software release` workflow, which checks the tag against `VERSION` and
+   attaches the software ZIP and its SHA-256 checksum. Verify both assets
+   are present and the workflow succeeded. Existing assets are never
+   overwritten; review any partial upload before retrying.
 
-## Updating the device
+## Building a software package locally
 
-The services run from the checkout on the device, so an update is a git
-update plus a restart. Do it while nothing is playing.
+From the repository root, with Git and Python 3.11 or newer installed:
+
+```sh
+python3 tools/build_software_release.py
+```
+
+This creates `build/releases/SonosCDPlayer-vX.Y.Z-software.zip` and the
+corresponding `.zip.sha256` file. `X.Y.Z` comes from `VERSION` in committed
+`HEAD`. Uncommitted changes (including staged changes), untracked files,
+CAD/PCB directories and development tests are not packaged. Commit the
+intended changes locally before building; a tag, push or GitHub release is
+not required. Use `--output-dir <directory>` to build into another directory
+without overwriting an earlier package. The builder uses the same
+`program_files()` selection as the installer and validates the resulting ZIP.
+
+Install the extracted package as described in [Setup](../scripts/SETUP.md).
+The checksum detects corruption but is not a cryptographic signature.
+
+## Updating a legacy checkout
+
+The following historical instructions apply only to devices whose services
+still run directly from a Git checkout. They do not apply to the new
+`/opt/sonoscdplayer` installation. Updating or migrating that installation
+is not yet supported by setup.
+
+For legacy checkouts, an update is a git update plus a restart. Do it while
+nothing is playing.
 
 ```sh
 cd <repository>
