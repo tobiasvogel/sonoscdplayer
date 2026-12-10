@@ -16,6 +16,7 @@ from tools.render_runtime_units import (
     DISPLAY_RULE,
     DISPLAY_UNIT,
     EARLY_UNIT,
+    PORT80_UNIT,
     NETWORK_RULE,
     POLKIT_RULE,
     UNITS,
@@ -365,7 +366,7 @@ class RuntimeUnitRenderTests(unittest.TestCase):
 
     def test_renders_four_complete_units_and_preserves_safety_controls(self):
         units = render(ROOT / 'systemd', **self.inputs)
-        self.assertEqual(set(units), set(UNITS) | {EARLY_UNIT, POLKIT_RULE, NETWORK_RULE, DISPLAY_UNIT, DISPLAY_RULE})
+        self.assertEqual(set(units), set(UNITS) | {EARLY_UNIT, POLKIT_RULE, NETWORK_RULE, DISPLAY_UNIT, DISPLAY_RULE, PORT80_UNIT})
         for name in UNITS:
             content = units[name]
             self.assertIn('WorkingDirectory=/opt/example/src', content)
@@ -559,10 +560,10 @@ class RuntimeUnitRenderTests(unittest.TestCase):
             ):
                 argv.extend((name, value))
             main(argv + ['--no-power-actions', '--no-network-setup'])
-            self.assertEqual({p.name for p in out.iterdir()}, set(UNITS) | {EARLY_UNIT, DISPLAY_UNIT, DISPLAY_RULE})
+            self.assertEqual({p.name for p in out.iterdir()}, set(UNITS) | {EARLY_UNIT, DISPLAY_UNIT, DISPLAY_RULE, PORT80_UNIT})
             main(argv)
             self.assertEqual({p.name for p in out.iterdir()},
-                             set(UNITS) | {EARLY_UNIT, POLKIT_RULE, NETWORK_RULE, DISPLAY_UNIT, DISPLAY_RULE})
+                             set(UNITS) | {EARLY_UNIT, POLKIT_RULE, NETWORK_RULE, DISPLAY_UNIT, DISPLAY_RULE, PORT80_UNIT})
 
 
 def tracked_text_files():

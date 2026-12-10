@@ -182,7 +182,7 @@ def test_covers_stop_at_budget_manual_first(tmp_path):
     assert not (target / 'covers' / _auto_name(RELEASE)).exists()
 
 
-def test_workflow_requires_ejected_cd_blocks_playback_and_deletes_staged_file(tmp_path):
+def test_workflow_runs_with_inserted_cd_and_deletes_staged_file(tmp_path):
     source = tmp_path / 'source'
     source.mkdir()
     data, _ = export(*library(source))
@@ -205,14 +205,15 @@ def test_workflow_requires_ejected_cd_blocks_playback_and_deletes_staged_file(tm
         worker._init_library_transfer(tmp_path / 'device.sqlite3', tmp_path / 'covers', None, staging)
         worker._maintenance_job = worker._library_manage_job = None
         worker._edit_jobs, worker._cover_pending, worker._release_selection = [], None, None
-        worker._last_toc = object()
-        with pytest.raises(ValueError, match='eject'):
-            worker.enqueue_library_import(upload)
+        worker._last_toc = object()  # a CD is inserted: import is still allowed
         with pytest.raises(ValueError):
             worker.enqueue_library_import('../x')
-        worker._last_toc = None
+        worker._maintenance_job = object()
+        with pytest.raises(RuntimeError, match='pending'):
+            worker.enqueue_library_import(upload)
+        worker._maintenance_job = None
         seq = worker.enqueue_library_import(upload)
-        assert worker.destructive_maintenance_pending
+        assert not worker.destructive_maintenance_pending  # playback is not blocked
         with pytest.raises(RuntimeError):
             worker.enqueue_library_import(upload)
         for _ in range(400):
@@ -222,7 +223,6 @@ def test_workflow_requires_ejected_cd_blocks_playback_and_deletes_staged_file(tm
         state = worker.library_snapshot()['library']['transfer']
         assert state['status'] == 'ready' and state['seq'] > seq
         assert state['imported_count'] == 3
-        assert not worker.destructive_maintenance_pending
         assert not (staging / (upload + '.zip')).exists()
         # A broken file reports a known error key and is deleted as well.
         (staging / (upload + '.zip')).write_bytes(b'broken')

@@ -40,6 +40,17 @@ def run_prompt(command, answer=None):
 
 
 class SetupSuggestionsTests(unittest.TestCase):
+    def test_setup_suggests_yes_for_every_component(self):
+        script = (ROOT / 'scripts/setup.sh').read_text(encoding='utf-8')
+        questions = [line for line in script.splitlines() if line.strip().startswith('ask_yes_no ')]
+        self.assertGreater(len(questions), 15)
+        self.assertFalse([line for line in questions if line.rstrip().endswith(' no')])
+
+    def test_final_confirmation_is_one_yes_or_no(self):
+        script = (ROOT / 'scripts/setup.sh').read_text(encoding='utf-8')
+        self.assertNotIn('Type APPLY', script)
+        self.assertIn('Install now with these choices? [y/n]', script)
+
     def test_yes_suggestion_by_enter(self):
         rc, out, err = run_prompt("CHOICE=''; ask_yes_no CHOICE 'Install packages?'; echo \"$CHOICE\"", '\n')
         self.assertEqual(rc, 0, err)
@@ -47,6 +58,7 @@ class SetupSuggestionsTests(unittest.TestCase):
         self.assertIn('[Y/n]', err)
 
     def test_no_suggestion_by_enter(self):
+        # ask_yes_no still supports a "no" suggestion; setup itself suggests "yes" everywhere.
         rc, out, err = run_prompt("CHOICE=''; ask_yes_no CHOICE 'Start now?' no; echo \"$CHOICE\"", '\n')
         self.assertEqual(rc, 0, err)
         self.assertEqual(out.strip(), 'no')

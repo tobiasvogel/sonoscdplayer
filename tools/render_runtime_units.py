@@ -10,8 +10,9 @@ POWER actions (with the polkit rule), drive-activity wake events, CONNECT
 gestures and the WLAN setup hotspot (with its polkit rule) are enabled by
 default; --no-power-actions, --no-drive-activity-events, --no-connect-gestures
 and --no-network-setup switch them off. The root oneshot for keeping or
-restoring the display after a display switch, and its polkit rule, are always
-rendered; the installer adds them together with the web client.
+restoring the display after a display switch, its polkit rule and the unit
+that forwards port 80 to the web client are always rendered; the installer
+adds them together with the web client.
 
 Preparation only: never installs, removes drop-ins, calls systemctl, or restarts.
 All deployment-specific paths must be passed explicitly and remain local.
@@ -37,6 +38,7 @@ POLKIT_RULE = '50-sonoscdplayer-power.rules'
 NETWORK_RULE = '50-sonoscdplayer-network.rules'
 DISPLAY_UNIT = 'sonoscdplayer-display-backup@.service'
 DISPLAY_RULE = '50-sonoscdplayer-display.rules'
+PORT80_UNIT = 'sonoscdplayer-port80.service'
 PLACEHOLDER = re.compile(r'@SONOSCDPLAYER_[A-Z_]+@')
 USER_NAME = re.compile(r'[a-z_][a-z0-9_-]{0,31}')
 
@@ -173,10 +175,17 @@ def render(source_dir, *, checkout, python_venv, user, power_actions=True,
         rendered[NETWORK_RULE] = require_rendered(
             NETWORK_RULE, rule.replace('@SONOSCDPLAYER_USER@', user))
     rendered[DISPLAY_UNIT] = render_display_unit(root, checkout=checkout, python_venv=python_venv)
+    rendered[PORT80_UNIT] = render_program_unit(root, PORT80_UNIT, checkout=checkout)
     rule = (root / 'polkit' / DISPLAY_RULE).read_text(encoding='utf-8')
     rendered[DISPLAY_RULE] = require_rendered(
         DISPLAY_RULE, rule.replace('@SONOSCDPLAYER_USER@', user))
     return rendered
+
+
+def render_program_unit(root, name, *, checkout):
+    """A unit that only needs the program folder (the parent of --checkout)."""
+    text = strip_template_comments((Path(root) / name).read_text(encoding='utf-8'))
+    return require_rendered(name, text.replace('@SONOSCDPLAYER_PROGRAM@', str(Path(checkout).parent)))
 
 
 def render_display_unit(root, *, checkout, python_venv):

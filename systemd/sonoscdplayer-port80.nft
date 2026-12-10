@@ -1,0 +1,16 @@
+#!/usr/sbin/nft -f
+# SonosCDPlayer: the web client answers on port 80 as well as on 8081.
+# Requests to port 80 are forwarded inside the Pi to the web client on 8081,
+# so the browser address needs no port (http://sonoscdplayer.local/).
+# The WLAN setup page on the setup hotspot (NetworkManager shared mode,
+# 10.42.x.1) keeps port 80 for itself.
+# Loaded by sonoscdplayer-port80.service; only this own table is touched.
+table ip sonoscdplayer
+delete table ip sonoscdplayer
+table ip sonoscdplayer {
+    chain prerouting {
+        type nat hook prerouting priority dstnat; policy accept;
+        ip daddr 10.42.0.0/16 return
+        tcp dport 80 redirect to :8081
+    }
+}

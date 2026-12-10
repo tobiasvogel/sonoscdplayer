@@ -1,0 +1,16 @@
+#@ Template only: tools/render_runtime_units.py fills in the program path.
+#@ Installed and enabled together with the web client.
+[Unit]
+Description=SonosCDPlayer web client on port 80 (forwarded to 8081)
+# Debian's nftables.service may flush the whole ruleset: load our table after it.
+After=nftables.service network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f @SONOSCDPLAYER_PROGRAM@/systemd/sonoscdplayer-port80.nft
+ExecStop=/usr/sbin/nft delete table ip sonoscdplayer
+
+[Install]
+WantedBy=multi-user.target

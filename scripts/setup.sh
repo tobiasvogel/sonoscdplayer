@@ -20,23 +20,26 @@ Usage: bash scripts/setup.sh [--apply|--dry-run] [--service-user NAME] [--venv P
   [--screens yes|no] [--shutdown-services yes|no] [--splash-assembler yes|no]
   [--enable-services yes|no] [--start-services yes|no] [--confirm-apply]
   [--confirm-hardware]
-  [--color auto|always|never]
+  [--hostname yes|no] [--color auto|always|never]
 
 Ordinary setup installs to /opt/sonoscdplayer with its own .venv.
 An existing installation is never replaced by a different source tree.
 --dry-run prints a plan and makes no system changes.
 Missing choices are asked interactively; without a terminal they are errors.
---apply always requires a final typed confirmation or --confirm-apply.
+Interactively, one question offers the complete installation (every component);
+otherwise each component is asked separately. All suggestions are "yes".
+--apply always ends with one yes/no confirmation, or --confirm-apply.
 Existing configuration is retained unless initial hardware editing is confirmed.
 --confirm-hardware accepts validated existing wiring without editing.
 Different service files are never overwritten.
-The setup does not change hostname, run full-upgrade, or reboot.
+--hostname yes renames the Pi to "sonoscdplayer" (sonoscdplayer.local in the network).
+The setup does not run full-upgrade or reboot.
 EOF
 }
 
 APPLY='' COLOR=auto CONFIRM_APPLY=no CONFIRM_HARDWARE=no
 SERVICE_USER='' VENV=''
-PACKAGES_OPT='' SPI='' I2C='' CONFIG='' SENSOR='' SERVICES='' EARLY='' POWER='' WAKE='' CONNECT='' NETWORK='' WEB='' SCREENS='' SHUTDOWN='' ASSEMBLER='' ENABLE='' START=''
+PACKAGES_OPT='' SPI='' I2C='' CONFIG='' SENSOR='' SERVICES='' EARLY='' POWER='' WAKE='' CONNECT='' NETWORK='' WEB='' SCREENS='' SHUTDOWN='' ASSEMBLER='' ENABLE='' START='' HOSTNAME_OPT=''
 while (($#)); do
   case "$1" in
     --help|-h) usage; exit 0 ;;
@@ -63,6 +66,7 @@ while (($#)); do
     --splash-assembler) ASSEMBLER="${2:?}"; shift 2 ;;
     --enable-services) ENABLE="${2:?}"; shift 2 ;;
     --start-services) START="${2:?}"; shift 2 ;;
+    --hostname) HOSTNAME_OPT="${2:?}"; shift 2 ;;
     --color) COLOR="${2:?}"; shift 2 ;;
     *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -70,11 +74,17 @@ done
 case "$COLOR" in auto|always|never) ;; *) echo 'Invalid --color' >&2; exit 2 ;; esac
 if [[ "$COLOR" == always || ( "$COLOR" == auto && -t 1 && -z "${NO_COLOR+x}" && "${TERM:-dumb}" != dumb ) ]]; then
   BLUE=$'\033[1;34m' GREEN=$'\033[1;32m' YELLOW=$'\033[1;33m' RED=$'\033[1;31m' RESET=$'\033[0m'
-else BLUE='' GREEN='' YELLOW='' RED='' RESET=''; fi
+  BOLD=$'\033[1m' CYAN=$'\033[1;36m' DIM=$'\033[2m'
+  export SONOSCDPLAYER_COLOR=1  # the Python helpers colour their output too
+else
+  BLUE='' GREEN='' YELLOW='' RED='' RESET='' BOLD='' CYAN='' DIM=''
+  export SONOSCDPLAYER_COLOR=0
+fi
 info() { printf '%s[INFO]%s %s\n' "$BLUE" "$RESET" "$*"; }
 ok() { printf '%s[ OK ]%s %s\n' "$GREEN" "$RESET" "$*"; }
 warn() { printf '%s[WARN]%s %s\n' "$YELLOW" "$RESET" "$*" >&2; }
 fail() { printf '%s[FAIL]%s %s\n' "$RED" "$RESET" "$*" >&2; exit 1; }
+section() { printf '\n%s== %s ==%s\n' "$CYAN" "$*" "$RESET"; }
 
 # Suggestions apply only to interactive answers. CLI arguments are never inferred.
 # Pressing Enter explicitly accepts the displayed suggestion.
@@ -88,7 +98,7 @@ ask_yes_no() {
   if [[ -z "$value" ]]; then
     [[ -t 0 ]] || fail "Missing --${name,,} selection for non-interactive setup: $question"
     while true; do
-      read -r -p "$question [$choice]: " answer || fail 'Input closed'
+      read -r -p "${BOLD:-}$question${RESET:-} [$choice]: " answer || fail 'Input closed'
       case "$answer" in
         '') value="$suggested"; break ;;
         y|Y|yes|YES) value=yes; break ;;
@@ -106,11 +116,11 @@ ask_text() {
     [[ -t 0 ]] || fail "Missing required value: $question"
     if [[ "$name" == VENV ]]; then
       # Readline enables Tab completion; -i inserts the editable path proposal.
-      read -r -e -i "$suggested" -p "$question: " answer || fail 'Input closed'
+      read -r -e -i "$suggested" -p "${BOLD:-}$question${RESET:-}: " answer || fail 'Input closed'
     elif [[ -n "$suggested" ]]; then
-      read -r -p "$question [$suggested]: " answer || fail 'Input closed'
+      read -r -p "${BOLD:-}$question${RESET:-} [$suggested]: " answer || fail 'Input closed'
     else
-      read -r -p "$question: " answer || fail 'Input closed'
+      read -r -p "${BOLD:-}$question${RESET:-}: " answer || fail 'Input closed'
     fi
     value="${answer:-$suggested}"
   fi
@@ -118,7 +128,7 @@ ask_text() {
   printf -v "$name" '%s' "$value"
 }
 
-info 'SonosCDPlayer setup — decisions require explicit answers.'
+info 'SonosCDPlayer setup: installs the CD player on this Raspberry Pi.'
 if [[ -z "$APPLY" ]]; then
   [[ -t 0 ]] || fail 'Specify --apply or --dry-run in non-interactive mode'
   while true; do
@@ -144,53 +154,95 @@ ask_text SERVICE_USER 'Existing non-root service account' "$suggested_user"
 getent passwd "$SERVICE_USER" >/dev/null || fail 'Service account does not exist; create it explicitly before setup'
 VENV="${VENV:-$INSTALL_ROOT/.venv}"
 [[ "$VENV" == "$INSTALL_ROOT/.venv" ]] || fail "Use the installed Python environment: $INSTALL_ROOT/.venv"
+# A new device normally needs everything. One question replaces the list;
+# options given on the command line are always kept as they are.
+DEVICE_NAME=sonoscdplayer
+# Already named like this: nothing to ask or change.
+[[ "$(hostname)" != "$DEVICE_NAME" ]] || HOSTNAME_OPT="${HOSTNAME_OPT:-no}"
+# Scripted installs keep their host name unless --hostname yes is given.
+[[ -t 0 ]] || HOSTNAME_OPT="${HOSTNAME_OPT:-no}"
+OPTIONS=(PACKAGES_OPT SPI I2C CONFIG SENSOR SERVICES WEB EARLY POWER WAKE CONNECT NETWORK ENABLE START SCREENS ASSEMBLER SHUTDOWN HOSTNAME_OPT)
+FULL='' missing=no
+for option in "${OPTIONS[@]}"; do [[ -n "${!option}" ]] || missing=yes; done
+if [[ -t 0 && "$missing" == yes ]]; then
+  section 'Components'
+  ask_yes_no FULL 'Install everything (recommended for a new device)?'
+  if [[ "$FULL" == yes ]]; then
+    for option in "${OPTIONS[@]}"; do [[ -n "${!option}" ]] || printf -v "$option" yes; done
+  fi
+fi
 ask_yes_no PACKAGES_OPT 'Install operating-system packages?'
-ask_yes_no SPI 'Enable SPI interface?'
-ask_yes_no I2C 'Enable I2C interface?'
+ask_yes_no SPI 'Enable SPI interface (display)?'
+ask_yes_no I2C 'Enable I2C interface (light sensor)?'
 ask_yes_no CONFIG 'Create missing configuration files?'
-ask_yes_no SENSOR 'Build/install the APDS9306 C sensor service?' no
-ask_yes_no SERVICES 'Render and install systemd services and Polkit rules?'
+ask_yes_no SENSOR 'Build and install the APDS9306 light sensor service?'
+ask_yes_no SERVICES 'Install the player services (systemd units and polkit rules)?'
 if [[ "$SERVICES" == yes ]]; then
-  ask_yes_no WEB 'Install local web client on port 8081?' no
-  ask_yes_no EARLY 'Install early-boot Power LED service?' no
-  ask_yes_no POWER 'Enable POWER actions in rendered services?' no
-  ask_yes_no WAKE 'Enable optical-drive wake from buttons?'
-  ask_yes_no CONNECT 'Enable CONNECT gestures?'
-  ask_yes_no NETWORK 'Enable WLAN setup?' no
-  ask_yes_no ENABLE 'Enable installed services at boot?'
-  ask_yes_no START 'Start services now?' no
+  ask_yes_no WEB 'Install the web client (browser, port 80 and 8081)?'
+  ask_yes_no EARLY 'Switch the power LED on early during boot?'
+  ask_yes_no POWER 'Allow the POWER button to shut down and restart?'
+  ask_yes_no WAKE 'Wake the optical drive when a button is pressed?'
+  ask_yes_no CONNECT 'Enable CONNECT button gestures (speaker selection)?'
+  ask_yes_no NETWORK 'Enable WLAN setup from the device?'
+  ask_yes_no ENABLE 'Start the services automatically at boot?'
+  ask_yes_no START 'Start the services right after installation?'
 else
   for unwanted in EARLY POWER WAKE CONNECT NETWORK WEB ENABLE START; do
-    [[ -z "${!unwanted}" ]] || fail "--services no conflicts with option $unwanted"
+    [[ -z "${!unwanted}" || "$FULL" == yes ]] || fail "--services no conflicts with option $unwanted"
   done
   EARLY=no POWER=no WAKE=no CONNECT=no NETWORK=no WEB=no ENABLE=no START=no
 fi
 if [[ "$SENSOR" == yes && "$SERVICES" != yes ]]; then
   fail 'APDS9306 sensor service requires --services yes; no binaries have been installed.'
 fi
-ask_yes_no SCREENS 'Install configured display boot settings, C renderer and final shutdown hook?' no
+ask_yes_no SCREENS 'Install boot and shutdown screens for the configured display?'
 if [[ "$SCREENS" == yes ]]; then
-  ask_yes_no ASSEMBLER 'Prepare pinned Raspberry Pi splash assembler from upstream Git?'
+  ask_yes_no ASSEMBLER 'Download the Raspberry Pi splash assembler (pinned version) for the boot screen?'
   if [[ "$SERVICES" == yes ]]; then
-    ask_yes_no SHUTDOWN 'Install optional OLED shutdown sentinel and early shutdown screen services?' no
+    ask_yes_no SHUTDOWN 'Show the shutdown screen early during shutdown?'
   else
-    [[ -z "$SHUTDOWN" ]] || fail '--shutdown-services conflicts with --services no'
+    [[ -z "$SHUTDOWN" || "$FULL" == yes ]] || fail '--shutdown-services conflicts with --services no'
     SHUTDOWN=no
     warn 'Optional shutdown services require --services yes.'
   fi
 else
-  [[ -z "$ASSEMBLER" && -z "$SHUTDOWN" ]] || fail 'Splash assembler and shutdown services require --screens yes'
+  [[ ( -z "$ASSEMBLER" && -z "$SHUTDOWN" ) || "$FULL" == yes ]] || fail 'Splash assembler and shutdown services require --screens yes'
   ASSEMBLER=no SHUTDOWN=no
 fi
+ask_yes_no HOSTNAME_OPT "Rename this Pi to '$DEVICE_NAME' (web client at http://$DEVICE_NAME.local)?"
 
-info "Software source: $ROOT"
-info "Program installation: $INSTALL_ROOT"
-info "Service account: $SERVICE_USER; Python venv: $VENV"
-info "Packages=$PACKAGES_OPT SPI=$SPI I2C=$I2C Config=$CONFIG Sensor=$SENSOR Services=$SERVICES Screens=$SCREENS"
-info "EarlyLED=$EARLY Power=$POWER Wake=$WAKE Connect=$CONNECT Network=$NETWORK Web=$WEB Enable=$ENABLE Start=$START"
-info "SplashAssembler=$ASSEMBLER ShutdownServices=$SHUTDOWN"
+show_choice() {
+  local label="$1" value="$2"
+  if [[ "$value" == yes ]]; then printf '  %-44s %syes%s\n' "$label" "$GREEN" "$RESET"
+  else printf '  %-44s %sno%s\n' "$label" "$DIM" "$RESET"; fi
+}
+section 'Summary'
+printf '  %-44s %s\n' 'Software source' "$ROOT" 'Program installation' "$INSTALL_ROOT" \
+  'Service account' "$SERVICE_USER" 'Python environment' "$VENV"
+show_choice 'Operating-system packages' "$PACKAGES_OPT"
+show_choice 'SPI interface (display)' "$SPI"
+show_choice 'I2C interface (light sensor)' "$I2C"
+if [[ "$(hostname)" == "$DEVICE_NAME" ]]; then
+  printf '  %-44s %s\n' 'Host name' "$DEVICE_NAME (unchanged)"
+else
+  show_choice "Rename to $DEVICE_NAME (now: $(hostname))" "$HOSTNAME_OPT"
+fi
+show_choice 'Missing configuration files' "$CONFIG"
+show_choice 'Light sensor service' "$SENSOR"
+show_choice 'Player services' "$SERVICES"
+show_choice '  Web client (port 80 and 8081)' "$WEB"
+show_choice '  Power LED early at boot' "$EARLY"
+show_choice '  POWER button shuts down / restarts' "$POWER"
+show_choice '  Wake drive on button press' "$WAKE"
+show_choice '  CONNECT gestures' "$CONNECT"
+show_choice '  WLAN setup' "$NETWORK"
+show_choice '  Start at boot' "$ENABLE"
+show_choice '  Start after installation' "$START"
+show_choice 'Boot and shutdown screens' "$SCREENS"
+show_choice '  Splash assembler download' "$ASSEMBLER"
+show_choice '  Early shutdown screen' "$SHUTDOWN"
 if [[ "$SERVICES" == yes ]]; then
-  info "Hardware access: add missing gpio, spi and cdrom groups to $SERVICE_USER; verify runtime dependencies"
+  info "Hardware access: missing gpio, spi and cdrom groups are added to $SERVICE_USER"
 fi
 # The preflight is read-only. It also checks rendered units against installed files.
 preflight=(python3 -B "$ROOT/tools/setup_preflight.py" --repo "$ROOT" --install-root "$INSTALL_ROOT"
@@ -211,6 +263,7 @@ fi
 if [[ "$APPLY" == yes && ( "$SCREENS" == yes || "$SERVICES" == yes || "$CONFIG" == yes ) && "$CONFIRM_HARDWARE" != yes && ! -t 0 ]]; then
   fail 'Non-interactive setup requires --confirm-hardware after reviewing the actual wiring'
 fi
+section 'Checks'
 info 'Running read-only preflight checks'
 "${preflight[@]}" || fail 'Preflight failed; no installation steps were started.'
 python3 -I -B "$ROOT/tools/install_program.py" --source "$ROOT" || fail 'Program installation preflight failed'
@@ -221,13 +274,21 @@ fi
 [[ $EUID -eq 0 ]] || fail 'Use sudo for --apply (only after reviewing the plan).'
 if [[ "$CONFIRM_APPLY" != yes ]]; then
   [[ -t 0 ]] || fail 'Non-interactive --apply requires --confirm-apply'
-  answer=''
-  read -r -p 'Type APPLY to confirm all selected system changes: ' answer || fail 'Input closed'
-  [[ "$answer" == APPLY ]] || fail 'Installation not confirmed; nothing changed.'
+  # One explicit answer, without a suggestion: Enter alone asks again.
+  while true; do
+    answer=''
+    read -r -p "${BOLD}Install now with these choices? [y/n]:${RESET} " answer || fail 'Input closed'
+    case "$answer" in
+      y|Y|yes|YES) break ;;
+      n|N|no|NO) fail 'Installation not confirmed; nothing changed.' ;;
+      *) warn 'Please answer y or n.' ;;
+    esac
+  done
 fi
+section 'Installation'
 command -v python3 >/dev/null || fail 'python3 is required'
-if [[ "$SPI" == yes || "$I2C" == yes ]]; then
-  command -v raspi-config >/dev/null || fail 'raspi-config is required to configure SPI or I2C'
+if [[ "$SPI" == yes || "$I2C" == yes || "$HOSTNAME_OPT" == yes ]]; then
+  command -v raspi-config >/dev/null || fail 'raspi-config is required to configure SPI, I2C or the host name'
 fi
 
 # All subsequent helpers, builds and services use the final program tree.
@@ -254,9 +315,15 @@ if [[ "$CONFIG" == yes ]]; then
 fi
 # Validate both files before any hardware setup, screen build or service start.
 if [[ "$CONFIG" == yes || "$SCREENS" == yes || "$SERVICES" == yes ]]; then
+  section 'Hardware'
   hardware=("$VENV/bin/python" -I -B "$ROOT/tools/configure.py" --initial-hardware --sensor "$SENSOR" --apply)
   [[ "$CONFIRM_HARDWARE" == yes ]] && hardware+=(--confirm-existing)
   "${hardware[@]}" || fail 'Hardware configuration not confirmed; no hardware setup or services started.'
+fi
+section 'Installation (continued)'
+if [[ "$HOSTNAME_OPT" == yes ]]; then
+  # raspi-config also updates /etc/hosts; avahi announces the new name.
+  info "Renaming the Pi to $DEVICE_NAME"; raspi-config nonint do_hostname "$DEVICE_NAME"
 fi
 if [[ "$SPI" == yes ]]; then info 'Enabling SPI'; raspi-config nonint do_spi 0; fi
 if [[ "$I2C" == yes ]]; then info 'Enabling I2C'; raspi-config nonint do_i2c 0; fi
@@ -300,7 +367,7 @@ if [[ "$SERVICES" == yes ]]; then
   done
   info 'Rendering service files and rules'; "${render[@]}"
   install_cmd=(python3 "$ROOT/tools/install_runtime_services.py" --rendered-dir "$out" --target-unit "$ROOT/systemd/sonoscdplayer.target" --apply)
-  [[ "$WEB" == yes ]] && install_cmd+=(--web)
+  [[ "$WEB" == yes ]] && install_cmd+=(--web --avahi-service "$ROOT/systemd/avahi/sonoscdplayer.service")
   [[ "$SENSOR" == yes ]] && install_cmd+=(--sensor-unit "$SENSOR_DIR/apds9306d.service")
   [[ "$SHUTDOWN" == yes ]] && install_cmd+=(--shutdown-units-dir "$ROOT/systemd")
   [[ "$ENABLE" == yes ]] && install_cmd+=(--enable)
@@ -311,3 +378,7 @@ if [[ "$SERVICES" == yes ]]; then
   info 'Installing reviewed service files'; "${install_cmd[@]}"
 fi
 ok 'Setup steps completed. No reboot initiated.'
+if [[ "$WEB" == yes ]]; then
+  name="$( [[ "$HOSTNAME_OPT" == yes ]] && printf '%s' "$DEVICE_NAME" || hostname )"
+  info "After the restart (sudo reboot) the web client is at http://$name.local/"
+fi

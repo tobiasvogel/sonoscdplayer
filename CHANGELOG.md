@@ -12,6 +12,20 @@ All notable changes for users of SonosCDPlayer. The version number is in
   with this player's own stream address are touched.
 - The tests run automatically on GitHub for every push and pull request
   (Python 3.11 and 3.13).
+- The web client is also reachable on port 80: setup installs an nftables
+  rule that forwards port 80 to 8081 (not on the WLAN setup hotspot, whose
+  setup page keeps port 80) and announces the web client by zeroconf. Setup
+  offers to rename the Pi to `sonoscdplayer`, so the web client opens at
+  `http://sonoscdplayer.local/`. nftables and avahi-daemon are added to the
+  installed packages.
+- Setup asks first whether to install everything (suggested for a new
+  device); otherwise every component is asked separately, and every
+  suggestion is "yes". The choices are shown as one summary, followed by a
+  single yes/no confirmation instead of typing APPLY. The hardware review
+  shows display, LEDs, buttons, encoder and electrical settings in groups and
+  asks once whether the wiring is correct (yes, edit, cancel) instead of
+  asking for HARDWARE. Headings, questions and the summary are coloured in a
+  terminal (`--color always|never` overrides the detection).
 - The CD library can be exported as one ZIP file and imported again in the
   web client (Settings, CD library, *Back up and transfer*): stored CDs,
   chosen releases, manual corrections and covers. On import, CDs in the file

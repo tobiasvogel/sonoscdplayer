@@ -5,7 +5,8 @@ belong to its entries: manually uploaded covers (``manual-<token>.jpg``) and
 downloaded release covers (``<sha256>.jpg``). Nothing else, and no paths.
 
 Export only reads (SQLite read-only, cover files). Import runs on the player's
-metadata executor. It validates the whole archive before writing anything;
+metadata executor, also while a CD is inserted or playing; an inserted CD
+shows imported data after it is inserted again. It validates the whole archive before writing anything;
 then every CD in the file replaces the entry for the same CD on the device,
 including manual corrections. CDs that are only on the device stay unchanged.
 Covers are written only while they fit the cover budget.
@@ -372,11 +373,6 @@ class LibraryTransferWorkflow:
         self._import_state = {'status': 'idle', 'seq': 0, 'imported_count': 0,
                               'cover_count': 0, 'skipped_covers': 0, 'error': None}
 
-    @property
-    def destructive_maintenance_pending(self):
-        """Playback stays blocked while an import writes the library."""
-        return self._import_job is not None or super().destructive_maintenance_pending
-
     def enqueue_library_import(self, upload_id):
         if not valid_import_id(upload_id):
             raise ValueError('invalid import identifier')
@@ -387,16 +383,13 @@ class LibraryTransferWorkflow:
                 self._release_selection is not None or
                 getattr(self, '_reset_job', None) is not None):
             raise RuntimeError('metadata write pending')
-        if self._last_toc is not None:
-            raise ValueError('eject the CD before importing')
+        # Import neither reads the drive nor touches playback. An inserted CD keeps
+        # the metadata already loaded until it is inserted again.
         path = self._import_staging / (upload_id + '.zip')
-
-        def current():
-            return self._last_toc is None
 
         def work():
             try:
-                return self._library_import.apply(path, current=current)
+                return self._library_import.apply(path)
             finally:
                 path.unlink(missing_ok=True)
         self._import_state.update(status='working', imported_count=0, cover_count=0,

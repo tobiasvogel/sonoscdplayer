@@ -113,7 +113,7 @@ sh tools/install_screens.sh            # --dry-run shows the planned changes, in
 
 The lines are kept in one marked block at the end of `config.txt` (under `[all]`), and a backup is written to `config.txt.sonoscdplayer.bak`. Identical lines set by hand elsewhere are moved into the block. If one of these pins or `splash_screen` is set differently, the script stops without changing anything. After changing the pins in `player.toml`, run the script again; changes take effect at the next start.
 
-The boot splash is built from `src/sonoscdplayer/assets/screens/start_screen.png` with the localized text and assembled with `splash_assembler.py` from the Raspberry Pi [utils](https://github.com/raspberrypi/utils) (`splashasm` folder). The script looks for it in `~/src/utils/splashasm/` and `~/utils/splashasm/`; set `SPLASH_ASSEMBLER=/path/to/splash_assembler.py` otherwise. The firmware splash requires the beta bootloader (`raspi-config nonint do_beta_mode B1`, done by `scripts/setup.sh`).
+The boot splash is built from `src/sonoscdplayer/assets/screens/start_screen.png` with the localized text and assembled with `splash_assembler.py` from the Raspberry Pi [utils](https://github.com/raspberrypi/utils) (`splashasm` folder). Setup downloads a pinned copy into `build/` of the program folder, where the script finds it; otherwise it looks in `~/src/utils/splashasm/` and `~/utils/splashasm/`; set `SPLASH_ASSEMBLER=/path/to/splash_assembler.py` otherwise. The firmware splash requires the beta bootloader (`raspi-config nonint do_beta_mode B1`, done by `scripts/setup.sh`).
 
 ## systemd units
 

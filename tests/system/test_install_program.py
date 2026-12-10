@@ -156,6 +156,8 @@ class PlannedInstallationTests(unittest.TestCase):
                 'ExecStart=@SONOSCDPLAYER_PYTHON@\n')
         (self.units / 'sonoscdplayer-display-backup@.service').write_text(
             '[Service]\nExecStart=@SONOSCDPLAYER_PYTHON@ @SONOSCDPLAYER_PROGRAM@/tools/display_switch.py\n')
+        (self.units / 'sonoscdplayer-port80.service').write_text(
+            '[Service]\nExecStart=/usr/sbin/nft -f @SONOSCDPLAYER_PROGRAM@/systemd/sonoscdplayer-port80.nft\n')
         (self.units / 'polkit').mkdir()
         (self.units / 'polkit/50-sonoscdplayer-display.rules').write_text('// @SONOSCDPLAYER_USER@\n')
         (self.units / 'sonoscdplayer-early-power-led.service').write_text(

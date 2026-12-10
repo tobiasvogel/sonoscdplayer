@@ -19,3 +19,5 @@ python3-spidev
 python3-pytest
 python3-libdiscid
 python3-pdoc
+nftables
+avahi-daemon

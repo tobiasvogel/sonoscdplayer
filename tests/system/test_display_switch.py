@@ -178,3 +178,32 @@ class DisplayBackupUnitTests(unittest.TestCase):
         self.assertEqual(sorted(set(re.findall(r'"(sonoscdplayer-[^"]+)"', rule))), [
             'sonoscdplayer-display-backup@keep.service',
             'sonoscdplayer-display-backup@restore.service'])
+
+
+
+class Port80Tests(unittest.TestCase):
+    def test_port80_forwarding_keeps_the_hotspot_page(self):
+        from tools.render_runtime_units import PORT80_UNIT, render
+        root = Path(__file__).resolve().parents[2]
+        with mock.patch.dict(os.environ, {'SONOSCDPLAYER_CONFIG_DIR': '/etc/example'}):
+            unit = render(root / 'systemd', checkout='/opt/example/src',
+                          python_venv='/opt/example/.venv/bin/python', user='player')[PORT80_UNIT]
+        self.assertIn('ExecStart=/usr/sbin/nft -f /opt/example/systemd/sonoscdplayer-port80.nft', unit)
+        self.assertIn('ExecStop=/usr/sbin/nft delete table ip sonoscdplayer', unit)
+        self.assertIn('After=nftables.service', unit)
+        rules = (root / 'systemd/sonoscdplayer-port80.nft').read_text(encoding='utf-8')
+        body = rules[rules.index('table ip sonoscdplayer {'):]
+        # The hotspot exception comes before the redirect, and only port 80 is touched.
+        self.assertLess(body.index('ip daddr 10.42.0.0/16 return'), body.index('redirect to :8081'))
+        self.assertEqual(re.findall(r'dport (\d+)', body), ['80'])
+        self.assertIn('table ip sonoscdplayer\ndelete table ip sonoscdplayer\n', rules)
+
+
+class HostnameTests(unittest.TestCase):
+    def test_setup_offers_the_device_name_with_yes(self):
+        script = (Path(__file__).resolve().parents[2] / 'scripts/setup.sh').read_text(encoding='utf-8')
+        self.assertIn('DEVICE_NAME=sonoscdplayer', script)
+        line = next(l for l in script.splitlines() if l.startswith('ask_yes_no HOSTNAME_OPT'))
+        self.assertFalse(line.rstrip().endswith(' no'))
+        self.assertIn('raspi-config nonint do_hostname "$DEVICE_NAME"', script)
+        self.assertIn('HOSTNAME_OPT)', script.split('OPTIONS=(', 1)[1].split('\n', 1)[0])

@@ -213,7 +213,7 @@ Additional documentation is available in the [`docs/`](docs/) directory.
 | [Configuration updates](docs/CONFIG_UPDATE.md) | TOML configuration checks, replacement, and rollback |
 | [Display languages and translations](docs/I18N.md) | Language selection and adding translations |
 | [Wi-Fi setup](docs/NETWORK_SETUP.md) | Joining a new Wi-Fi network through the setup hotspot |
-| [Web client API](docs/WEB_CLIENT_API.md) | The web client on port 8081 and its JSON API for own interfaces |
+| [Web client API](docs/WEB_CLIENT_API.md) | The web client (`http://sonoscdplayer.local/`, port 80 and 8081) and its JSON API for own interfaces |
 | [Power button](docs/POWER_BUTTON.md) | Power controls, permissions, and activation |
 | [Shutdown and restart screens](docs/SHUTDOWN_SCREENS.md) | OLED screens while shutting down or restarting, installation, optional exitrd |
 | [Status LEDs](docs/STATUS_LEDS.md) | Meaning of the power and connection (network) LEDs |

@@ -1,6 +1,9 @@
 # Local web API (experimental)
 
 The SonosCDPlayer web service exposes a small JSON API on TCP port `8081`.
+Setup also forwards port `80` to it (`sonoscdplayer-port80.service`, an
+nftables rule in its own table), so `http://sonoscdplayer.local/` works without
+a port; the WLAN setup page on the setup hotspot keeps port 80.
 It is intended for the local network only, including community-built user
 interfaces. Do **not** forward this port to the public Internet. The API is
 experimental and may change before version 1.0.
@@ -92,7 +95,9 @@ writes anything. Every CD in the file then replaces the entry for the same CD on
 the device, manual corrections included; other CDs stay unchanged. Covers are
 taken over as long as they fit the cover budget, manual covers first.
 
-Import needs an ejected CD and stopped playback; otherwise it answers 409. A
+Import also works while a CD is inserted or playing; an inserted CD shows the
+imported data after it is inserted again. While another library change is
+still being saved the request answers 409. A
 202 reply carries `seq`; the result appears in `GET /api/library` under
 `library.transfer` once its `seq` is larger (`status` `ready` with
 `imported_count`, `cover_count`, `skipped_covers`, or `error`).

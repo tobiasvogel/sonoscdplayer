@@ -226,13 +226,26 @@ class InitialInstallationTests(unittest.TestCase):
         self.assertEqual(self.invoke(['c']), 1)
         self.assertEqual(tuple(path.read_bytes() for path in self.paths), self.originals)
 
-    def test_missing_final_confirmation_changes_nothing(self):
-        self.assertEqual(self.invoke(['r', '']), 1)
+    def test_unclear_answer_is_asked_again_without_default(self):
+        self.assertEqual(self.invoke(['', 'HARDWARE', 'c']), 1)
         self.assertEqual(tuple(path.read_bytes() for path in self.paths), self.originals)
 
-    def test_confirmed_existing_wiring_is_not_rewritten(self):
-        self.assertEqual(self.invoke(['r', 'HARDWARE']), 0)
+    def test_one_yes_confirms_existing_wiring_without_rewrite(self):
+        self.assertEqual(self.invoke(['y']), 0)
         self.assertEqual(tuple(path.read_bytes() for path in self.paths), self.originals)
+
+    def test_overview_is_grouped_and_readable(self):
+        out = io.StringIO()
+        with patch.dict(os.environ, {'SONOSCDPLAYER_COLOR': '0'}):
+            hardware.show_wiring(PLAYER, INTERFACE, out=lambda line: print(line, file=out))
+        text = out.getvalue()
+        for heading in ('Display', 'LEDs', 'Buttons', 'Rotary encoder', 'Electrical settings'):
+            self.assertIn('\n' + heading + '\n', text)
+        self.assertIn('SSD1327 on SPI0, CE0', text)
+        self.assertNotIn('{', text)  # no raw TOML tables
+        self.assertNotIn('\033[', text)
+        with patch.dict(os.environ, {'SONOSCDPLAYER_COLOR': '1'}):
+            self.assertIn('\033[', hardware.paint('Display', 'heading'))
 
     @unittest.skipUnless(os.geteuid() == 0, 'requires root to verify file ownership')
     def test_pair_write_keeps_ownership_and_mode(self):

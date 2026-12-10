@@ -155,15 +155,96 @@ def configure(player_raw, interface_raw, *, sensor, read=input, out=print):
     return replace_values(player_raw, pc), replace_values(interface_raw, ic)
 
 
+def use_color(stream=sys.stdout):
+    """Follow setup.sh (SONOSCDPLAYER_COLOR); standalone, colour a terminal only."""
+    setting = os.environ.get('SONOSCDPLAYER_COLOR')
+    if setting in ('0', '1'):
+        return setting == '1'
+    return (stream.isatty() and 'NO_COLOR' not in os.environ
+            and os.environ.get('TERM', 'dumb') != 'dumb')
+
+
+def paint(text, style):
+    codes = {'heading': '1;36', 'bold': '1', 'ok': '1;32', 'warn': '1;33', 'dim': '2'}
+    return f'\033[{codes[style]}m{text}\033[0m' if use_color() else text
+
+
+def _pin(value):
+    if value in (-1, None, '', 'null'):
+        return paint('not connected', 'dim')
+    if type(value) is str and ':' in value:
+        register, channel = value.split(':', 1)
+        return f'{register} input {channel}'
+    return f'BCM{value}'
+
+
+def _on(value):
+    return 'on' if value else 'off'
+
+
 def show_wiring(player_raw, interface_raw, *, out=print):
+    """Readable overview, grouped like the device: display, LEDs, buttons, encoder."""
     player, interface = tomllib.loads(player_raw), tomllib.loads(interface_raw)
-    for key, value in display_values(player).items():
-        out(f'display.{key}: {value}')
-    for key in ('power_pin', 'connection_pin'):
-        out(f'led_outputs.{key}: {player.get("led_outputs", {}).get(key, 12 if key == "power_pin" else 13)}')
-    out(f'led_outputs.ambient: {player.get("led_outputs", {}).get("ambient", {})}')
-    for section in ('buttons', 'encoder', 'shift_registers', 'input_defaults', 'encoder_input', 'button_overrides'):
-        out(f'{section}: {interface.get(section, {})}')
+    display = display_values(player)
+    leds = player.get('led_outputs', {})
+
+    def heading(text):
+        out('')
+        out(paint(text, 'heading'))
+
+    def row(label, value):
+        out(f'  {label:<24} {value}')
+
+    heading('Display')
+    row('Controller', f"{display['controller'].upper()} on SPI{display['spi_bus']}, "
+                      f"CE{display['spi_device']}, {display['spi_hz'] / 1e6:g} MHz")
+    row('DC / RESET', f"{_pin(display['dc_pin'])} / {_pin(display['rst_pin'])}")
+    if display['controller'] == 'ssd1351':
+        row('Rotation / colours', f"{display['rotation']}° / {display['color_order'].upper()}")
+    row('Automatic brightness', _on(display['ambient_auto']))
+    heading('LEDs')
+    row('Power LED', _pin(leds.get('power_pin', 12)))
+    row('Connection LED', _pin(leds.get('connection_pin', 13)))
+    row('Automatic brightness', _on(leds.get('ambient', {}).get('enabled', False)))
+    heading('Buttons')
+    for name in BUTTON_NAMES:
+        row(name, _pin(interface.get('buttons', {}).get(name, -1)))
+    encoder = interface.get('encoder', {})
+    heading('Rotary encoder')
+    row('A / B / push', ' / '.join(_pin(encoder.get(key)) for key in
+                                   ('encoder_a', 'encoder_b', 'encoder_sw')))
+    registers = interface.get('shift_registers', {})
+    if registers:
+        heading('Shift registers (74HC165)')
+        for name, group in registers.items():
+            row(name, f"load {_pin(group.get('load_pin'))}, clock {_pin(group.get('clock_pin'))}, "
+                      f"data {_pin(group.get('data_pin'))}, {group.get('chips', 1)} chip(s)")
+    heading('Electrical settings')
+    defaults = interface.get('input_defaults', {})
+    row('Buttons', f"pull {defaults.get('pull', 'off')}, active {defaults.get('active_level', 'high')}, "
+                   f"debounce {defaults.get('debounce_ms', 0)} ms")
+    push = interface.get('encoder_input', {})
+    row('Encoder', f"pull {push.get('pull', 'off')}, push active {push.get('active_level', 'low')}")
+    for name, group in interface.get('button_overrides', {}).items():
+        row(f'{name} (own)', f"pull {group.get('pull', '-')}, active {group.get('active_level', '-')}, "
+                             f"debounce {group.get('debounce_ms', '-')} ms")
+    out('')
+
+
+def show_check(report, *, out=print):
+    """Only the result of the pin check; details only when something is wrong."""
+    status = next((line.split(':', 1)[1].strip() for line in report
+                   if line.startswith('  Pin audit:')), 'unknown')
+    out(paint('Pin check: ' + status.lower(), 'ok' if status == 'NO KNOWN CONFLICTS' else 'warn'))
+
+
+def ask_choice(question, choices, *, read=None):
+    """Repeat until one of the offered letters is given; no implicit answer."""
+    while True:
+        answer = (read or input)(paint(question, 'bold') + ' ').strip().lower()
+        if answer in choices:
+            return answer
+        print('Please answer ' + ', '.join(choices) + '.')
 
 
 def assert_initial_installation(system_root=Path('/')):
@@ -247,12 +328,17 @@ def main(argv=None):
         proposals = current
         if args.apply and not args.confirm_existing:
             show_wiring(*current)
-            answer = input('Review existing wiring [r], edit initial wiring [e], cancel [c]: ').strip().lower()
+            try:
+                show_check(validate(*current))
+            except ValueError as exc:
+                print(paint('The configured wiring is not usable yet:', 'warn'))
+                print(exc)
+            answer = ask_choice('Is this wiring correct? [y]es, [e]dit, [c]ancel:', ('y', 'e', 'c'))
+            if answer == 'c':
+                raise ValueError('Hardware configuration cancelled')
             if answer == 'e':
                 assert_initial_installation()
                 proposals = configure(*current, sensor=args.sensor == 'yes', read=input)
-            elif answer != 'r':
-                raise ValueError('Hardware configuration cancelled')
         report = validate(*proposals)
         if args.sensor == 'no':
             player = tomllib.loads(proposals[0])
@@ -260,12 +346,13 @@ def main(argv=None):
             if not sensor_already_installed and (display_values(player)['ambient_auto'] or
                     player.get('led_outputs', {}).get('ambient', {}).get('enabled', False)):
                 raise ValueError('No sensor selected: disable both ambient brightness options in the hardware configuration')
-        show_wiring(*proposals)
-        print('\n'.join(report))
+        if not args.apply or args.confirm_existing or proposals != current:
+            show_wiring(*proposals)
+            show_check(report)
         if not args.apply:
             print('Preview only; no configuration changed.')
             return 0
-        if not args.confirm_existing and input('Type HARDWARE to confirm the displayed wiring: ').strip() != 'HARDWARE':
+        if proposals != current and ask_choice('Use this wiring? [y/n]:', ('y', 'n')) != 'y':
             raise ValueError('Hardware configuration not confirmed')
         encoded = tuple(raw.encode('utf-8') for raw in proposals)
         if encoded != originals:

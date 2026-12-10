@@ -744,11 +744,6 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                         try:
                             if set(request) != {'command', 'upload_id'}:
                                 raise ValueError('invalid import request')
-                            mode = getattr(getattr(controller, 'state', None), 'mode', None)
-                            if (mode != Mode.STOPPED or getattr(controller, 'owned_url', None) or
-                                    getattr(controller, '_joined', False) or
-                                    getattr(controller, '_group_uncertain', False)):
-                                raise ValueError('stop playback and finish group cleanup first')
                             seq = metadata_worker.enqueue_library_import(request['upload_id'])
                             reply = response(controller, ok=True)
                             reply['queued'] = True
