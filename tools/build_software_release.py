@@ -95,8 +95,12 @@ def build_release(repo, output_dir, *, tag=None):
                     raise ValueError('ZIP file manifest differs from installer file selection')
                 if archive.testzip() is not None:
                     raise ValueError('ZIP integrity check failed')
+            # hashlib.file_digest needs Python 3.11; macOS ships 3.9.
+            digest = hashlib.sha256()
             with archive_path.open('rb') as stream:
-                digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+                for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                    digest.update(chunk)
+            digest = digest.hexdigest()
             checksum_path.write_text(f'{digest}  {final_zip.name}\n', encoding='ascii')
             # Publish completed files without overwriting an existing asset.
             os.link(archive_path, final_zip)
