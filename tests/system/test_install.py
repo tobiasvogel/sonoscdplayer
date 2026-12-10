@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 from tools.render_runtime_units import (
     DISPLAY_RULE,
     DISPLAY_UNIT,
+    RECOVERY_RULE,
     EARLY_UNIT,
     PORT80_UNIT,
     NETWORK_RULE,
@@ -366,7 +367,7 @@ class RuntimeUnitRenderTests(unittest.TestCase):
 
     def test_renders_four_complete_units_and_preserves_safety_controls(self):
         units = render(ROOT / 'systemd', **self.inputs)
-        self.assertEqual(set(units), set(UNITS) | {EARLY_UNIT, POLKIT_RULE, NETWORK_RULE, DISPLAY_UNIT, DISPLAY_RULE, PORT80_UNIT})
+        self.assertEqual(set(units), set(UNITS) | {EARLY_UNIT, POLKIT_RULE, NETWORK_RULE, DISPLAY_UNIT, DISPLAY_RULE, PORT80_UNIT, RECOVERY_RULE})
         for name in UNITS:
             content = units[name]
             self.assertIn('WorkingDirectory=/opt/example/src', content)
@@ -381,7 +382,8 @@ class RuntimeUnitRenderTests(unittest.TestCase):
         self.assertIn('RuntimeDirectory=sonoscdplayer\n', player)
         self.assertIn('RuntimeDirectoryMode=0700', player)
         self.assertIn('UMask=0077', player)
-        self.assertIn('Restart=no', player)
+        self.assertIn('Restart=on-failure', player)
+        self.assertIn('StartLimitBurst=3', player)
         self.assertIn('--config /etc/example/player.toml', player)
         led = units['sonoscdplayer-led.service']
         self.assertIn('ExecStart=/usr/bin/python3 ', led)
@@ -560,10 +562,10 @@ class RuntimeUnitRenderTests(unittest.TestCase):
             ):
                 argv.extend((name, value))
             main(argv + ['--no-power-actions', '--no-network-setup'])
-            self.assertEqual({p.name for p in out.iterdir()}, set(UNITS) | {EARLY_UNIT, DISPLAY_UNIT, DISPLAY_RULE, PORT80_UNIT})
+            self.assertEqual({p.name for p in out.iterdir()}, set(UNITS) | {EARLY_UNIT, DISPLAY_UNIT, DISPLAY_RULE, PORT80_UNIT, RECOVERY_RULE})
             main(argv)
             self.assertEqual({p.name for p in out.iterdir()},
-                             set(UNITS) | {EARLY_UNIT, POLKIT_RULE, NETWORK_RULE, DISPLAY_UNIT, DISPLAY_RULE, PORT80_UNIT})
+                             set(UNITS) | {EARLY_UNIT, POLKIT_RULE, NETWORK_RULE, DISPLAY_UNIT, DISPLAY_RULE, PORT80_UNIT, RECOVERY_RULE})
 
 
 def tracked_text_files():

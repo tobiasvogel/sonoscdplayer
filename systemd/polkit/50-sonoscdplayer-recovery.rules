@@ -1,0 +1,17 @@
+// SonosCDPlayer: let the service user restart the player service, as the last
+// step of error recovery (STOP pressed again while the player stays in ERROR
+// or does not answer).
+//
+// Template only: render it with
+//   tools/render_runtime_units.py --service-user <account> ...
+// and install the rendered copy (root) into /etc/polkit-1/rules.d/.
+// Remove the file to revoke. Granted to this one account only, and only to
+// restart exactly the player service; no other unit and no other verb.
+polkit.addRule(function(action, subject) {
+    if (action.id === "org.freedesktop.systemd1.manage-units" &&
+        subject.user === "@SONOSCDPLAYER_USER@" &&
+        action.lookup("verb") === "restart" &&
+        action.lookup("unit") === "sonoscdplayer-player.service") {
+        return polkit.Result.YES;
+    }
+});

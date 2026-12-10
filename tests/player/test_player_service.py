@@ -372,8 +372,9 @@ class RecoveryTests(unittest.TestCase):
         self.assertFalse(handle_command(self.ctrl, {'command': 'play-selected'}, selection)['ok'])
         self.assertEqual(self.ctrl.state.mode.value, 'ERROR')
 
-    def test_reset_refuses_active_and_stopped_state(self):
-        self.assertFalse(handle_command(self.ctrl,{'command':'reset'})['ok'])
+    def test_reset_refuses_active_playback_and_is_harmless_when_stopped(self):
+        self.assertTrue(handle_command(self.ctrl,{'command':'reset'})['ok'])
+        self.assertEqual(self.target.stops,0)
         self.ctrl.play('TEST_SPEAKER')
         self.assertFalse(handle_command(self.ctrl,{'command':'reset'})['ok'])
         self.assertEqual(self.target.stops,0)

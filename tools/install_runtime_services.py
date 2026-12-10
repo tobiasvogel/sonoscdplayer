@@ -18,7 +18,8 @@ UNITS = (
     'sonoscdplayer-early-power-led.service',
 )
 WEB = 'sonoscdplayer-web.service'
-RULES = ('50-sonoscdplayer-power.rules', '50-sonoscdplayer-network.rules')
+RULES = ('50-sonoscdplayer-power.rules', '50-sonoscdplayer-network.rules',
+         '50-sonoscdplayer-recovery.rules')
 SHUTDOWN_UNITS = ('sonoscdplayer-oled-shutdown-sentinel.service',
                   'sonoscdplayer-shutdown-screen.service')
 SENSOR = 'apds9306d.service'

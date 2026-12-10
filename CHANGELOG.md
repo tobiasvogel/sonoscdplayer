@@ -26,6 +26,14 @@ All notable changes for users of SonosCDPlayer. The version number is in
   asks once whether the wiring is correct (yes, edit, cancel) instead of
   asking for HARDWARE. Headings, questions and the summary are coloured in a
   terminal (`--color always|never` overrides the detection).
+- STOP always gets the player out of an error, so it never needs a reboot:
+  the player releases its own stream and group (a group that is no longer
+  provably its own is only forgotten, Sonos is left as it is), drops the
+  speaker selection after a Sonos error and reads the CD again. Pressing STOP
+  again within 30 seconds while the error persists, or while the player does
+  not answer, restarts the player service; a polkit rule allows exactly this
+  restart. The player service now also restarts after a crash (at most three
+  times in five minutes).
 - The CD library can be exported as one ZIP file and imported again in the
   web client (Settings, CD library, *Back up and transfer*): stored CDs,
   chosen releases, manual corrections and covers. On import, CDs in the file

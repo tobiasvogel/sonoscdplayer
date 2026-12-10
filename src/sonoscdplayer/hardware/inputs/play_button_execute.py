@@ -10,10 +10,24 @@ drive. NEXT/PREVIOUS do not get lost either: presses that arrive while another
 press is in flight are counted and sent afterwards, but only if the player is
 still STOPPED then. The real track is read from the CD at PLAY.
 """
+import subprocess
 import threading
+import time
 
 from sonoscdplayer.hardware.inputs.play_button_policy import plan_playpause, plan_stop, plan_track_change, plan_eject
 from sonoscdplayer.hardware.inputs.play_button_preview import read_snapshot
+
+# STOP pressed again within this time while the player stays in ERROR, or a
+# player that does not answer at all, restarts the player service.
+RESTART_WINDOW_SECONDS = 30
+PLAYER_UNIT = 'sonoscdplayer-player.service'
+
+
+def restart_player_service():
+    """Last recovery step; allowed by polkit/50-sonoscdplayer-recovery.rules."""
+    subprocess.run(['/usr/bin/systemctl', '--no-ask-password', 'restart', PLAYER_UNIT],
+                   check=True, timeout=60, capture_output=True)
+
 
 SAFE_COMMANDS = frozenset(('play-selected', 'pause', 'resume', 'stop', 'reset', 'next', 'previous', 'eject'))
 
@@ -37,7 +51,8 @@ class SelectedTargetExecutor:
     """
 
     def __init__(self, socket_path, *, reader=read_snapshot, sender=None,
-                 report=print, activity_before_read=False, notify=None):
+                 report=print, activity_before_read=False, notify=None,
+                 restart_player=None, clock=time.monotonic):
         if sender is None:
             raise ValueError('a one-shot sender must be supplied')
         self.socket_path = socket_path
@@ -47,6 +62,9 @@ class SelectedTargetExecutor:
         self.activity_before_read = activity_before_read
         # Optional display feedback: notify('requested' | 'no_target' | 'blocked').
         self.notify = notify
+        self.restart_player = restart_player
+        self.clock = clock
+        self._last_reset = None     # when STOP last asked the player to recover
         self._lock = threading.Lock()
         self._busy = False
         self._pending_steps = 0     # NEXT (+1) / PREVIOUS (-1) pressed while busy
@@ -88,7 +106,12 @@ class SelectedTargetExecutor:
             status = None
             if action in ('next', 'previous', 'stop'):
                 # A stopped player only moves its track number: no wake needed.
-                status = self.reader(self.socket_path, 'status')
+                try:
+                    status = self.reader(self.socket_path, 'status')
+                except Exception:
+                    if action == 'stop' and self._restart('player does not answer'):
+                        return
+                    raise
                 if _mode(status) != 'STOPPED' and self.activity_before_read:
                     status = None       # read again once the drive is awake
             if status is None and self.activity_before_read:
@@ -112,6 +135,10 @@ class SelectedTargetExecutor:
                        else plan_track_change(status, target, action)
                        if action in ('next', 'previous')
                        else plan_playpause(status, target))
+            if (command == 'reset' and _mode(status) == 'ERROR' and self._last_reset is not None
+                    and self.clock() - self._last_reset < RESTART_WINDOW_SECONDS
+                    and self._restart('error persists after recovery')):
+                return
             if command not in SAFE_COMMANDS:
                 self.report('selected-target execute: blocked')
                 if action == 'playpause':
@@ -121,6 +148,8 @@ class SelectedTargetExecutor:
             # The player independently checks live ownership/safety.
             # No UID is transmitted from the button service.
             sent = True     # a refusal from here on is reported by the player
+            if command == 'reset':
+                self._last_reset = self.clock()
             self.sender(self.socket_path, command, None)
             self.report('selected-target execute: ' + command + ' acknowledged')
         except Exception as exc:
@@ -128,6 +157,19 @@ class SelectedTargetExecutor:
                         type(exc).__name__ + '); not retrying')
             if action == 'playpause' and not sent:
                 self._notify('blocked')   # e.g. the drive did not wake
+
+    def _restart(self, reason):
+        """Restart the player service once; True if it was attempted."""
+        if self.restart_player is None:
+            return False
+        self._last_reset = None
+        self.report('selected-target execute: restarting the player (' + reason + ')')
+        try:
+            self.restart_player()
+        except Exception as exc:
+            self.report('selected-target execute: player restart failed (' +
+                        type(exc).__name__ + ')')
+        return True
 
     def _drain_pending_steps(self):
         """Send NEXT/PREVIOUS pressed meanwhile, one by one, while still STOPPED."""

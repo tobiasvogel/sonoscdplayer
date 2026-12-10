@@ -83,6 +83,11 @@ class DiscMonitor:
         self._cdtext_hangs = set()      # TOCs on which cd-info timed out
         # TOC of another CD found by a wake verification (see wake_validation).
         self.changed_disc = None
+        self._rescan = False
+
+    def request_rescan(self):
+        """Read the TOC again at the next idle poll (error recovery)."""
+        self._rescan = True
 
     def poll(self, controller) -> bool:
         """Apply a verified idle observation; return whether status changed.
@@ -137,7 +142,9 @@ class DiscMonitor:
             # unless a wake found that another CD was put in meanwhile.
             current = controller.disc_status
             changed, self.changed_disc = self.changed_disc, None
-            if changed is None and current is not None and current.mode == DiscMode.READY:
+            rescan, self._rescan = self._rescan, False
+            if (changed is None and not rescan and current is not None
+                    and current.mode == DiscMode.READY):
                 return False
             try:
                 disc = self.read_toc(self.device)

@@ -3,7 +3,8 @@
 Description=SonosCDPlayer CD / Sonos controller
 After=local-fs.target
 PartOf=sonoscdplayer.target
-StartLimitIntervalSec=60
+# At most three automatic restarts in five minutes, then it stays down.
+StartLimitIntervalSec=300
 StartLimitBurst=3
 
 [Service]
@@ -19,8 +20,10 @@ StateDirectoryMode=0700
 UMask=0077
 # The installed SoCo dependency lives in the project venv, not system Python.
 ExecStart=@SONOSCDPLAYER_PYTHON@ -u -m sonoscdplayer.player.service --config @SONOSCDPLAYER_PLAYER_CONFIG@ --socket /run/sonoscdplayer/control.sock
-# Do not automatically restart the Sonos owner until crash/ownership behavior is validated.
-Restart=no
+# After a crash the player comes back on its own. A restarted player owns no
+# stream and never sends Sonos commands for an earlier session.
+Restart=on-failure
+RestartSec=5
 TimeoutStopSec=15
 
 [Install]

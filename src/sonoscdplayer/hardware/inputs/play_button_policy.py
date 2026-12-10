@@ -67,7 +67,8 @@ def plan_stop(status, target):
     """Authorize STOP only for an acknowledged, owned active playback.
 
     While STOPPED (nothing of ours on Sonos) STOP is allowed too: the player
-    then only selects the first track again.
+    then only selects the first track again. In ERROR, or with a leftover
+    group, STOP asks the player to recover ('reset').
 
     A selected target alone never authorizes STOP. The player performs its
     independent live URI, topology, transport, and ownership checks.
@@ -87,13 +88,13 @@ def plan_stop(status, target):
     stream = state.get('stream')
     if not all(isinstance(part, dict) for part in (player, sonos, stream)):
         return None
-    if sonos.get('group_cleanup_pending') is not False:
-        return None
     if player.get('mode') == 'ERROR':
-        # STOP acknowledges a released error; never a Sonos write.
-        if sonos.get('owned') is False and stream.get('active') is False:
-            return 'reset'
-        return None
+        # STOP acknowledges any error: the player cleans up and starts over
+        # (own stream only with URI proof, unproven groups only forgotten).
+        return 'reset'
+    if sonos.get('group_cleanup_pending') is not False:
+        # A group left over without error: STOP lets the player clean up too.
+        return 'reset' if player.get('mode') in ('STOPPED', 'NO_DISC') else None
     if player.get('mode') == 'STOPPED':
         # Only moves the selection back to the first track; no Sonos write.
         if sonos.get('owned') is False and stream.get('active') is False:

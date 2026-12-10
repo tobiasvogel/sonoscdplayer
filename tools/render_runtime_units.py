@@ -39,6 +39,7 @@ NETWORK_RULE = '50-sonoscdplayer-network.rules'
 DISPLAY_UNIT = 'sonoscdplayer-display-backup@.service'
 DISPLAY_RULE = '50-sonoscdplayer-display.rules'
 PORT80_UNIT = 'sonoscdplayer-port80.service'
+RECOVERY_RULE = '50-sonoscdplayer-recovery.rules'
 PLACEHOLDER = re.compile(r'@SONOSCDPLAYER_[A-Z_]+@')
 USER_NAME = re.compile(r'[a-z_][a-z0-9_-]{0,31}')
 
@@ -176,6 +177,10 @@ def render(source_dir, *, checkout, python_venv, user, power_actions=True,
             NETWORK_RULE, rule.replace('@SONOSCDPLAYER_USER@', user))
     rendered[DISPLAY_UNIT] = render_display_unit(root, checkout=checkout, python_venv=python_venv)
     rendered[PORT80_UNIT] = render_program_unit(root, PORT80_UNIT, checkout=checkout)
+    # STOP pressed again in ERROR may restart the player service (buttons service).
+    rule = (root / 'polkit' / RECOVERY_RULE).read_text(encoding='utf-8')
+    rendered[RECOVERY_RULE] = require_rendered(
+        RECOVERY_RULE, rule.replace('@SONOSCDPLAYER_USER@', user))
     rule = (root / 'polkit' / DISPLAY_RULE).read_text(encoding='utf-8')
     rendered[DISPLAY_RULE] = require_rendered(
         DISPLAY_RULE, rule.replace('@SONOSCDPLAYER_USER@', user))

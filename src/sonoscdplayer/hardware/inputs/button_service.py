@@ -21,7 +21,7 @@ from pathlib import Path
 from sonoscdplayer.hardware.inputs.event_engine import load_config, InputEngine
 from sonoscdplayer.hardware.inputs.button_commands import map_event
 from sonoscdplayer.hardware.inputs.play_button_preview import SelectedTargetPreview
-from sonoscdplayer.hardware.inputs.play_button_execute import SelectedTargetExecutor
+from sonoscdplayer.hardware.inputs.play_button_execute import SelectedTargetExecutor, restart_player_service
 from sonoscdplayer.hardware.inputs.power_gesture import PowerCoordinator
 from sonoscdplayer.hardware.inputs.volume_buttons import VolumeExecutor, VolumeRepeat, NoTargetSelected
 from sonoscdplayer.hardware.inputs.connect_gesture import ConnectGesture
@@ -385,6 +385,7 @@ def run_gpio(cfg, *, commands=False, execute=False, socket_path=DEFAULT_SOCKET, 
                 activity_before_read=drive_activity_enabled,
                 notify=((lambda event: publisher.enqueue('play', event))
                         if publisher is not None else None),
+                restart_player=restart_player_service,
             )
             if target_execute_enabled else None
         )

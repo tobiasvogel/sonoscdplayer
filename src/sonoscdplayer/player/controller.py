@@ -1155,6 +1155,55 @@ class Controller:
         self.seen_playing = False
         self.start_monotonic = self.stopped_since = None
 
+    def recover(self):
+        """STOP on an error: always return to a usable, stopped player.
+
+        Our own stream is stopped only with the usual double URI proof; a
+        failure there is logged, never retried. A temporary group that can
+        still be proven ours is released normally; otherwise the player only
+        forgets it and leaves the Sonos side as it is (the speakers may stay
+        grouped in the Sonos app). Returns True when the error came from the
+        Sonos side, so the caller also drops the speaker selection.
+        """
+        error = self.state.error or ''
+        sonos_related = (self.state.mode == Mode.ERROR and
+                         not error.startswith('stream server exited'))
+        if self.owned_url and self.player is not None:
+            try:
+                self._stop_owned()
+            except Exception as exc:
+                print(f'[player] recovery: own stream not stopped ({type(exc).__name__}: {exc})',
+                      flush=True)
+        self.server.close()
+        self.owned_url, self.player = None, None
+        if self._joined:
+            try:
+                self.resolve_group_recovery()
+            except Exception as exc:
+                print(f'[player] recovery: group not released ({type(exc).__name__}: {exc})',
+                      flush=True)
+        if self._joined or self._group_uncertain or self._group_coord is not None:
+            if self._joined:
+                print(f'[player] recovery: forgetting {len(self._joined)} grouped speaker(s) '
+                      'locally; Sonos left unchanged', flush=True)
+            self._joined.clear()
+            self._group_uncertain = False
+            self._group_coord = None
+            self._group_members = frozenset()
+            self._recovery_url = None
+            self._store_group()
+        # Entries left in the queue are removed by the next PLAY (other session).
+        self._queue_block = None
+        if self.state.mode == Mode.ERROR:
+            self.state = self.state.reset_error()
+        self.uid = None
+        self.last_transport = 'UNKNOWN'
+        self.seen_playing = False
+        self.start_monotonic = self.stopped_since = None
+        self._back_to_first_track()
+        print(f'[player] recovery done: {self.status()}', flush=True)
+        return sonos_related
+
     def force_stop(self, uid, *, discover=None):
         """Explicit emergency action: stop selected solo speaker without URI proof.
 

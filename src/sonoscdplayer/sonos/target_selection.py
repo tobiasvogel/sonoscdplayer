@@ -120,8 +120,8 @@ class SelectedTarget:
             self._store.save(uid, members)
 
     def clear(self, controller):
-        """Forget the selection (only while the player is stopped)."""
-        if controller.state.mode != Mode.STOPPED or controller.owned_url:
+        """Forget the selection (only while the player is stopped or has no disc)."""
+        if controller.state.mode not in (Mode.STOPPED, Mode.NO_DISC) or controller.owned_url:
             raise ValueError('cannot clear target during active ownership')
         self._uid = None
         self._members = ()

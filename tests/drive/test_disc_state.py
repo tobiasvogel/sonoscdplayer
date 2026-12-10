@@ -567,3 +567,21 @@ class DiscMonitorTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class RescanAfterRecoveryTests(unittest.TestCase):
+    def test_ready_disc_is_read_again_only_after_a_rescan_request(self):
+        from types import SimpleNamespace
+        c = FakeController()
+        c.state = PlayerState().disc_loaded((1, 2))
+        c.disc_status = DiscStatus.ready('/dev/sr0', 2)
+        disc = SimpleNamespace(tracks=[SimpleNamespace(number=1), SimpleNamespace(number=2)])
+        m, counts = make_monitor([CDS_DISC_OK], disc)
+        m.start_cdtext = lambda _disc: None
+        m.poll(c)
+        self.assertEqual(counts['toc'], 0)       # a verified disc is not read again
+        m.request_rescan()
+        m.poll(c)
+        self.assertEqual(counts['toc'], 1)
+        m.poll(c)
+        self.assertEqual(counts['toc'], 1)       # one request, one read

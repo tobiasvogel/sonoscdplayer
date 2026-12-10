@@ -88,7 +88,8 @@ class SafeButtonPolicyTests(unittest.TestCase):
             with self.subTest(owned=owned, active=active, pending=pending):
                 still = snapshot('ERROR', owned=owned, active=active, pending=pending)
                 self.assertIsNone(plan_playpause(still, target()))
-                self.assertIsNone(plan_stop(still, target()))
+                # STOP always recovers, even while a session is still attached.
+                self.assertEqual(plan_stop(still, target()), 'reset')
         self.assertIsNone(plan_playpause(snapshot('ERROR'), target(False)))
 
     def test_rejected_or_malformed_status_never_authorizes(self):
@@ -127,15 +128,16 @@ class SafeButtonPolicyTests(unittest.TestCase):
         for selected in (True, False):
             self.assertEqual(plan_stop(
                 snapshot('STOPPED', owned=False, active=False), target(selected)), 'stop')
+        self.assertEqual(plan_stop(snapshot('STOPPED', owned=False, active=False, pending=True),
+                                   target()), 'reset')
+        self.assertEqual(plan_stop(snapshot('ERROR', owned=True, active=True), target()), 'reset')
         for mode, owned, active, pending, selected in (
-                ('STOPPED', False, False, True, True),
                 ('STOPPED', True, False, False, True),
                 ('STOPPED', False, True, False, True),
                 ('PLAYING', False, True, False, True),
                 ('PAUSED', True, False, False, True),
                 ('PLAYING', True, True, True, True),
-                ('PLAYING', True, True, False, False),
-                ('ERROR', True, True, False, True)):
+                ('PLAYING', True, True, False, False)):
             self.assertIsNone(plan_stop(
                 snapshot(mode, owned=owned, active=active, pending=pending),
                 target(selected)))
@@ -416,13 +418,22 @@ class ExecuteTests(unittest.TestCase):
 
     def test_stop_blocks_when_unowned_or_cleanup_pending(self):
         for snap in (status_reply('PLAYING', False, True),
-                     status_reply('PLAYING', True, True, pending=True),
-                     status_reply('STOPPED', False, False, pending=True)):
+                     status_reply('PLAYING', True, True, pending=True)):
             with self.subTest(snap=snap):
                 sends = []
                 run_one(lambda path, cmd: snap if cmd == 'status' else target(),
                         lambda *args: sends.append(args), action='stop')
                 self.assertEqual(sends, [])
+
+    def test_stop_recovers_from_any_error_or_leftover_group(self):
+        for snap in (status_reply('ERROR', True, True),
+                     status_reply('ERROR', False, False, pending=True),
+                     status_reply('STOPPED', False, False, pending=True)):
+            with self.subTest(snap=snap):
+                sends = []
+                run_one(lambda path, cmd: snap if cmd == 'status' else target(False),
+                        lambda *args: sends.append(args), action='stop')
+                self.assertEqual(sends, [('/not-a-socket', 'reset', None)])
 
     def test_stop_while_stopped_goes_back_to_track_one(self):
         sends = []
@@ -479,7 +490,6 @@ class ExecuteTests(unittest.TestCase):
     def test_ambiguous_states_block_all_hardware_transport(self):
         for mode, owned, active, pending in (
             ('STARTING', False, False, False),
-            ('ERROR', True, True, False),
             ('PLAYING', True, True, True),
             ('PAUSED', True, True, True),
         ):
@@ -1108,3 +1118,62 @@ class EjectDriveTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PlayerRestartTests(unittest.TestCase):
+    """Second recovery step: restart the player service from the buttons."""
+
+    def press(self, worker):
+        done = threading.Event()
+        worker.report = lambda message, log=self.log: (log.append(message), done.set())
+        self.assertTrue(worker.submit('stop'))
+        self.assertTrue(done.wait(2))
+        for _ in range(200):          # let the worker finish its press
+            if not worker._busy:
+                break
+            threading.Event().wait(0.005)
+
+    def setUp(self):
+        self.log, self.sends, self.restarts = [], [], []
+        self.now = [100.0]
+
+    def worker(self, reader):
+        from sonoscdplayer.hardware.inputs.play_button_execute import SelectedTargetExecutor
+        return SelectedTargetExecutor('/not-a-socket', reader=reader,
+                                      sender=lambda *args: self.sends.append(args),
+                                      restart_player=lambda: self.restarts.append(True),
+                                      clock=lambda: self.now[0])
+
+    def test_second_stop_in_persisting_error_restarts_the_player(self):
+        worker = self.worker(lambda path, cmd: status_reply('ERROR', False, False)
+                             if cmd == 'status' else target())
+        self.press(worker)
+        self.assertEqual(self.sends, [('/not-a-socket', 'reset', None)])
+        self.assertEqual(self.restarts, [])
+        self.now[0] += 10
+        self.press(worker)
+        self.assertEqual(self.restarts, [True])
+        self.assertEqual(len(self.sends), 1)          # no second reset sent
+
+    def test_late_second_stop_only_recovers_again(self):
+        worker = self.worker(lambda path, cmd: status_reply('ERROR', False, False)
+                             if cmd == 'status' else target())
+        self.press(worker)
+        self.now[0] += 31
+        self.press(worker)
+        self.assertEqual(self.restarts, [])
+        self.assertEqual(len(self.sends), 2)
+
+    def test_unreachable_player_is_restarted_on_stop_only(self):
+        def reader(path, cmd):
+            raise ConnectionRefusedError('no player')
+        worker = self.worker(reader)
+        self.press(worker)
+        self.assertEqual(self.restarts, [True])
+        self.assertEqual(self.sends, [])
+        self.log.clear()
+        done = threading.Event()
+        worker.report = lambda message: (self.log.append(message), done.set())
+        self.assertTrue(worker.submit('next'))
+        self.assertTrue(done.wait(2))
+        self.assertEqual(self.restarts, [True])       # NEXT never restarts

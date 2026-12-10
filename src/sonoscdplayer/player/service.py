@@ -172,8 +172,18 @@ def handle_command(controller, request, selection=None, eject=None, volume=None)
             return reply
         if command == 'stop' and force:
             controller.force_stop(uid)
-        elif command == 'reset':
-            controller.reset()
+        elif command == 'reset' or (command == 'stop' and
+                                    getattr(getattr(controller, 'state', None), 'mode', None) == Mode.ERROR):
+            # STOP (or RESET) acknowledges an error: clean up and start over.
+            # Never interrupts a running playback: only ERROR or a stopped player.
+            if controller.state.mode not in (Mode.ERROR, Mode.STOPPED, Mode.NO_DISC):
+                raise ValueError('RESET only in ERROR or while stopped')
+            if controller.recover() and selection is not None:
+                selection.clear(controller)
+                controller.target_rev = getattr(controller, 'target_rev', 0) + 1
+            rescan = getattr(controller, 'rescan_disc', None)
+            if rescan is not None:
+                rescan()
         elif command == 'play':
             controller.play(uid)
         elif command == 'playpause':
@@ -515,6 +525,8 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
     path = Path(socket_path).expanduser().absolute()
     if not path.parent.is_dir():
         raise ValueError('socket parent directory does not exist')
+    # Error recovery (STOP in ERROR) reads the CD again at the next idle poll.
+    controller.rescan_disc = getattr(disc_monitor, 'request_rescan', None)
     if path.exists() or path.is_symlink():
         raise FileExistsError(f'refusing existing socket/path: {path}')
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
