@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-only
+# Update an installation in /opt/sonoscdplayer; does not upgrade the OS.
+set -euo pipefail
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+INSTALL_ROOT=/opt/sonoscdplayer
+VENV="$INSTALL_ROOT/.venv"
+export PYTHONDONTWRITEBYTECODE=1
+umask 022
+
+usage() {
+  cat <<'EOF'
+Usage: sudo bash scripts/update.sh [--dry-run] [--yes] [--color auto|always|never]
+
+From a new release (unpacked software ZIP):
+  sudo bash SonosCDPlayer-vX.Y.Z-software/scripts/update.sh
+  replaces the program in /opt/sonoscdplayer (the Python environment, the
+  configuration in /etc/sonoscdplayer and the CD library are kept), then
+  brings everything else up to date.
+
+From the installation itself (for example after git pull in a Git checkout):
+  sudo bash /opt/sonoscdplayer/scripts/update.sh
+  only brings everything else up to date.
+
+"Everything else": missing operating-system packages, Python packages,
+services and polkit rules of the installed components, the light sensor
+helpers, the boot and shutdown screens; then the services are restarted.
+--dry-run shows the plan and changes nothing. --yes skips the confirmation.
+EOF
+}
+
+DRY_RUN=no YES=no COLOR=auto AFTER_COPY=no
+while (($#)); do
+  case "$1" in
+    --help|-h) usage; exit 0 ;;
+    --dry-run) DRY_RUN=yes; shift ;;
+    --yes) YES=yes; shift ;;
+    --color) COLOR="${2:?}"; shift 2 ;;
+    --after-copy) AFTER_COPY=yes; shift ;;   # internal: run by the copied program
+    *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
+  esac
+done
+case "$COLOR" in auto|always|never) ;; *) echo 'Invalid --color' >&2; exit 2 ;; esac
+if [[ "$COLOR" == always || ( "$COLOR" == auto && -t 1 && -z "${NO_COLOR+x}" && "${TERM:-dumb}" != dumb ) ]]; then
+  BLUE=$'\033[1;34m' GREEN=$'\033[1;32m' YELLOW=$'\033[1;33m' RED=$'\033[1;31m' RESET=$'\033[0m'
+  BOLD=$'\033[1m' CYAN=$'\033[1;36m'
+else
+  BLUE='' GREEN='' YELLOW='' RED='' RESET='' BOLD='' CYAN=''
+fi
+info() { printf '%s[INFO]%s %s\n' "$BLUE" "$RESET" "$*"; }
+ok() { printf '%s[ OK ]%s %s\n' "$GREEN" "$RESET" "$*"; }
+warn() { printf '%s[WARN]%s %s\n' "$YELLOW" "$RESET" "$*" >&2; }
+fail() { printf '%s[FAIL]%s %s\n' "$RED" "$RESET" "$*" >&2; exit 1; }
+section() { printf '\n%s== %s ==%s\n' "$CYAN" "$*" "$RESET"; }
+
+[[ $EUID -eq 0 ]] || fail 'The update needs root privileges: sudo bash scripts/update.sh'
+[[ -d "$INSTALL_ROOT" && -x "$VENV/bin/python" ]] || fail "No installation in $INSTALL_ROOT; use scripts/setup.sh"
+
+confirm() {
+  [[ "$DRY_RUN" == no && "$YES" == no ]] || return 0
+  [[ -t 0 ]] || fail 'Non-interactive update requires --yes'
+  local answer
+  while true; do
+    read -r -p "${BOLD}$1 [y/n]:${RESET} " answer || fail 'Input closed'
+    case "$answer" in
+      y|Y|yes|YES) return 0 ;;
+      n|N|no|NO) fail 'Update cancelled; nothing changed.' ;;
+      *) warn 'Please answer y or n.' ;;
+    esac
+  done
+}
+
+printf '%sSonosCDPlayer update%s\n' "$CYAN" "$RESET"
+if [[ "$ROOT" != "$INSTALL_ROOT" ]]; then
+  # A new release: replace the program first, then let the new program
+  # bring the rest up to date (it knows its own services and rules).
+  section 'Program'
+  info "New software: $ROOT ($(cat "$ROOT/VERSION" 2>/dev/null || echo unknown))"
+  info "Installed: $INSTALL_ROOT ($(cat "$INSTALL_ROOT/VERSION" 2>/dev/null || echo unknown))"
+  python3 -I -B "$ROOT/tools/install_program.py" --source "$ROOT" --update || fail 'Update not possible'
+  if [[ "$DRY_RUN" == yes ]]; then
+    section 'Services and rules (as they would be after the update)'
+    python3 -B "$ROOT/tools/update_installation.py" --program "$ROOT" --install-root "$INSTALL_ROOT"
+    ok 'Preview only; nothing changed.'
+    exit 0
+  fi
+  confirm 'Replace the program and update the installation now?'
+  python3 -I -B "$ROOT/tools/install_program.py" --source "$ROOT" --update --apply || fail 'Program update failed; the previous program is still in place'
+  exec bash "$INSTALL_ROOT/scripts/update.sh" --after-copy --yes --color "$COLOR"
+fi
+
+if [[ -d "$INSTALL_ROOT/.git" && "$AFTER_COPY" == no ]]; then
+  info "Git checkout: $(git -C "$INSTALL_ROOT" log -1 --format='%h %s' 2>/dev/null || echo unknown)"
+fi
+section 'Plan'
+# The services run code from here as root: it must stay root-owned.
+python3 -I -B "$ROOT/tools/install_program.py" --source "$INSTALL_ROOT" >/dev/null || fail "Program files in $INSTALL_ROOT must be root-owned and not writable by others (use sudo git ...)"
+python3 -B "$ROOT/tools/update_installation.py" --plan || fail 'Services cannot be updated'
+if [[ "$DRY_RUN" == yes ]]; then
+  ok 'Preview only; nothing changed.'
+  exit 0
+fi
+confirm 'Update the installation now?'
+
+section 'Packages'
+mapfile -t wanted < <(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$ROOT/scripts/packages.lst")
+missing=()
+for package in "${wanted[@]}"; do
+  dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'install ok installed' || missing+=("$package")
+done
+if ((${#missing[@]})); then
+  info "Installing missing packages: ${missing[*]}"
+  apt-get update; apt-get install -y "${missing[@]}"
+else
+  ok 'All operating-system packages are installed'
+fi
+info 'Updating Python packages'
+"$VENV/bin/python" -m pip install --quiet -r "$ROOT/requirements.txt"
+
+section 'Services and rules'
+python3 -B "$ROOT/tools/update_installation.py" --apply || fail 'Updating services failed'
+
+if [[ -x /usr/local/bin/apds9306d ]]; then
+  section 'Light sensor'
+  SENSOR_DIR="$ROOT/src/native/apds9306/service"
+  make -C "$SENSOR_DIR" service
+  install -m 0755 "$SENSOR_DIR/apds9306d" /usr/local/bin/apds9306d
+  install -m 0755 "$SENSOR_DIR/apds9306" /usr/local/bin/apds9306
+fi
+
+if [[ -e /usr/local/libexec/sonoscdplayer-shutdown-display ]]; then
+  section 'Boot and shutdown screens'
+  PYTHON="$VENV/bin/python" sh "$ROOT/tools/install_screens.sh"
+fi
+
+section 'Restart'
+systemctl daemon-reload
+for unit in sonoscdplayer.target sonoscdplayer-web.service sonoscdplayer-port80.service apds9306d.service; do
+  systemctl try-restart "$unit" 2>/dev/null || true
+done
+# Units that were enabled before but are not running yet (for example port 80).
+for unit in sonoscdplayer-port80.service; do
+  if systemctl is-enabled --quiet "$unit" 2>/dev/null && ! systemctl is-active --quiet "$unit"; then
+    systemctl start "$unit" || warn "$unit did not start"
+  fi
+done
+ok "Update completed: $(cat "$ROOT/VERSION" 2>/dev/null || echo unknown). Boot screen changes take effect at the next start."

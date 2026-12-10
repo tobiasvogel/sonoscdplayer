@@ -64,12 +64,32 @@ without overwriting an earlier package. The builder uses the same
 Install the extracted package as described in [Setup](../scripts/SETUP.md).
 The checksum detects corruption but is not a cryptographic signature.
 
+## Updating an installation in /opt/sonoscdplayer
+
+Unpack the new software ZIP on the device and run its update script while
+nothing is playing:
+
+```sh
+sudo bash SonosCDPlayer-vX.Y.Z-software/scripts/update.sh --dry-run   # plan only
+sudo bash SonosCDPlayer-vX.Y.Z-software/scripts/update.sh
+```
+
+It replaces the program (the Python environment, `/etc/sonoscdplayer` and the
+CD library in `/var/lib/sonoscdplayer` stay), installs missing packages and
+Python packages, brings the services and polkit rules of the installed
+components up to date (read from the installed files; local drop-ins are kept),
+rebuilds the light sensor helpers and the boot and shutdown screens, and
+restarts the services.
+
+If `/opt/sonoscdplayer` is a Git checkout (for development), update it with
+`sudo git pull` instead and then run `sudo bash /opt/sonoscdplayer/scripts/update.sh`.
+Installations of 0.9.0, which ran from a checkout with the venv in
+`/opt/sonoscdplayer/.venv`, are not updated: install them anew with setup.
+
 ## Updating a legacy checkout
 
 The following historical instructions apply only to devices whose services
-still run directly from a Git checkout. They do not apply to the new
-`/opt/sonoscdplayer` installation. Updating or migrating that installation
-is not yet supported by setup.
+still run directly from a Git checkout outside `/opt/sonoscdplayer`.
 
 For legacy checkouts, an update is a git update plus a restart. Do it while
 nothing is playing.

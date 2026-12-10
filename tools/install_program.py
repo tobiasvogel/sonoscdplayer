@@ -107,7 +107,8 @@ def install_program(source, destination=INSTALL_ROOT, *, apply=False):
                         raise ValueError(f'Root-owned non-writable software required: {path}')
         return f'Using installed program at {destination}'
     if os.path.lexists(destination):
-        raise ValueError(f'Installation already exists at {destination}; updates are not supported yet')
+        raise ValueError(f'Installation already exists at {destination}; '
+                         'update it with scripts/update.sh from the new software')
     if destination.is_relative_to(source) or source.is_relative_to(destination):
         raise ValueError('Source and destination must be separate trees')
     files = program_files(source)
@@ -138,12 +139,82 @@ def install_program(source, destination=INSTALL_ROOT, *, apply=False):
     return f'Installed {len(files)} software files at {destination}'
 
 
+# Kept from the previous program tree on update: the Python environment and
+# build output (splash assembler, compiled helpers). Everything else is replaced.
+PRESERVED = ('.venv', 'build')
+
+
+def update_program(source, destination=INSTALL_ROOT, *, apply=False):
+    """Replace an installed program tree with the software in ``source``.
+
+    Only for trees installed by setup from a release; a Git checkout is
+    updated with git itself. The new tree is staged next to the old one,
+    the Python environment and build output are moved over, then the two
+    trees are swapped; on failure the old tree is put back.
+    """
+    source, destination = Path(source).resolve(), Path(destination)
+    if (not destination.is_absolute() or '..' in destination.parts or
+            destination.is_symlink() or not destination.is_dir()):
+        raise ValueError(f'No installation at {destination}')
+    if source == destination:
+        raise ValueError('Run the update from the new software, not from the installation')
+    if destination.is_relative_to(source) or source.is_relative_to(destination):
+        raise ValueError('Source and destination must be separate trees')
+    if os.path.lexists(destination / '.git'):
+        raise ValueError(f'{destination} is a Git checkout: update it with git pull, '
+                         f'then run {destination}/scripts/update.sh')
+    if not (destination / 'src/sonoscdplayer/player/service.py').is_file():
+        raise ValueError(f'{destination} was not installed by setup; install it anew')
+    for path in (destination, *destination.parents):
+        check_root_directory(path)
+    files = program_files(source)
+    if not apply:
+        return f'Would replace the program at {destination} with {len(files)} software files'
+    if os.geteuid() != 0:
+        raise ValueError('Program update requires root')
+    with tempfile.TemporaryDirectory(prefix='.sonoscdplayer-', dir=destination.parent) as temporary:
+        staging, previous = Path(temporary) / 'program', Path(temporary) / 'previous'
+        staging.mkdir(mode=0o755)
+        for relative in files:
+            original, target = source / relative, staging / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(original, target)
+            os.chown(target, 0, 0)
+            target.chmod(0o755 if original.stat().st_mode & 0o111 else 0o644)
+        for current, _, _ in os.walk(staging):
+            os.chown(current, 0, 0)
+            Path(current).chmod(0o755)
+        moved = []
+        try:
+            for name in PRESERVED:
+                if os.path.lexists(destination / name):
+                    (destination / name).rename(staging / name)
+                    moved.append(name)
+            destination.rename(previous)
+            staging.rename(destination)
+        except BaseException:
+            # Put the old tree and its environment back as they were.
+            if not os.path.lexists(destination) and os.path.lexists(previous):
+                previous.rename(destination)
+            for name in moved:
+                if os.path.lexists(staging / name):
+                    (staging / name).rename(destination / name)
+            raise
+    return f'Replaced the program at {destination} with {len(files)} software files'
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, required=True)
+    parser.add_argument('--update', action='store_true',
+                        help='replace an existing installation (keeps .venv and build/)')
+    parser.add_argument('--destination', type=Path, default=INSTALL_ROOT, help=argparse.SUPPRESS)
     parser.add_argument('--apply', action='store_true')
     args = parser.parse_args(argv)
     try:
+        if args.update:
+            print(update_program(args.source, args.destination, apply=args.apply))
+            return 0
         print(install_program(args.source, apply=args.apply))
     except (OSError, ValueError) as exc:
         parser.exit(1, f'Program installation: {exc}\n')

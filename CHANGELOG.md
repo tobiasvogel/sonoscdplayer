@@ -26,6 +26,13 @@ All notable changes for users of SonosCDPlayer. The version number is in
   asks once whether the wiring is correct (yes, edit, cancel) instead of
   asking for HARDWARE. Headings, questions and the summary are coloured in a
   terminal (`--color always|never` overrides the detection).
+- Updates: `sudo bash <new software>/scripts/update.sh` replaces the program
+  in `/opt/sonoscdplayer` from an unpacked release ZIP and brings packages,
+  Python packages, services, polkit rules, sensor helpers and screens up to
+  date, then restarts the services. Which components are installed is read
+  from the installed files; configuration and CD library are kept. Run from
+  the installation itself (for example after `git pull` in a Git checkout),
+  it only does the second part. `--dry-run` shows the plan.
 - STOP always gets the player out of an error, so it never needs a reboot:
   the player releases its own stream and group (a group that is no longer
   provably its own is only forgotten, Sonos is left as it is), drops the

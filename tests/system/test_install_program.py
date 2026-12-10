@@ -132,6 +132,60 @@ class ProgramInstallationTests(unittest.TestCase):
             program.install_program(self.destination, self.destination)
 
 
+class ProgramUpdateTests(unittest.TestCase):
+    """Replacing an installed release; the environment and build output stay."""
+    setUp = ProgramInstallationTests.setUp
+    write = ProgramInstallationTests.write
+
+    def install_old(self):
+        program.install_program(self.source, self.destination, apply=True)
+        (self.destination / '.venv/bin').mkdir(parents=True)
+        (self.destination / '.venv/bin/python').write_bytes(b'venv')
+        (self.destination / 'build/raspberrypi-utils-x').mkdir(parents=True)
+        (self.destination / 'tools/removed_in_new_version.py').write_bytes(b'old')
+        self.write('VERSION', b'new')
+
+    @unittest.skipUnless(os.geteuid() == 0, 'requires root for actual file installation')
+    def test_update_replaces_program_and_keeps_environment(self):
+        self.install_old()
+        self.assertIn('Would replace', program.update_program(self.source, self.destination))
+        self.assertIn('Replaced', program.update_program(self.source, self.destination, apply=True))
+        self.assertEqual((self.destination / 'VERSION').read_bytes(), b'new')
+        self.assertEqual((self.destination / '.venv/bin/python').read_bytes(), b'venv')
+        self.assertTrue((self.destination / 'build/raspberrypi-utils-x').is_dir())
+        self.assertFalse((self.destination / 'tools/removed_in_new_version.py').exists())
+        self.assertEqual(list(self.base.glob('.sonoscdplayer-*')), [])
+
+    @unittest.skipUnless(os.geteuid() == 0, 'requires root for actual file installation')
+    def test_failed_swap_restores_old_program_and_environment(self):
+        self.install_old()
+        real_rename = Path.rename
+
+        def rename(path, target):
+            if path.name == 'program':
+                raise OSError('swap failed')
+            return real_rename(path, target)
+        with patch.object(Path, 'rename', rename):
+            with self.assertRaisesRegex(OSError, 'swap failed'):
+                program.update_program(self.source, self.destination, apply=True)
+        self.assertEqual((self.destination / 'VERSION').read_bytes(), b'software')
+        self.assertEqual((self.destination / '.venv/bin/python').read_bytes(), b'venv')
+        self.assertTrue((self.destination / 'tools/removed_in_new_version.py').exists())
+        self.assertEqual(list(self.base.glob('.sonoscdplayer-*')), [])
+
+    def test_git_checkout_and_foreign_trees_are_refused(self):
+        self.destination.mkdir()
+        with self.assertRaisesRegex(ValueError, 'not installed by setup'):
+            program.update_program(self.source, self.destination)
+        (self.destination / '.git').mkdir()
+        with self.assertRaisesRegex(ValueError, 'git pull'):
+            program.update_program(self.source, self.destination)
+        with self.assertRaisesRegex(ValueError, 'No installation'):
+            program.update_program(self.source, self.base / 'missing')
+        with self.assertRaisesRegex(ValueError, 'from the new software'):
+            program.update_program(self.destination, self.destination)
+
+
 class PlannedInstallationTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

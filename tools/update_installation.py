@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Bring installed services, polkit rules and helpers in line with the program.
+
+Used by scripts/update.sh after the program in /opt/sonoscdplayer was
+replaced (release) or pulled (Git checkout). Which components are installed
+is read from the installed files themselves: the units and rules present, the
+service account and the options in the ExecStart lines. Nothing is chosen
+anew and the configuration in /etc/sonoscdplayer is never touched.
+
+Each installed file is rendered again from the program and compared:
+unchanged files stay, changed files are replaced, files of a component that
+is already installed but did not exist in the old version are added (for
+example a new polkit rule). Local drop-ins (*.service.d/*.conf) are reported
+and left alone. No changes unless --apply.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / 'src')]
+
+from tools import install_runtime_services as installer  # noqa: E402
+from tools import render_runtime_units as renderer  # noqa: E402
+
+INSTALL_ROOT = Path('/opt/sonoscdplayer')
+SHUTDOWN_HOOK = 'sonoscdplayer-final-screen'
+
+
+def _exec_start(path):
+    match = re.search(r'^ExecStart=(.*)$', path.read_text(encoding='utf-8'), re.MULTILINE)
+    return match.group(1) if match else ''
+
+
+def _directive(path, name):
+    match = re.search(r'^' + re.escape(name) + r'=(.*)$', path.read_text(encoding='utf-8'),
+                      re.MULTILINE)
+    return match.group(1).strip() if match else None
+
+
+def installed_options(unit_dir):
+    """What setup installed, read back from the unit files."""
+    player = unit_dir / installer.UNITS[0]
+    if not player.is_file():
+        raise ValueError(f'No installed player service in {unit_dir}; run setup first')
+    user = _directive(player, 'User')
+    if not user:
+        raise ValueError('Installed player service has no User=')
+    buttons = _exec_start(unit_dir / installer.UNITS[3]) if (unit_dir / installer.UNITS[3]).is_file() else ''
+    oled = _exec_start(unit_dir / installer.UNITS[2]) if (unit_dir / installer.UNITS[2]).is_file() else ''
+    return {
+        'user': user,
+        'power_actions': '--power-actions' in buttons.split(),
+        'drive_activity_events': '--drive-activity-events' in buttons.split(),
+        'connect_gestures': '--connect-gestures' in buttons.split(),
+        'network_setup': '--ui-network-setup' in oled.split(),
+        'web': (unit_dir / installer.WEB).is_file(),
+        'early_led': (unit_dir / installer.UNITS[4]).is_file(),
+        'sensor': (unit_dir / installer.SENSOR).is_file(),
+        'shutdown_units': all((unit_dir / name).is_file() for name in installer.SHUTDOWN_UNITS),
+    }
+
+
+def desired_files(program, install_root, options, *, unit_dir, polkit_dir, avahi_dir, hook_dir):
+    """(content, target, mode) for every file the installed components need."""
+    rendered = renderer.render(program / 'systemd', checkout=install_root / 'src',
+                               python_venv=install_root / '.venv/bin/python',
+                               user=options['user'],
+                               power_actions=options['power_actions'],
+                               drive_activity_events=options['drive_activity_events'],
+                               connect_gestures=options['connect_gestures'],
+                               network_setup=options['network_setup'])
+    names = list(installer.UNITS[:4]) + list(installer.RULES)
+    if options['early_led']:
+        names.append(installer.UNITS[4])
+    if options['web']:
+        names += [installer.WEB, *installer.WEB_EXTRAS]
+    files = []
+    for name in names:
+        if name not in rendered:
+            continue          # an option that is off renders no rule
+        target = (unit_dir if name.endswith('.service') else polkit_dir) / name
+        files.append((rendered[name].encode('utf-8'), target, 0o644))
+    files.append(((program / 'systemd' / installer.TARGET).read_bytes(),
+                  unit_dir / installer.TARGET, 0o644))
+    if options['shutdown_units']:
+        for name in installer.SHUTDOWN_UNITS:
+            files.append(((program / 'systemd' / name).read_bytes(), unit_dir / name, 0o644))
+    if options['sensor']:
+        source = program / 'src/native/apds9306/service' / installer.SENSOR
+        files.append((source.read_bytes(), unit_dir / installer.SENSOR, 0o644))
+    if options['web'] and avahi_dir.is_dir():
+        source = program / 'systemd/avahi' / installer.AVAHI_SERVICE
+        files.append((source.read_bytes(), avahi_dir / installer.AVAHI_SERVICE, 0o644))
+    hook = hook_dir / SHUTDOWN_HOOK
+    # The script version of the hook is copied by setup; a compiled (ELF) hook
+    # is rebuilt by install_screens.sh instead.
+    if hook.is_file() and not hook.read_bytes().startswith(b'\x7fELF'):
+        source = program / 'systemd/sonoscdplayer-final-shutdown-hook'
+        files.append((source.read_bytes(), hook, 0o755))
+    for content, target, _ in files:
+        if b'@SONOSCDPLAYER_' in content:
+            raise ValueError(f'Unrendered placeholder for {target}')
+    return files
+
+
+def plan(files):
+    """Split into new, changed and unchanged; refuse symlinks."""
+    result = {'new': [], 'changed': [], 'unchanged': [], 'dropins': []}
+    for content, target, mode in files:
+        if target.is_symlink():
+            raise ValueError(f'Refusing symlink: {target}')
+        if not target.exists():
+            result['new'].append((content, target, mode))
+        elif target.read_bytes() != content:
+            result['changed'].append((content, target, mode))
+        else:
+            result['unchanged'].append((content, target, mode))
+        dropins = target.parent / (target.name + '.d')
+        if target.suffix == '.service' and dropins.is_dir() and list(dropins.glob('*.conf')):
+            result['dropins'].append(dropins)
+    return result
+
+
+def write(content, target, mode):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix='.' + target.name + '.', dir=target.parent)
+    try:
+        with os.fdopen(fd, 'wb') as output:
+            output.write(content)
+            output.flush()
+            os.fsync(output.fileno())
+        os.chmod(temporary, mode)
+        os.replace(temporary, target)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+
+
+def main(argv=None, *, run=subprocess.run):
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--program', type=Path, default=ROOT,
+                        help='software whose templates are used (default: this program)')
+    parser.add_argument('--install-root', type=Path, default=INSTALL_ROOT)
+    parser.add_argument('--unit-dir', type=Path, default=Path('/etc/systemd/system'))
+    parser.add_argument('--polkit-dir', type=Path, default=Path('/etc/polkit-1/rules.d'))
+    parser.add_argument('--avahi-dir', type=Path, default=Path('/etc/avahi/services'))
+    parser.add_argument('--hook-dir', type=Path, default=Path('/usr/lib/systemd/system-shutdown'))
+    parser.add_argument('--apply', action='store_true')
+    parser.add_argument('--plan', action='store_true', help=argparse.SUPPRESS)  # update.sh: plan only
+    args = parser.parse_args(argv)
+    try:
+        options = installed_options(args.unit_dir)
+        files = desired_files(args.program, args.install_root, options,
+                              unit_dir=args.unit_dir, polkit_dir=args.polkit_dir,
+                              avahi_dir=args.avahi_dir, hook_dir=args.hook_dir)
+        result = plan(files)
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f'Update of services: {exc}\n')
+    enabled = ', '.join(key.replace('_', ' ') for key, value in options.items()
+                        if value is True) or 'core services only'
+    print(f'Installed components: {enabled}; service account {options["user"]}')
+    for label, key in (('New', 'new'), ('Changed', 'changed')):
+        for _, target, _ in result[key]:
+            print(f'{label}: {target}')
+    print(f'Unchanged: {len(result["unchanged"])} file(s)')
+    for directory in result['dropins']:
+        print(f'Note: local drop-ins in {directory} are kept as they are')
+    if not args.apply:
+        if not args.plan:
+            print('Preview only; no changes made.')
+        return 0
+    if os.geteuid() != 0:
+        parser.error('--apply requires root')
+    for content, target, mode in result['new'] + result['changed']:
+        write(content, target, mode)
+    if result['new'] or result['changed']:
+        run(['systemctl', 'daemon-reload'], check=True)
+    # A unit added to an enabled web client (for example port 80) is enabled too.
+    new_units = [target.name for _, target, _ in result['new']
+                 if target.parent == args.unit_dir and target.suffix == '.service'
+                 and '@' not in target.name]
+    if new_units and options['web'] and run(
+            ['systemctl', 'is-enabled', '--quiet', installer.WEB], check=False).returncode == 0:
+        run(['systemctl', 'enable', *new_units], check=True)
+    print(f'Services updated: {len(result["new"])} new, {len(result["changed"])} changed.')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
