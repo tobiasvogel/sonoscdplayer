@@ -197,7 +197,24 @@ class InstallScreensTests(unittest.TestCase):
         self.assertNotIn('other-vendor-hook', out)
         self.assertIn('would rebuild the experimental exitrd', out)
 
+    def test_finds_the_assembler_that_setup_prepared(self):
+        build = ROOT / 'build'
+        if list(build.glob('raspberrypi-utils-*')):
+            self.skipTest('a real prepared assembler exists in this checkout')
+        tool = build / 'raspberrypi-utils-test/splashasm/splash_assembler.py'
+        tool.parent.mkdir(parents=True)
+        self.addCleanup(lambda: __import__('shutil').rmtree(build / 'raspberrypi-utils-test'))
+        tool.write_text('# fake\n')
+        with tempfile.TemporaryDirectory() as directory:
+            _, env = self.fake_system(directory, installed=False, splash_tool=False)
+            result = self.run_script(env, '--dry-run')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(str(tool), result.stdout)
+        self.assertIn('+splash_screen=display.bin', result.stdout)
+
     def test_without_splash_tool_only_pins_are_set(self):
+        if list((ROOT / 'build').glob('raspberrypi-utils-*')):
+            self.skipTest('a real prepared assembler exists in this checkout')
         with tempfile.TemporaryDirectory() as directory:
             _, env = self.fake_system(directory, installed=False, splash_tool=False)
             result = self.run_script(env, '--dry-run')

@@ -51,7 +51,9 @@ is_elf() {
 }
 
 find_assembler() {
+    # Setup prepares the pinned upstream copy in build/ (prepare_splash_assembler.sh).
     for candidate in "${SPLASH_ASSEMBLER:-}" \
+            "$ROOT"/build/raspberrypi-utils-*/splashasm/splash_assembler.py \
             "$HOME/src/utils/splashasm/splash_assembler.py" \
             "$HOME/utils/splashasm/splash_assembler.py"; do
         if [ -n "$candidate" ] && [ -f "$candidate" ]; then
