@@ -736,6 +736,27 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                             reply = response(controller, ok=False, error=str(exc))
                     publisher.publish(controller, power)
                     return reply
+                if isinstance(request, dict) and request.get('command') == 'library-import':
+                    # The archive was staged by the web service; read it on the executor.
+                    if metadata_worker is None:
+                        reply = response(controller, ok=False, error='metadata unavailable')
+                    else:
+                        try:
+                            if set(request) != {'command', 'upload_id'}:
+                                raise ValueError('invalid import request')
+                            mode = getattr(getattr(controller, 'state', None), 'mode', None)
+                            if (mode != Mode.STOPPED or getattr(controller, 'owned_url', None) or
+                                    getattr(controller, '_joined', False) or
+                                    getattr(controller, '_group_uncertain', False)):
+                                raise ValueError('stop playback and finish group cleanup first')
+                            seq = metadata_worker.enqueue_library_import(request['upload_id'])
+                            reply = response(controller, ok=True)
+                            reply['queued'] = True
+                            reply['import_seq'] = seq
+                        except (ValueError, RuntimeError, TypeError, KeyError) as exc:
+                            reply = response(controller, ok=False, error=str(exc))
+                    publisher.publish(controller, power)
+                    return reply
                 if isinstance(request, dict) and request.get('command') == 'library-manage':
                     # Only scheduling and validation on the serialized player worker.
                     if metadata_worker is None:

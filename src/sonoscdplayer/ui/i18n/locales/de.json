@@ -562,5 +562,20 @@
   "web.display_backup.failed": "Der letzte Versuch ist fehlgeschlagen; Details im Journal.",
   "web.display_backup.unavailable": "Status nicht verfügbar.",
   "web.api.display_backup_busy": "Zuerst die Wiedergabe stoppen.",
-  "web.api.display_backup_unavailable": "Nicht möglich: keine gespeicherte Displaykonfiguration oder keine Berechtigung."
+  "web.api.display_backup_unavailable": "Nicht möglich: keine gespeicherte Displaykonfiguration oder keine Berechtigung.",
+  "web.library_transfer.title": "Sichern und übertragen",
+  "web.library_transfer.help": "Der Export speichert alle CDs mit Handeinträgen und Covern in einer ZIP-Datei. Beim Import ersetzt jede CD aus der Datei den Eintrag derselben CD auf dem Gerät; andere CDs bleiben unverändert. Für den Import die CD auswerfen und die Wiedergabe stoppen.",
+  "web.library_transfer.export": "Bibliothek exportieren",
+  "web.library_transfer.import": "Bibliothek importieren …",
+  "web.library_transfer.confirm": "„{name}“ importieren? CDs aus der Datei ersetzen die Einträge derselben CDs auf dem Gerät, auch von Hand korrigierte.",
+  "web.library_transfer.uploading": "Datei wird hochgeladen …",
+  "web.library_transfer.running": "Import läuft …",
+  "web.library_transfer.done": "Import abgeschlossen: {count} CDs und {covers} Cover übernommen, {skipped} Cover wegen des Speicherlimits ausgelassen.",
+  "web.library_transfer.failed": "Import fehlgeschlagen.",
+  "web.api.library_export_failed": "Export fehlgeschlagen.",
+  "web.api.library_archive_required": "Bitte eine ZIP-Datei auswählen.",
+  "web.api.library_archive_size": "Datei leer, unvollständig oder grösser als 512 MB.",
+  "web.api.library_import_rejected": "Import nicht möglich: CD auswerfen, Wiedergabe stoppen und laufende Änderungen abwarten.",
+  "metadata.error.library_import_invalid": "Die Datei ist keine gültige Bibliothek-Sicherung von SonosCDPlayer.",
+  "metadata.error.library_import_failed": "Import fehlgeschlagen; Bibliothek neu laden"
 }

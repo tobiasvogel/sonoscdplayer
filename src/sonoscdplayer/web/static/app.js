@@ -1357,10 +1357,57 @@
     $('#library-prev').disabled = offset <= 0;
     $('#library-next').disabled = offset + entries.length >= total || !entries.length;
   }
+  // Export downloads a ZIP; import hands it to the player (CD ejected, playback stopped).
+  let libraryImportPending = false;
+  let libraryImportSeq = 0;
+  $('#library-import').addEventListener('click', () => {
+    if (!libraryImportPending) $('#library-import-file').click();
+  });
+  $('#library-import-file').addEventListener('change', async event => {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = '';
+    if (!file || libraryImportPending ||
+        !window.confirm(tr('web.library_transfer.confirm', {name: file.name}))) return;
+    libraryImportPending = 'uploading';
+    $('#library-import').disabled = true;
+    $('#library-transfer-status').textContent = tr('web.library_transfer.uploading');
+    try {
+      const response = await fetch('/api/library/import', {
+        method: 'POST', cache: 'no-store', body: file,
+        headers: {'Content-Type': 'application/zip'}});
+      const body = await response.json();
+      if (!response.ok || body.ok === false) throw new Error(body.error || `HTTP ${response.status}`);
+      // Only a result newer than the accepted job's sequence belongs to this file.
+      libraryImportSeq = Number.isInteger(body.seq) ? body.seq : 0;
+      libraryImportPending = 'running';
+      $('#library-transfer-status').textContent = tr('web.library_transfer.running');
+    } catch (error) {
+      libraryImportPending = false;
+      $('#library-import').disabled = false;
+      $('#library-transfer-status').textContent = error.message;
+    }
+  });
   async function pollLibrary() {
     try {
       const reply = await request('/api/library');
       const data = reply.library || {};
+
+      const transfer = data.transfer || {};
+      if (Number.isInteger(transfer.seq)) {
+        if (libraryImportPending === 'running' && transfer.seq > libraryImportSeq && (transfer.status === 'ready' || transfer.status === 'error')) {
+          libraryImportPending = false;
+          $('#library-import').disabled = false;
+          $('#library-transfer-status').textContent = transfer.status === 'error' ?
+            (transfer.error || tr('web.library_transfer.failed')) :
+            tr('web.library_transfer.done', {count: transfer.imported_count || 0,
+              covers: transfer.cover_count || 0, skipped: transfer.skipped_covers || 0});
+          if (transfer.status === 'ready') {
+            requestLibraryMaintenance('stats');
+            await runLibraryQuery(libraryQuery, 0);
+            return;
+          }
+        }
+      }
 
       const maintenance = data.maintenance || {};
       if (Number.isInteger(maintenance.seq) && maintenance.seq > libraryMaintenanceSeq) {

@@ -83,6 +83,22 @@ def _maintenance(raw):
             'seq': seq if type(seq) is int and 0 <= seq <= 1_000_000_000 else 0,
             'changed_count': changed if type(changed) is int and 0 <= changed <= 1000000 else 0,
             'stats': public_stats, 'error': clean_text(raw.get('error'), 100)}
+def _transfer(raw):
+    """Result of the last library import; counts and a known error key only."""
+    if type(raw) is not dict:
+        raw = {}
+    status = raw.get('status')
+    if status not in ('idle', 'working', 'ready', 'error'):
+        status = 'idle'
+    def count(key):
+        value = raw.get(key)
+        return value if type(value) is int and 0 <= value <= 1_000_000 else 0
+    seq = raw.get('seq')
+    return {'status': status, 'seq': seq if type(seq) is int and 0 <= seq <= 1_000_000_000 else 0,
+            'imported_count': count('imported_count'), 'cover_count': count('cover_count'),
+            'skipped_covers': count('skipped_covers'), 'error': clean_text(raw.get('error'), 100)}
+
+
 def public_library(response):
     if type(response) is not dict or response.get('ok') is not True:
         raise ValueError('library unavailable')
@@ -111,4 +127,5 @@ def public_library(response):
             'detail': _entry(detail, detail=True) if detail is not None else None,
             'error': clean_text(raw.get('error'), 100),
             'manage': _manage(raw.get('manage')),
-            'maintenance': _maintenance(raw.get('maintenance'))}}
+            'maintenance': _maintenance(raw.get('maintenance')),
+            'transfer': _transfer(raw.get('transfer'))}}

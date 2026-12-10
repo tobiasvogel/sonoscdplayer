@@ -30,6 +30,7 @@ from sonoscdplayer.metadata.manual_cover import ManualCoverWorkflow, DEFAULT_STA
 from sonoscdplayer.metadata.library_index import LibraryWorkflow
 from sonoscdplayer.metadata.library_manage import LibraryManageWorkflow
 from sonoscdplayer.metadata.library_maintenance import LibraryMaintenanceWorkflow
+from sonoscdplayer.metadata.library_transfer import LibraryTransferWorkflow, DEFAULT_IMPORT_STAGING
 
 
 def gnudb_settings_from_config(metadata):
@@ -295,7 +296,7 @@ def _safe_result(toc, cdtext=None, *, cache, cover_cache, cover_policy, online, 
     return apply_edits(snapshot, edits)
 
 
-class MetadataWorker(LibraryMaintenanceWorkflow, LibraryManageWorkflow, LibraryWorkflow, ManualCoverWorkflow, ReleaseWorkflow):
+class MetadataWorker(LibraryTransferWorkflow, LibraryMaintenanceWorkflow, LibraryManageWorkflow, LibraryWorkflow, ManualCoverWorkflow, ReleaseWorkflow):
     """One in-flight metadata job. Stale completions can never change display."""
 
     def __init__(self, *, cache_path=DEFAULT_DB_PATH, cover_dir=DEFAULT_COVER_DIR,
@@ -307,7 +308,8 @@ class MetadataWorker(LibraryMaintenanceWorkflow, LibraryManageWorkflow, LibraryW
                  gnudb_enabled=False, gnudb_timeout=5,
                  gnudb_query=query_gnudb, gnudb_read=read_gnudb,
                  gnudb_endpoint=GNUDB_ENDPOINT, gnudb_contact_email='',
-                 cover_staging_dir=DEFAULT_STAGING):
+                 cover_staging_dir=DEFAULT_STAGING,
+                 import_staging_dir=DEFAULT_IMPORT_STAGING):
         self._cache = DiscCache(cache_path)
         self._manual = ManualEdits(cache_path)
         self._edit_jobs = []
@@ -317,6 +319,7 @@ class MetadataWorker(LibraryMaintenanceWorkflow, LibraryManageWorkflow, LibraryW
         self._init_library(cache_path, cover_dir)
         self._init_library_manage(cache_path)
         self._init_library_maintenance(cache_path, cover_dir, ui_path)
+        self._init_library_transfer(cache_path, cover_dir, ui_path, import_staging_dir)
         self._policy = matching_policy or MatchingPolicy()
         self._cover_policy = read_cover_preferences(
             ui_path, state_dir=cover_state_dir).download_policy(
@@ -480,6 +483,7 @@ class MetadataWorker(LibraryMaintenanceWorkflow, LibraryManageWorkflow, LibraryW
         self._poll_library()
         self._poll_library_manage()
         self._poll_library_maintenance()
+        self._poll_library_transfer()
         covered = self._poll_manual_covers()
         edited = self._consume_edits() or covered or reset_changed
         edited = self._poll_releases(toc) or edited

@@ -77,6 +77,30 @@ is intentional: it is a read-only music dashboard plus a separate management
 area. The command API stays available to third-party integrations and a future
 opt-in web player.
 
+## CD library backup
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/library/export` | The whole CD library as one ZIP file (read-only; the player is not contacted) |
+| `POST` | `/api/library/import` | Upload such a ZIP file (`Content-Type: application/zip`, at most 512 MB) |
+
+The ZIP holds `library.json` (format `sonoscdplayer-library`, version 1: per CD
+the disc ID and TOC, the stored CD metadata, the chosen MusicBrainz release and
+the manual corrections) and the covers of these CDs under `covers/`. The web
+service only stores an upload; the player validates the complete file before it
+writes anything. Every CD in the file then replaces the entry for the same CD on
+the device, manual corrections included; other CDs stay unchanged. Covers are
+taken over as long as they fit the cover budget, manual covers first.
+
+Import needs an ejected CD and stopped playback; otherwise it answers 409. A
+202 reply carries `seq`; the result appears in `GET /api/library` under
+`library.transfer` once its `seq` is larger (`status` `ready` with
+`imported_count`, `cover_count`, `skipped_covers`, or `error`).
+
+Without the web client, the same file can be written on the device with
+`python3 -m sonoscdplayer.metadata.library_transfer --output library.zip`
+(run from `src/` as the service account or root; read-only).
+
 ## After a display switch
 
 | Method | Path | Description |

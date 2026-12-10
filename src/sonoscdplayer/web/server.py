@@ -12,7 +12,10 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
+import tempfile
 import threading
+import time
 from urllib.parse import urlsplit, parse_qs
 
 from .player_client import PlayerClient, PlayerUnavailable, command_payload, metadata_edit_payload, release_payload, cover_payload, library_payload, library_manage_payload, library_maintenance_payload
@@ -22,6 +25,8 @@ from sonoscdplayer.metadata.cover_preferences import read_cover_preferences
 from .cover_storage import cover_storage_snapshot
 from .cover_file import read_player_cover
 from . import display_backup
+from .library_upload import stage_archive, discard_archive
+from sonoscdplayer.metadata import library_transfer
 from .http_server import BoundedHTTPServer
 from .state import WebPreferences
 from .dashboard_projection import public_dashboard, public_release_detail
@@ -140,6 +145,56 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
             self.end_headers()
             self.wfile.write(data)
 
+        def _library_export(self):
+            # Built in a temporary file: covers may add up to the cover budget.
+            try:
+                with tempfile.TemporaryFile() as archive:
+                    library_transfer.export_installed(archive)
+                    size = archive.tell()
+                    archive.seek(0)
+                    name = time.strftime('sonoscdplayer-library-%Y-%m-%d.zip')
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/zip')
+                    self.send_header('Content-Disposition', f'attachment; filename="{name}"')
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('X-Content-Type-Options', 'nosniff')
+                    self.send_header('Content-Length', str(size))
+                    self.end_headers()
+                    shutil.copyfileobj(archive, self.wfile, 1024 * 1024)
+            except (OSError, ValueError):
+                return self._json(503, {'ok': False, 'error': 'web.api.library_export_failed'})
+
+        def _library_import(self):
+            if self.headers.get_content_type() not in ('application/zip', 'application/octet-stream',
+                                                       'application/x-zip-compressed'):
+                return self._json(415, {'ok': False, 'error': 'web.api.library_archive_required'})
+            try:
+                size = int(self.headers.get('Content-Length', '-1'))
+            except ValueError:
+                size = -1
+            if not 0 < size <= library_transfer.MAX_ARCHIVE_BYTES:
+                return self._json(413, {'ok': False, 'error': 'web.api.library_archive_size'})
+            upload_id = None
+            accepted = False
+            try:
+                self.connection.settimeout(60)
+                upload_id = stage_archive(self.rfile, size, preferences.path.parent)
+                result = player.request({'command': 'library-import', 'upload_id': upload_id},
+                                        timeout=10)
+                accepted = bool(result.get('ok'))
+                if not accepted:
+                    return self._json(409, {'ok': False, 'error': 'web.api.library_import_rejected'})
+                seq = result.get('import_seq')
+                return self._json(202, {'ok': True, 'queued': True,
+                                        'seq': seq if type(seq) is int and seq >= 0 else None})
+            except (ValueError, OSError, TimeoutError):
+                return self._json(400, {'ok': False, 'error': 'web.api.library_archive_size'})
+            except PlayerUnavailable:
+                return self._json(503, {'ok': False, 'error': 'web.api.outcome_unknown'})
+            finally:
+                if upload_id and not accepted:
+                    discard_archive(preferences.path.parent, upload_id)
+
         def _display_backup(self, action):
             # Restoring rebuilds the screens and powers off: never during playback.
             if action == 'restore':
@@ -188,6 +243,8 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
                 return self._json(200, {'ok': True, 'values': values})
             if path == '/api/theme':
                 return self._json(200, {'theme': preferences.read()})
+            if path == '/api/library/export':
+                return self._library_export()
             if path == '/api/display-backup':
                 return self._json(200, display_backup.snapshot())
             if path == '/api/status':
@@ -216,7 +273,7 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
                     library = info['library']
                     library['error'] = metadata_error_message(
                         preferences.path.parent, library.get('error'))
-                    for section in ('manage', 'maintenance'):
+                    for section in ('manage', 'maintenance', 'transfer'):
                         data = library.get(section)
                         if isinstance(data, dict):
                             data['error'] = metadata_error_message(
@@ -274,7 +331,8 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
                             '/api/library/manage', '/api/library/maintenance',
                             '/api/settings/playback', '/api/settings/language',
                             '/api/settings/cover', '/api/settings/input',
-                            '/api/display-backup/restore', '/api/display-backup/keep'):
+                            '/api/display-backup/restore', '/api/display-backup/keep',
+                            '/api/library/import'):
                 return self._json(404, {'error': 'web.api.not_found'})
             if not allowed_browser_write(self.headers):
                 return self._json(403, {'error': 'web.api.cross_origin'})
@@ -307,6 +365,8 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
                 finally:
                     if upload_id and not accepted:
                         discard_upload(preferences.path.parent, upload_id)
+            if path == '/api/library/import':
+                return self._library_import()
             if path.startswith('/api/display-backup/'):
                 return self._display_backup(path.rsplit('/', 1)[1])
             if self.headers.get_content_type() != 'application/json':

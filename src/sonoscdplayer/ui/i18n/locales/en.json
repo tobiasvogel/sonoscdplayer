@@ -562,5 +562,20 @@
   "web.display_backup.failed": "The last attempt failed; see the journal for details.",
   "web.display_backup.unavailable": "Status unavailable.",
   "web.api.display_backup_busy": "Stop playback first.",
-  "web.api.display_backup_unavailable": "Not possible: no saved display configuration or no permission."
+  "web.api.display_backup_unavailable": "Not possible: no saved display configuration or no permission.",
+  "web.library_transfer.title": "Back up and transfer",
+  "web.library_transfer.help": "Export saves all CDs with manual corrections and covers in one ZIP file. On import, every CD in the file replaces the entry for the same CD on the device; other CDs stay unchanged. Eject the CD and stop playback before importing.",
+  "web.library_transfer.export": "Export library",
+  "web.library_transfer.import": "Import library …",
+  "web.library_transfer.confirm": "Import “{name}”? CDs in the file replace the entries for the same CDs on the device, including manually corrected ones.",
+  "web.library_transfer.uploading": "Uploading file …",
+  "web.library_transfer.running": "Importing …",
+  "web.library_transfer.done": "Import finished: {count} CDs and {covers} covers taken over, {skipped} covers left out because of the storage limit.",
+  "web.library_transfer.failed": "Import failed.",
+  "web.api.library_export_failed": "Export failed.",
+  "web.api.library_archive_required": "Please choose a ZIP file.",
+  "web.api.library_archive_size": "File empty, incomplete or larger than 512 MB.",
+  "web.api.library_import_rejected": "Import not possible: eject the CD, stop playback and wait for pending changes.",
+  "metadata.error.library_import_invalid": "The file is not a valid SonosCDPlayer library backup.",
+  "metadata.error.library_import_failed": "Import failed; reload the library"
 }
