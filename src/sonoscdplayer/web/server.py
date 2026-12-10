@@ -182,18 +182,21 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
                 result = player.request({'command': 'library-import', 'upload_id': upload_id},
                                         timeout=10)
                 accepted = bool(result.get('ok'))
-                if not accepted:
-                    return self._json(409, {'ok': False, 'error': 'web.api.library_import_rejected'})
-                seq = result.get('import_seq')
-                return self._json(202, {'ok': True, 'queued': True,
-                                        'seq': seq if type(seq) is int and seq >= 0 else None})
+                if accepted:
+                    seq = result.get('import_seq')
+                    reply = (202, {'ok': True, 'queued': True,
+                                   'seq': seq if type(seq) is int and seq >= 0 else None})
+                else:
+                    reply = (409, {'ok': False, 'error': 'web.api.library_import_rejected'})
             except (ValueError, OSError, TimeoutError):
-                return self._json(400, {'ok': False, 'error': 'web.api.library_archive_size'})
+                reply = (400, {'ok': False, 'error': 'web.api.library_archive_size'})
             except PlayerUnavailable:
-                return self._json(503, {'ok': False, 'error': 'web.api.outcome_unknown'})
+                reply = (503, {'ok': False, 'error': 'web.api.outcome_unknown'})
             finally:
+                # Clean up before replying: a client may act on the reply at once.
                 if upload_id and not accepted:
                     discard_archive(preferences.path.parent, upload_id)
+            return self._json(*reply)
 
         def _display_backup(self, action):
             # Restoring rebuilds the screens and powers off: never during playback.
