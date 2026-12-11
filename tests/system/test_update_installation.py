@@ -179,6 +179,24 @@ class UpdateInstallationTests(unittest.TestCase):
         self.assertIs(parsed['display']['ambient_auto'], True)
         self.assertIs(parsed['led_outputs']['ambient']['enabled'], True)
 
+    def test_start_buffer_switch_keeps_the_rest(self):
+        import tomllib
+        player = self.units.parent / 'player.toml'
+        original = (ROOT / 'config/player.example.toml').read_text(encoding='utf-8')
+        player.write_text(original, encoding='utf-8')
+        with mock.patch('sys.stdout'):
+            self.assertEqual(update.main(['--start-buffer', 'yes', str(player)]), 0)
+        new = player.read_text(encoding='utf-8')
+        self.assertIs(tomllib.loads(new)['audio_startup']['start_buffer'], True)
+        self.assertEqual(sum(a != b for a, b in zip(original.splitlines(), new.splitlines())), 1)
+        self.assertFalse(update.set_player_values(player, {('audio_startup', 'start_buffer'): True}))
+        with mock.patch('sys.stdout'):
+            update.main(['--start-buffer', 'no', str(player)])
+        self.assertIs(tomllib.loads(player.read_text(encoding='utf-8'))['audio_startup']['start_buffer'],
+                      False)
+        with self.assertRaises(SystemExit), mock.patch('sys.stderr'):
+            update.main(['--start-buffer', 'maybe', str(player)])
+
     def test_no_installation_is_refused(self):
         (self.units / installer.UNITS[0]).unlink()
         with self.assertRaisesRegex(ValueError, 'run setup first'):

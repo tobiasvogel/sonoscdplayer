@@ -17,6 +17,7 @@ from collections import deque
 from sonoscdplayer.system import config_paths
 import re
 from contextlib import nullcontext
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import subprocess
 import threading
@@ -75,7 +76,7 @@ class TrackStream:
     read again or another track is requested.
     """
 
-    def __init__(self, expected: int, capacity: int, command: list[str], write_timeout: float = 30, initial_prebuffer_ms: int = 0, ring: PCMRing | None = None, start_offset: int = 0, probe_cache: ProbeCache | None = None):
+    def __init__(self, expected: int, capacity: int, command: list[str], write_timeout: float = 30, initial_prebuffer_ms: int = 0, ring: PCMRing | None = None, start_offset: int = 0, probe_cache: ProbeCache | None = None, preloaded: bytes = b''):
         if expected < 1 or expected % 4 or expected > (2**32 - 37):
             raise ValueError('Invalid WAV PCM size')
         self.expected = expected
@@ -90,6 +91,16 @@ class TrackStream:
         if type(start_offset) is not int or not 0 <= start_offset < expected or start_offset % SECTOR:
             raise ValueError('start_offset must be a sector boundary inside track')
         self.start_offset = start_offset
+        # Start buffer: the beginning of the track, read before PLAY. It goes
+        # into the ring at once; the CD reader continues where it ends.
+        if type(preloaded) is not bytes:
+            raise ValueError('preloaded PCM must be bytes')
+        preloaded = preloaded[:expected]
+        if preloaded and (start_offset or (len(preloaded) < expected and len(preloaded) % SECTOR)
+                          or len(preloaded) > ring_capacity):
+            raise ValueError('preloaded PCM must start the track, end on a sector and fit the ring')
+        self.preloaded = preloaded
+        self.reader_offset = start_offset + len(preloaded)
         self.command = list(command)
         self.write_timeout = write_timeout
         if type(initial_prebuffer_ms) is not int or not 0 <= initial_prebuffer_ms <= 30000:
@@ -221,12 +232,40 @@ class TrackStream:
         self.log('READER cancellation requested: disconnected orphan')
 
     def _produce(self):
+        if self.preloaded and not self._write_preloaded():
+            return
         # A replay generation must acquire the same lock as motor keep-alive.
         # The reader owns it until its subprocess has fully exited.
         device = self.command[self.command.index('-d') + 1] if '-d' in self.command else None
         # Unit-test synthetic producers have no optical drive to coordinate.
         with (drive_lock(device) if device is not None else nullcontext()):
             self._produce_locked()
+
+    def _write_preloaded(self):
+        """Put the start buffer into the ring; False if nothing is left to read."""
+        data, self.preloaded = self.preloaded, b''
+        try:
+            for start in range(0, len(data), CHUNK):
+                block = data[start:start + CHUNK]
+                if self.probe_cache is not None:
+                    self.probe_cache.capture(self.written, block)
+                self.ring.write(block, timeout=self.write_timeout)
+                self.written += len(block)
+        except Exception as exc:
+            # Nothing was read from the CD yet; the track cannot continue.
+            err = f'{type(exc).__name__}: {exc}'
+            self.log(f'READER end written={self.written}/{self.expected} error={err}')
+            self.error = err
+            self.ring.finish(error=err)
+            return False
+        self._startup_ready_sent = True
+        self.log(f'START_BUFFER bytes={len(data)}')
+        self.log(f'STARTUP_PCM_READY bytes={len(data)}')
+        if self.written >= self.expected:
+            self.log(f'READER end written={self.written}/{self.expected} error=None')
+            self.ring.finish(error=None)
+            return False
+        return True
 
     # cdparanoia sometimes exits at once without any PCM, e.g. right after
     # the previous reader was stopped in the middle of a hard-to-read spot.
@@ -265,7 +304,7 @@ class TrackStream:
         messages = deque(maxlen=5)
         drain = None
         try:
-            proc = subprocess.Popen(sector_replay_command(self.command, self.start_offset), stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
+            proc = subprocess.Popen(sector_replay_command(self.command, self.reader_offset), stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
             if getattr(proc, 'stderr', None) is not None:
                 drain = threading.Thread(target=_keep_last_lines, args=(proc.stderr, messages),
                                          daemon=True, name='cd-reader-messages')
@@ -283,7 +322,7 @@ class TrackStream:
                 if not block:
                     if self._cancel.is_set():
                         raise IOError('reader cancelled after client disconnect')
-                    if self.written == self.start_offset:
+                    if self.written == self.reader_offset:
                         raise EmptyRead(_exit_summary(proc, drain, messages))
                     raise IOError(f'Short PCM stream {self.written}/{self.expected}'
                                   f' ({_exit_summary(proc, drain, messages)})')
@@ -296,9 +335,9 @@ class TrackStream:
                     self.probe_cache.capture(self.written, block)
                 self.ring.write(block, timeout=self.write_timeout)
                 self.written += len(block)
-                if not self._startup_ready_sent and self.written - self.start_offset >= min(CHUNK, self.expected - self.start_offset):
+                if not self._startup_ready_sent and self.written - self.reader_offset >= min(CHUNK, self.expected - self.reader_offset):
                     self._startup_ready_sent = True
-                    self.log(f'STARTUP_PCM_READY bytes={self.written - self.start_offset}')
+                    self.log(f'STARTUP_PCM_READY bytes={self.written - self.reader_offset}')
             rc = proc.wait(timeout=15)
             if rc != 0:
                 raise IOError(f'cdparanoia returned {rc}')
@@ -364,6 +403,34 @@ def read_exact(stream, size: int, *, cancelled=None) -> bytes:
         if cancelled is not None and cancelled():
             break
     return b''.join(parts)
+
+
+def take_start_buffer(path, expected: int, ring_capacity: int) -> bytes:
+    """Read and remove the start buffer file; b'' if there is none or it is unusable.
+
+    The file is removed in any case, so its RAM (/run) is not held twice.
+    An unusable buffer only means a start as without one.
+    """
+    if not path:
+        return b''
+    path = Path(path)
+    try:
+        if path.is_symlink() or not path.is_file():
+            return b''
+        size = path.stat().st_size
+        usable = (0 < min(size, expected) <= ring_capacity
+                  and (size % SECTOR == 0 or size >= expected))
+        data = path.read_bytes()[:expected] if usable else b''
+    except OSError:
+        data = b''
+    finally:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+    if not data:
+        print('START_BUFFER unusable; reading from the CD as usual', flush=True)
+    return data
 
 
 def sector_replay_command(command: list[str], start_offset: int) -> list[str]:
@@ -990,6 +1057,8 @@ def main():
     p.add_argument('--cover', default=None, help='cached album-art JPEG to offer Sonos under /cover/<name>')
     p.add_argument('--disc', action='store_true',
                    help='serve every track of the CD, one reader at a time')
+    p.add_argument('--start-pcm', default=None,
+                   help='start buffer of the track (raw PCM in RAM, /run); taken over and removed')
     a = p.parse_args()
     try:
         track_stream_path(a.track, session_id=a.session_id)
@@ -1004,8 +1073,9 @@ def main():
     track = toc.get_track(a.track)
     command = cdparanoia_command(a.device, a.track)
     # Reserve 58,800 PCM bytes WITHIN the configured budget, not on top of it.
+    preloaded = take_start_buffer(a.start_pcm, track.pcm_bytes, cfg.capacity_bytes - CHUNK)
     stream = TrackStream(track.pcm_bytes, cfg.capacity_bytes, command, a.write_timeout,
-                    a.initial_prebuffer_ms, probe_cache=ProbeCache(CHUNK))
+                    a.initial_prebuffer_ms, probe_cache=ProbeCache(CHUNK), preloaded=preloaded)
     if a.disc:
         server_cm = DiscServer((a.bind, a.port), stream, a.track,
                                tracks={t.number: t.pcm_bytes for t in toc.tracks},

@@ -19,7 +19,7 @@ Usage: bash scripts/setup.sh [--apply|--dry-run] [--service-user NAME]
   [--connect-gestures yes|no] [--network-setup yes|no] [--web yes|no]
   [--screens yes|no] [--shutdown-services yes|no] [--splash-assembler yes|no]
   [--enable-services yes|no] [--start-services yes|no]
-  [--hostname yes|no] [--yes] [--color auto|always|never]
+  [--start-buffer yes|no] [--hostname yes|no] [--yes] [--color auto|always|never]
 
 Ordinary setup installs to /opt/sonoscdplayer with its own .venv.
 An existing installation is never replaced by a different source tree.
@@ -32,13 +32,16 @@ and accepts the configured wiring after its pin check, without editing.
 Existing configuration is retained unless initial hardware editing is confirmed.
 Different service files are never overwritten.
 --hostname yes renames the Pi to "sonoscdplayer" (sonoscdplayer.local in the network).
+--start-buffer yes reads the start of the selected track in advance, so PLAY
+starts within about two seconds (the drive reads after a CD, STOP or a track
+change; needs the player services).
 The setup does not run full-upgrade or reboot.
 EOF
 }
 
 APPLY='' COLOR=auto CONFIRM_APPLY=no CONFIRM_HARDWARE=no
 SERVICE_USER=''
-PACKAGES_OPT='' SPI='' I2C='' CONFIG='' SENSOR='' SERVICES='' EARLY='' POWER='' WAKE='' CONNECT='' NETWORK='' WEB='' SCREENS='' SHUTDOWN='' ASSEMBLER='' ENABLE='' START='' HOSTNAME_OPT=''
+PACKAGES_OPT='' SPI='' I2C='' CONFIG='' SENSOR='' SERVICES='' EARLY='' POWER='' WAKE='' CONNECT='' NETWORK='' WEB='' SCREENS='' SHUTDOWN='' ASSEMBLER='' ENABLE='' START='' HOSTNAME_OPT='' BUFFER=''
 while (($#)); do
   case "$1" in
     --help|-h) usage; exit 0 ;;
@@ -64,6 +67,7 @@ while (($#)); do
     --enable-services) ENABLE="${2:?}"; shift 2 ;;
     --start-services) START="${2:?}"; shift 2 ;;
     --hostname) HOSTNAME_OPT="${2:?}"; shift 2 ;;
+    --start-buffer) BUFFER="${2:?}"; shift 2 ;;
     --color) COLOR="${2:?}"; shift 2 ;;
     *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -154,7 +158,7 @@ DEVICE_NAME=sonoscdplayer
 [[ "$(hostname)" != "$DEVICE_NAME" ]] || HOSTNAME_OPT="${HOSTNAME_OPT:-no}"
 # Scripted installs keep their host name unless --hostname yes is given.
 [[ -t 0 ]] || HOSTNAME_OPT="${HOSTNAME_OPT:-no}"
-OPTIONS=(PACKAGES_OPT SPI I2C CONFIG SENSOR SERVICES WEB EARLY POWER WAKE CONNECT NETWORK ENABLE START SCREENS ASSEMBLER SHUTDOWN HOSTNAME_OPT)
+OPTIONS=(PACKAGES_OPT SPI I2C CONFIG SENSOR SERVICES WEB EARLY POWER WAKE CONNECT NETWORK BUFFER ENABLE START SCREENS ASSEMBLER SHUTDOWN HOSTNAME_OPT)
 FULL='' missing=no
 for option in "${OPTIONS[@]}"; do [[ -n "${!option}" ]] || missing=yes; done
 if [[ -t 0 && "$missing" == yes ]]; then
@@ -177,13 +181,14 @@ if [[ "$SERVICES" == yes ]]; then
   ask_yes_no WAKE 'Wake the optical drive when a button is pressed?'
   ask_yes_no CONNECT 'Enable CONNECT button gestures (speaker selection)?'
   ask_yes_no NETWORK 'Enable WLAN setup from the device?'
+  ask_yes_no BUFFER 'Read the start of the selected track in advance, so PLAY starts at once (recommended)?'
   ask_yes_no ENABLE 'Start the services automatically at boot?'
   ask_yes_no START 'Start the services right after installation?'
 else
-  for unwanted in EARLY POWER WAKE CONNECT NETWORK WEB ENABLE START; do
+  for unwanted in EARLY POWER WAKE CONNECT NETWORK WEB BUFFER ENABLE START; do
     [[ -z "${!unwanted}" || "$FULL" == yes ]] || fail "--services no conflicts with option $unwanted"
   done
-  EARLY=no POWER=no WAKE=no CONNECT=no NETWORK=no WEB=no ENABLE=no START=no
+  EARLY=no POWER=no WAKE=no CONNECT=no NETWORK=no WEB=no BUFFER=no ENABLE=no START=no
 fi
 if [[ "$SENSOR" == yes && "$SERVICES" != yes ]]; then
   fail 'APDS9306 sensor service requires --services yes; no binaries have been installed.'
@@ -229,6 +234,7 @@ show_choice '  POWER button shuts down / restarts' "$POWER"
 show_choice '  Wake drive on button press' "$WAKE"
 show_choice '  CONNECT gestures' "$CONNECT"
 show_choice '  WLAN setup' "$NETWORK"
+show_choice '  Start buffer (PLAY starts at once)' "$BUFFER"
 show_choice '  Start at boot' "$ENABLE"
 show_choice '  Start after installation' "$START"
 show_choice 'Boot and shutdown screens' "$SCREENS"
@@ -348,6 +354,9 @@ if [[ "$SERVICES" == yes ]]; then
   [[ -f "$CONFIG_DIR/player.toml" ]] || fail 'Missing player.toml; create configuration before service installation'
   [[ -f "$CONFIG_DIR/interface.toml" ]] || fail 'Missing interface.toml; create configuration before service installation'
   [[ -x "$VENV/bin/python" ]] || fail 'Missing Python venv'
+  info "Start buffer: $BUFFER"
+  python3 -B "$ROOT/tools/update_installation.py" --start-buffer "$BUFFER" "$CONFIG_DIR/player.toml" \
+    || fail 'Could not write the start buffer setting'
   out="$(mktemp -d)"
   trap 'rm -rf -- "${out:-}"' EXIT
   render=(python3 "$ROOT/tools/render_runtime_units.py" --output-dir "$out" --checkout "$ROOT/src" --python-venv "$VENV/bin/python" --service-user "$SERVICE_USER")

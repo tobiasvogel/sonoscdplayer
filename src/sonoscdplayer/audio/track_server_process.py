@@ -19,6 +19,8 @@ SERVER_READY = re.compile(r'^Serving http://')
 READER_STARTED = 'READER started'
 #: The CD reader finished the track.
 READER_FINISHED = 'READER end'
+#: The start buffer (read before PLAY) is in the server's RAM: Sonos may start.
+START_BUFFER_READY = 'START_BUFFER bytes='
 
 
 def track_stream_path(track: int, *, session_id: str | None = None) -> str:
@@ -78,8 +80,11 @@ def forward_server_output(process: subprocess.Popen, lines: queue.Queue,
 
 
 def wait_for_reader_start(lines: queue.Queue, process: subprocess.Popen,
-                          timeout: float) -> None:
+                          timeout: float) -> bool:
     """Wait until the server listens and its CD reader has started.
+
+    Returns True if the server took over a start buffer instead: its audio
+    is ready at once and the reader follows on its own (no PCM wait needed).
 
     Raises:
         RuntimeError: the server exited, closed its output, or the reader
@@ -97,12 +102,16 @@ def wait_for_reader_start(lines: queue.Queue, process: subprocess.Popen,
             continue
         if line is None:
             raise RuntimeError('track server closed its output unexpectedly')
-        if READER_FINISHED in line:
-            raise RuntimeError('CD reader already finished')
         if SERVER_READY.match(line):
             listening = True
+        if START_BUFFER_READY in line:
+            if not listening:
+                raise RuntimeError('start buffer loaded before the server was listening')
+            return True
+        if READER_FINISHED in line:
+            raise RuntimeError('CD reader already finished')
         if READER_STARTED in line:
             if not listening:
                 raise RuntimeError('CD reader started before the server was listening')
-            return
+            return False
     raise TimeoutError('timed out waiting for the CD reader')

@@ -26,6 +26,7 @@ LIMITS = (16, 512)
 FIELD_RANGES = {
     ('streaming', 'max_buffer_mib'): LIMITS,
     ('audio_startup', 'pcm_timeout_seconds'): (5, 120),
+    ('audio_startup', 'start_buffer_seconds'): (5, 3600),
     ('sonos', 'request_timeout_seconds'): (1, 30),
     ('sonos', 'timing_threshold_seconds'): (0, 60),
     ('drive_power', 'keepalive_interval_seconds'): (3, 3600),
@@ -87,6 +88,8 @@ FIELDS = (
     ('playback', 'continue', 'Continue to the next track', 'bool'),
     ('audio_startup', 'prebuffer_before_sonos', 'Prebuffer audio before Sonos starts', 'bool'),
     ('audio_startup', 'pcm_timeout_seconds', 'PCM startup timeout (seconds)', 'int'),
+    ('audio_startup', 'start_buffer', 'Start buffer: read the track start in advance (recommended)', 'bool'),
+    ('audio_startup', 'start_buffer_seconds', 'Start buffer length (seconds)', 'int'),
     ('drive_power', 'enabled', 'Enable CD drive power management', 'bool'),
     ('drive_power', 'strategy', 'CD drive power strategy', 'strategy'),
     ('drive_power', 'keepalive_interval_seconds', 'Drive keepalive interval (seconds)', 'int'),
@@ -346,6 +349,15 @@ FIELD_HELP = {
                                             'many seconds (0..60); failures are always logged '
                                             'when timing diagnostics are enabled.'),
     ('playback', 'continue'): 'Automatically play the next CD track after one ends.',
+    ('audio_startup', 'start_buffer'): (
+        'Recommended. While idle the player reads the start of the selected track into RAM, '
+        'so PLAY starts within about two seconds instead of ten or more. The drive reads '
+        'briefly after a CD is read, after STOP and after a track change; playing always '
+        'comes first.'),
+    ('audio_startup', 'start_buffer_seconds'): (
+        'Seconds of audio read in advance: 20 covers typical drives (see '
+        'tools/measure_drive_start.py). About 0.17 MiB per second; at most what fits '
+        '[streaming] max_buffer_mib.'),
     ('audio_startup', 'prebuffer_before_sonos'): (
         'Wait for initial CD audio before asking Sonos to start playback.'),
     ('audio_startup', 'pcm_timeout_seconds'): (
@@ -406,7 +418,8 @@ MENU_GROUPS = (
         ('drive_power', 'enabled'), ('drive_power', 'strategy'),
         ('drive_power', 'keepalive_interval_seconds'), ('drive_power', 'idle_spin_down_seconds'))),
     ('Audio startup', (
-        ('audio_startup', 'prebuffer_before_sonos'), ('audio_startup', 'pcm_timeout_seconds'))),
+        ('audio_startup', 'prebuffer_before_sonos'), ('audio_startup', 'pcm_timeout_seconds'),
+        ('audio_startup', 'start_buffer'), ('audio_startup', 'start_buffer_seconds'))),
     ('Release matching (advanced)', (
         ('metadata.matching', 'confidence_threshold'),
         ('metadata.matching', 'minimum_margin'),

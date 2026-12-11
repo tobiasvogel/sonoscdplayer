@@ -63,6 +63,10 @@ continue = true
 [audio_startup]
 prebuffer_before_sonos = true
 pcm_timeout_seconds = 45
+# Read the start of the selected track into RAM while idle, so PLAY starts at
+# once. Off unless chosen in setup or the configuration wizard.
+start_buffer = false
+start_buffer_seconds = 20 # at least 5; at most what fits [streaming] max_buffer_mib
 
 [drive_power]
 enabled = true

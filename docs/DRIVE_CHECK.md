@@ -92,8 +92,8 @@ Result: SUITABLE
 ## Measuring the start time
 
 `tools/measure_drive_start.py` measures how long the drive needs from standby
-to the first audio. It is the basis for a start buffer that reads the
-beginning of a track into RAM before PLAY. Insert an audio CD and stop the
+to the first audio. It shows how long the [start buffer](START_BUFFER.md)
+(`start_buffer_seconds`) has to be for your drive. Insert an audio CD and stop the
 player as above, then:
 
 ```sh

@@ -111,6 +111,22 @@ class SetupShellTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Missing --packages_opt selection', result.stderr)
 
+    def test_start_buffer_without_services_refused(self):
+        result = subprocess.run([
+            'bash', str(ROOT / 'scripts/setup.sh'), '--dry-run',
+            '--service-user', 'nobody',
+            '--packages', 'no', '--spi', 'no', '--i2c', 'no',
+            '--config', 'no', '--sensor', 'no', '--services', 'no',
+            '--start-buffer', 'yes', '--screens', 'no', '--color', 'never'],
+            stdin=subprocess.DEVNULL, env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('conflicts with option BUFFER', result.stderr)
+
+    def test_start_buffer_is_asked_and_written_with_the_services(self):
+        script = (ROOT / 'scripts/setup.sh').read_text(encoding='utf-8')
+        self.assertIn("ask_yes_no BUFFER 'Read the start of the selected track", script)
+        self.assertIn('update_installation.py" --start-buffer "$BUFFER"', script)
+
     def test_sensor_without_services_refused_before_install(self):
         result = subprocess.run([
             'bash', str(ROOT / 'scripts/setup.sh'), '--dry-run',

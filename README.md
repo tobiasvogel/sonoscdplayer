@@ -102,7 +102,7 @@ tests and a complete assembly guide remain open.
 
 | Topic | Guide |
 | --- | --- |
-| Setup and operation | [Configuration](docs/CONFIGURATION.md), [Wi-Fi](docs/NETWORK_SETUP.md), [power button](docs/POWER_BUTTON.md), [status LEDs](docs/STATUS_LEDS.md) |
+| Setup and operation | [Configuration](docs/CONFIGURATION.md), [Wi-Fi](docs/NETWORK_SETUP.md), [power button](docs/POWER_BUTTON.md), [status LEDs](docs/STATUS_LEDS.md), [standby](docs/STANDBY.md), [start buffer](docs/START_BUFFER.md) |
 | Hardware | [Drive check](docs/DRIVE_CHECK.md), [display options](docs/DISPLAYS.md), [display setup and switching](docs/DISPLAY_CONFIGURATION.md) |
 | Display UI | [Languages](docs/I18N.md), [shutdown and restart screens](docs/SHUTDOWN_SCREENS.md) |
 | Software versions | [Releases and updates](docs/RELEASE.md), [changelog](CHANGELOG.md) |

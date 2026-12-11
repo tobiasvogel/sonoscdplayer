@@ -39,3 +39,33 @@ class PlayTimingLogTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class StartBufferHandOverTests(unittest.TestCase):
+    def controller(self):
+        speaker = FakePlayer()
+        server = FakeServer()
+        controller = Controller(PlayerState().disc_loaded((1, 2, 3)), speaker.uid, '192.0.2.10',
+                                8765, server, verify=lambda uid: speaker)
+        return controller, server
+
+    def test_buffer_of_the_selected_track_goes_to_the_server(self):
+        controller, server = self.controller()
+        asked = []
+        controller.start_buffer_for = lambda track: asked.append(track) or '/run/x/start.pcm'
+        with redirect_stdout(io.StringIO()):
+            controller.play()
+        self.assertEqual(asked, [controller.state.selected_track])
+        self.assertEqual(server.options['start_pcm'], '/run/x/start.pcm')
+
+    def test_no_buffer_or_a_failing_one_starts_as_before(self):
+        def broken(_track):
+            raise OSError('gone')
+        for hook in (None, lambda track: None, broken):
+            with self.subTest(hook=hook):
+                controller, server = self.controller()
+                controller.start_buffer_for = hook
+                with redirect_stdout(io.StringIO()):
+                    controller.play()
+                self.assertNotIn('start_pcm', server.options)
+                self.assertTrue(server.up)

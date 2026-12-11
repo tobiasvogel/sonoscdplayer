@@ -6,6 +6,13 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Start buffer: while idle the player reads the start of the selected track
+  into RAM (`[audio_startup] start_buffer`, `start_buffer_seconds = 20`), so
+  PLAY starts within about two seconds instead of ten or more. It fills after
+  a CD was read, after STOP and 2.5 s after a track change; every control
+  action interrupts it, and without a complete buffer PLAY starts as before.
+  Setup asks (recommended); off in existing installations until switched on
+  in `tools/configure.py`. See docs/START_BUFFER.md.
 - `tools/measure_drive_start.py` measures how long the drive needs from
   standby to the first audio and how much audio a start buffer would have to
   hold (see docs/DRIVE_CHECK.md). The player logs one `[play-timing]` line

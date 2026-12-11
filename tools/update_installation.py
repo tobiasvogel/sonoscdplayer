@@ -133,12 +133,11 @@ def add_components(options, names):
     return added, present
 
 
-def enable_ambient(player, *, now=None):
-    """Turn on automatic display and LED brightness in player.toml.
+def set_player_values(player, values, *, now=None):
+    """Set ``{(section, key): value}`` in player.toml; True if anything changed.
 
-    Only these two values change; comments and everything else stay. The
-    previous file is kept as player.toml.bak-<time>. Returns False if both
-    were on already.
+    Only these values change; comments and everything else stay. The
+    previous file is kept as player.toml.bak-<time>.
     """
     import time
     import tomllib
@@ -148,24 +147,34 @@ def enable_ambient(player, *, now=None):
     if player.is_symlink() or not player.is_file():
         raise ValueError(f'Not a regular file: {player}')
     raw = player.read_text(encoding='utf-8')
+
+    def current(parsed, section, key):
+        for part in section.split('.'):
+            parsed = parsed.get(part, {}) if isinstance(parsed, dict) else {}
+        return parsed.get(key) if isinstance(parsed, dict) else None
     parsed = tomllib.loads(raw)
-    current = (parsed.get('display', {}).get('ambient_auto'),
-               parsed.get('led_outputs', {}).get('ambient', {}).get('enabled'))
-    if current == (True, True):
+    if all(current(parsed, *name) == value for name, value in values.items()):
         return False
-    updated = replace_values(raw, {key: True for key in AMBIENT_KEYS})
+    updated = replace_values(raw, dict(values))
     check = tomllib.loads(updated)
-    if (check['display']['ambient_auto'], check['led_outputs']['ambient']['enabled']) != (True, True):
-        raise ValueError('Automatic brightness could not be turned on')
+    if any(current(check, *name) != value for name, value in values.items()):
+        raise ValueError('player.toml could not be changed')
     info = player.stat()
     options = dict(mode=info.st_mode & 0o7777, owner=(info.st_uid, info.st_gid))
     stamp = time.strftime('%Y%m%d-%H%M%S', time.localtime(now))
     backup = player.with_name(f'{player.name}.bak-{stamp}')
-    if backup.exists():
-        raise ValueError(f'{backup.name} already exists; try again in a second')
+    number = 1
+    while backup.exists() or backup.is_symlink():
+        number += 1
+        backup = player.with_name(f'{player.name}.bak-{stamp}-{number}')
     replace_atomic(backup, raw.encode('utf-8'), mode=0o600, owner=options['owner'])
     replace_atomic(player, updated.encode('utf-8'), **options)
     return True
+
+
+def enable_ambient(player, *, now=None):
+    """Turn on automatic display and LED brightness; False if both were on."""
+    return set_player_values(player, {key: True for key in AMBIENT_KEYS}, now=now)
 
 
 def plan(files):
@@ -215,9 +224,21 @@ def main(argv=None, *, run=subprocess.run):
                         help='install a component that setup left out (repeatable)')
     parser.add_argument('--enable-ambient', type=Path, metavar='PLAYER_TOML',
                         help='only turn on automatic display and LED brightness')
+    parser.add_argument('--start-buffer', nargs=2, metavar=('yes|no', 'PLAYER_TOML'),
+                        help='only switch the start buffer on or off (setup)')
     parser.add_argument('--apply', action='store_true')
     parser.add_argument('--plan', action='store_true', help=argparse.SUPPRESS)  # update.sh: plan only
     args = parser.parse_args(argv)
+    if args.start_buffer:
+        choice, path = args.start_buffer
+        if choice not in ('yes', 'no'):
+            parser.error('--start-buffer takes yes or no')
+        try:
+            set_player_values(path, {('audio_startup', 'start_buffer'): choice == 'yes'})
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f'Start buffer: {exc}\n')
+        print(f'Start buffer {"on" if choice == "yes" else "off"}')
+        return 0
     if args.enable_ambient:
         try:
             changed = enable_ambient(args.enable_ambient)

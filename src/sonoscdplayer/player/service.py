@@ -41,6 +41,7 @@ from sonoscdplayer.sonos.track_metadata import album_prefix_from_config, use_que
 from sonoscdplayer.drive.eject import eject_verified_idle
 from sonoscdplayer.player.state import Mode, PlayerState, state_for_disc
 from sonoscdplayer.player.standby import Standby, StandbyConfig, wakes as standby_wakes
+from sonoscdplayer.player.start_buffer import BufferKey, StartBuffer, max_seconds, wanted_buffer
 from sonoscdplayer.drive.power import DrivePowerManager, load_config
 from sonoscdplayer.drive.drive_lock import drive_lock
 from sonoscdplayer.drive.wake_validation import wait_for_woken_disc
@@ -515,14 +516,16 @@ def _start_power_if_ready(power, controller, disc_monitor):
     return True
 
 
-def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=None, drive_toc=None, disc_monitor=None, target_store=None, metadata_worker=None, drive_cdtext=None, stop_event=None, standby=None):
+def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=None, drive_toc=None, disc_monitor=None, target_store=None, metadata_worker=None, drive_cdtext=None, stop_event=None, standby=None, start_buffer=None):
     """Listen on ``socket_path`` and run the worker until SIGTERM/SIGINT.
 
     The optional arguments connect drive power management, the USB identity
     and TOC of the drive, the disc monitor, the remembered speaker selection
     and the metadata worker. A supplied stop_event is for controlled test
     teardown; production runs without one. ``standby`` (player.standby.Standby)
-    adds the standby decision to every status reply.
+    adds the standby decision to every status reply. ``start_buffer``
+    (player.start_buffer.StartBuffer) reads the start of the selected track
+    while idle; control actions interrupt it.
     """
     path = Path(socket_path).expanduser().absolute()
     if not path.parent.is_dir():
@@ -938,7 +941,8 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                     # Remote cleanup is not local disc activity. Retain all
                     # local resource guards, including a still-attached player.
                     power.tick(
-                        reader_active=controller.server.reader_active(),
+                        reader_active=(controller.server.reader_active()
+                                       or (start_buffer is not None and start_buffer.active())),
                         playback_active=(
                             controller.state.mode not in (Mode.STOPPED, Mode.ERROR)
                             or not locally_idle_for_disc_io(controller)
@@ -951,6 +955,9 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                     if metadata_worker.poll(current_toc):
                         controller.metadata_snapshot = metadata_worker.snapshot
                         print(describe_metadata(controller.metadata_snapshot), flush=True)
+                if start_buffer is not None:
+                    start_buffer.update(wanted_buffer(controller, power, disc_monitor,
+                                                      start_buffer.seconds))
                 publisher.publish(controller, power)
                 dashboard.publish(controller, selection)
 
@@ -978,6 +985,9 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                     request = read_request(conn)
                     if standby_wakes(request):
                         standby.activity()
+                    if start_buffer is not None and interrupts_start_buffer(request):
+                        # Playing and choosing come first: stop reading at once.
+                        start_buffer.interrupt()
                     # Cached status is served while PLAY waits for the CD spindle.
                     # No synchronous controller read and no new Sonos checks.
                     if isinstance(request, dict) and request == {'command': 'status'}:
@@ -1028,6 +1038,19 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
 
 #: Commands that may wait for the single worker; more are answered "busy".
 MAX_WAITING_COMMANDS = 4
+
+
+_DRIVE_OR_TRACK_COMMANDS = frozenset((
+    'play', 'playpause', 'resume', 'eject', 'stop', 'reset', 'play-selected',
+    'next', 'previous'))
+
+
+def interrupts_start_buffer(request):
+    """Control actions that need the drive or change the selected track."""
+    if not isinstance(request, dict) or not isinstance(request.get('command'), str):
+        return False
+    command = request['command'].strip().lower()
+    return command in _DRIVE_OR_TRACK_COMMANDS or re.fullmatch(r'select [0-9]{1,3}', command) is not None
 
 
 def client_gone(conn):
@@ -1146,6 +1169,10 @@ def run(argv=None):
             startup_timeout = startup.get('pcm_timeout_seconds', 45)
             if type(startup_enabled) is not bool or type(startup_timeout) not in (int, float) or not 5 <= startup_timeout <= 120:
                 raise ValueError('invalid audio_startup settings')
+            buffer_enabled = startup.get('start_buffer', False)
+            buffer_seconds = startup.get('start_buffer_seconds', 20)
+            if type(buffer_enabled) is not bool or type(buffer_seconds) is not int or buffer_seconds < 5:
+                raise ValueError('invalid audio_startup start_buffer settings')
         if shutdown_policy not in ('stop_owned', 'leave_playing'):
             raise ValueError('invalid service.shutdown_policy')
         standby_config = StandbyConfig.from_settings(settings)
@@ -1163,6 +1190,17 @@ def run(argv=None):
                                         startup_timeout=float(startup_timeout),
                                         max_buffer_mib=effective_buffer), route=routed_source_ip)
         ctrl.network_timing = timing
+        start_buffer = None
+        if buffer_enabled:
+            fitting = max_seconds(effective_buffer)
+            if buffer_seconds > fitting:
+                print(f'[start-buffer] {buffer_seconds} s do not fit [streaming] max_buffer_mib='
+                      f'{effective_buffer}; using {fitting} s', flush=True)
+            if fitting >= 5:
+                start_buffer = StartBuffer(Path(ns.socket).parent, min(buffer_seconds, fitting))
+                ctrl.start_buffer_for = lambda track: start_buffer.take(
+                    BufferKey(ctrl.server.device, ctrl.display_toc, track))
+                print(f'[start-buffer] enabled: {start_buffer.seconds} s', flush=True)
         ctrl.playback_runtime_settings = {
             field: settings[field.split('.')[0]][field.split('.')[1]]
             for field in PLAYBACK_FIELDS
@@ -1245,7 +1283,7 @@ def run(argv=None):
               drive_toc=toc, disc_monitor=monitor,
               target_store=TargetStore(ns.state_dir),
               metadata_worker=metadata_worker, drive_cdtext=startup_cdtext,
-              standby=Standby(standby_config))
+              standby=Standby(standby_config), start_buffer=start_buffer)
     except KeyboardInterrupt:
         print('\n[service] shutdown requested', flush=True)
     except Exception as exc:
