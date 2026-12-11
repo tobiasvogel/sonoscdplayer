@@ -6,6 +6,11 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- `tools/measure_drive_start.py` measures how long the drive needs from
+  standby to the first audio and how much audio a start buffer would have to
+  hold (see docs/DRIVE_CHECK.md). The player logs one `[play-timing]` line
+  per start: when the audio was ready, when Sonos was told to play and when
+  it played.
 - The playback time on the display counts on once per second instead of
   jumping by two or three seconds: between two position reads of the speaker
   (every two seconds) the display counts from the last read, at most three

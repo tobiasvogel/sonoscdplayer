@@ -84,7 +84,7 @@ shutdown_policy = "stop_owned" # stop_owned | leave_playing
 # nothing plays (also from the POWER menu). Any key, a CD or playback wakes it.
 [standby]
 enabled = true
-idle_minutes = 5          # 1..240
+idle_minutes = 15         # 1..240
 
 # Optional OLED hardware pins. Legacy defaults are DC=25, RESET=24.
 # For the revised button PCB, set DC=22 and RESET=27 locally.

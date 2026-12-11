@@ -88,3 +88,33 @@ Test CD:     12 audio tracks, 48:31
 
 Result: SUITABLE
 ```
+
+## Measuring the start time
+
+`tools/measure_drive_start.py` measures how long the drive needs from standby
+to the first audio. It is the basis for a start buffer that reads the
+beginning of a track into RAM before PLAY. Insert an audio CD and stop the
+player as above, then:
+
+```sh
+python3 tools/measure_drive_start.py
+```
+
+Each of three cycles spins the drive down, leaves it in standby for 60
+seconds, wakes it like the player before PLAY (`sg_start --start`, then the
+table of contents) and reads 40 seconds of track 1 like the player
+(`cdparanoia -r 1 -`). A last cycle with a spinning drive follows for
+comparison. This takes about five minutes; the CD stays in.
+
+For each cycle the report shows the wake command, the table of contents, the
+first audio, the read speed and the **start buffer needed**: how many seconds
+of audio must already be in RAM so that playback starting the moment PLAY is
+pressed never runs dry. The summary gives the worst case and its size in RAM.
+Sonos adds its own start delay, which is not included here; the player logs
+it as `[play-timing]` for every start (`journalctl -u sonoscdplayer-player`).
+
+Options: `--cycles 1..10`, `--idle 5..1800` (seconds in standby; try a long
+value too, some drives sleep deeper), `--audio 10..120` (seconds read per
+cycle), `--track first|last|N`, `--offset S` (start S seconds into the track,
+where a reader continues after the start buffer), `--json`. The report
+contains the drive model only.

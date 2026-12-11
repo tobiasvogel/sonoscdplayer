@@ -495,6 +495,7 @@ class Controller:
                 self.seen_playing = True
                 if self.state.mode == Mode.STARTING:
                     self.state = self.state.playback_confirmed()
+                    self._log_play_timing()
                 elif self.state.mode == Mode.PAUSED:
                     self.state = self.state.resumed()
                     print('[player] PLAYING confirmed', flush=True)
@@ -897,6 +898,7 @@ class Controller:
             ValueError: the player is not stopped.
             RuntimeError: a speaker check or the start failed.
         """
+        play_entered = time.monotonic()
         recovering = (self.state.mode == Mode.ERROR and
                       bool(self._joined or self._group_uncertain) and
                       bool(self._recovery_url))
@@ -953,6 +955,7 @@ class Controller:
             if block:
                 server_options['disc'] = True
             self.server.start(self.state.selected_track, **server_options)
+            pcm_ready = time.monotonic()
             player = self._verify_retained_group(candidate) if retained else self.verify(candidate)
             if wanted and not retained:
                 for member_uid, member in member_players.items():
@@ -1005,6 +1008,23 @@ class Controller:
         self.last_transport = 'TRANSITIONING'
         self.start_monotonic = time.monotonic()
         self.stopped_since = None
+        # Start timeline for the start-buffer measurements; see _log_play_timing.
+        self._play_timing = (self.state.selected_track, play_entered, pcm_ready,
+                             self.start_monotonic)
+
+    def _log_play_timing(self):
+        """One line per start: when the audio was ready, Sonos was told, Sonos played.
+
+        Seconds since PLAY reached the controller (after a drive wake, which
+        [drive-wake] reports). Sonos is polled, so "playing" is up to one poll late.
+        """
+        timing, self._play_timing = getattr(self, '_play_timing', None), None
+        if timing is None:
+            return
+        track, entered, pcm_ready, sent = timing
+        print(f'[play-timing] track={track} pcm_ready={pcm_ready - entered:.2f} '
+              f'sonos_play_sent={sent - entered:.2f} '
+              f'playing={time.monotonic() - entered:.2f}', flush=True)
 
     def pause(self):
         """Pause our own stream."""
