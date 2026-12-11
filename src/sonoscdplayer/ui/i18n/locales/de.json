@@ -579,6 +579,6 @@
   "web.api.library_archive_required": "Bitte eine ZIP-Datei auswählen.",
   "web.api.library_archive_size": "Datei leer, unvollständig oder grösser als 512 MB.",
   "web.api.library_import_rejected": "Import gerade nicht möglich: eine andere Änderung der Bibliothek wird noch gespeichert. Bitte kurz warten.",
-  "metadata.error.library_import_invalid": "Die Datei ist keine gültige Bibliothek-Sicherung von SonosCDPlayer.",
+  "metadata.error.library_import_invalid": "Die Datei ist keine gültige Sicherung einer SonosCDPlayer-Bibliothek.",
   "metadata.error.library_import_failed": "Import fehlgeschlagen; Bibliothek neu laden"
 }

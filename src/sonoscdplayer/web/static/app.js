@@ -1357,7 +1357,8 @@
     $('#library-prev').disabled = offset <= 0;
     $('#library-next').disabled = offset + entries.length >= total || !entries.length;
   }
-  // Export downloads a ZIP; import hands it to the player (CD ejected, playback stopped).
+  // Export downloads a ZIP; import hands it to the player. A CD may stay inserted, even
+  // playing; it shows the imported details after it is inserted again.
   let libraryImportPending = false;
   let libraryImportSeq = 0;
   $('#library-import').addEventListener('click', () => {
