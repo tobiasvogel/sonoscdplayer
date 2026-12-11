@@ -121,6 +121,10 @@ def derive_led_state(
         # PLAYING/PAUSED do not change operational power indication.
         power = Led(Pattern.STEADY, 'operational')
 
+    if status.get('standby') is True and power.reason == 'operational':
+        # Standby: power LED at its lowest level (LedRenderer), network LED
+        # off. Faults and shutting down keep their patterns.
+        return LedState(Led(Pattern.STEADY, 'standby'), Led(Pattern.OFF, 'standby'))
     connection = {
         Network.UNKNOWN: Led(Pattern.OFF, 'network_unknown'),
         Network.CONNECTED: Led(Pattern.STEADY, 'network_connected'),

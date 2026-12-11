@@ -49,7 +49,7 @@ class InteractiveMenu:
     the player go through the given callbacks (``target_rpc``,
     ``power_action``, ``disc_reset``, ...).
     """
-    def __init__(self, *, discover=discover_targets, refresh_seconds=15.0, language='de', target_rpc=None, group_target_rpc=None, power_action=None, network_reader=read_network_status, current_target=None, on_language_change=None, network_setup=None, text_extra_characters=DEFAULT_EXTRA_CHARACTERS, disc_reset=None, use_antialiasing=False):
+    def __init__(self, *, discover=discover_targets, refresh_seconds=15.0, language='de', target_rpc=None, group_target_rpc=None, power_action=None, network_reader=read_network_status, current_target=None, on_language_change=None, network_setup=None, text_extra_characters=DEFAULT_EXTRA_CHARACTERS, disc_reset=None, use_antialiasing=False, standby_action=None):
         self.use_antialiasing = use_antialiasing
         self.state = MultiSelection()
         self.language = Translator(language).language
@@ -79,6 +79,8 @@ class InteractiveMenu:
         # Power menu: only available when a power_action(action) -> bool callable
         # is injected (fail closed). It runs on a worker thread, never on the display loop.
         self._power_action = power_action
+        # Standby from the power menu: switches the display off at once.
+        self._standby_action = standby_action
         self.power_menu = False
         self.power_focus = 0
         self.power_notice = ''
@@ -448,6 +450,11 @@ class InteractiveMenu:
             choice = POWER_ITEMS[self.power_focus].removeprefix('menu.')
             if choice == 'back':
                 return self._close_power()
+            if choice == 'standby':
+                self._close_power()
+                if self._standby_action is not None:
+                    self._standby_action()
+                return True
             self._power_busy = True
             self.power_notice = 'status.power_' + choice
             self._show_shutdown_screen('reboot' if choice == 'reboot' else 'transition')

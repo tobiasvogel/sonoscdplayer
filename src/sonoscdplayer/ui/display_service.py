@@ -121,6 +121,26 @@ def request_status(path=DEFAULT_SOCKET, timeout=1.5):
     return payload['state']
 
 
+def send_standby_command(path, command, timeout=0.5):
+    """``wake`` or ``standby`` to the player; answered without its worker."""
+    if command not in ('wake', 'standby'):
+        raise ValueError('invalid standby command')
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(timeout)
+        s.connect(path)
+        s.sendall(json.dumps({'command': command}).encode() + b'\n')
+        s.recv(1)  # the reply itself is not needed
+
+
+def display_must_stay_on(menu):
+    """Screens that are never dark: power menu, shutdown, network setup."""
+    if menu is None:
+        return False
+    if getattr(menu, 'shutdown_screen', None) is not None or getattr(menu, 'power_menu', False) is True:
+        return True
+    return netsetup_shown(menu)
+
+
 def load_splash(path, *, color=False):
     """The start screen image as display frame, or None if it cannot be read."""
     try:
@@ -470,6 +490,27 @@ def main(argv=None):
                     driver, last_frame, contrast=value):
                 raise
 
+    def set_panel(on):
+        """Standby: switch the panel off or on (RAM and contrast are kept)."""
+        if driver is None:
+            return
+        try:
+            driver.set_display(on)
+        except (OSError, RuntimeError) as exc:
+            print(json.dumps({'display_standby': 'failed', 'on': on,
+                              'error': type(exc).__name__}), flush=True)
+
+    from sonoscdplayer.ui.standby import DisplayStandby
+    standby = DisplayStandby(lambda: send_standby_command(args.socket, 'wake'))
+
+    def request_standby():
+        try:
+            send_standby_command(args.socket, 'standby')
+        except (OSError, ValueError, TimeoutError):
+            return  # player unreachable: stay on
+        standby.request()
+
+    panel_dark = False
     menu = None
     receiver_context = nullcontext(None)
     if args.ui_events_socket:
@@ -507,7 +548,8 @@ def main(argv=None):
                                on_language_change=ui_state.save_language,
                                network_setup=network_setup,
                                text_extra_characters=ui_config.extra_characters,
-                               disc_reset=disc_reset, use_antialiasing=ui_config.use_antialiasing)
+                               disc_reset=disc_reset, use_antialiasing=ui_config.use_antialiasing,
+                               standby_action=request_standby)
         receiver_context = EventReceiver(args.ui_events_socket)
     def stop_on_sigterm(_signum, _frame):
         # systemd's normal SIGTERM must run finally and release SPI/GPIO.
@@ -557,6 +599,8 @@ def main(argv=None):
                         received = ui_events.receive()
                         if received is None:
                             break
+                        if standby.key(*received[:2]):
+                            continue  # this key press only wakes the display
                         handled = menu.event(*received) or handled
                     menu_quick = (getattr(menu, 'active', False) is True
                                   or getattr(menu, 'power_menu', False) is True)
@@ -632,8 +676,18 @@ def main(argv=None):
                                else render_notice('status.player_offline', severity='error',
                                                  language=(menu.language if menu is not None else language)))
                         label={'screen':'status_unavailable','error':type(exc).__name__,'hardware':args.execute}
+                dark = standby.follow(state if label.get('screen') == 'status' else None,
+                                      keep_on=display_must_stay_on(menu))
                 current=bytes(frame.data)
-                if current!=previous:
+                if dark != panel_dark:
+                    if not dark:
+                        # Draw the current picture first, then switch on.
+                        write_frame(frame)
+                        previous=current
+                    set_panel(not dark)
+                    panel_dark=dark
+                    print(json.dumps({'standby': dark, 'hardware': args.execute}), flush=True)
+                if not dark and current!=previous:
                     write_frame(frame)
                     # Scrolling text redraws several times a second; log
                     # only when the kind of screen or the mode changes.
@@ -641,7 +695,8 @@ def main(argv=None):
                         print(json.dumps(label,ensure_ascii=False),flush=True)
                         previous_label=label
                     previous=current
-                delay=MENU_FRAME_SECONDS if menu_quick else frame_delay(args.refresh_ms/1000)
+                delay=(MENU_FRAME_SECONDS if menu_quick else args.refresh_ms/1000 if panel_dark
+                       else frame_delay(args.refresh_ms/1000))
                 time.sleep(delay if end is None else min(delay,max(0,end-time.monotonic())))
     finally:
         try:
@@ -653,6 +708,8 @@ def main(argv=None):
                     # This process still drives the old display; keep the
                     # instruction there. The shutdown programs draw nothing.
                     preserve = True
+                    if panel_dark:
+                        set_panel(True)
                 print(json.dumps({
                     'oled_exit': 'close',
                     'shutdown_marker_present': SHUTDOWN_PRESERVE_MARKER.is_file(),

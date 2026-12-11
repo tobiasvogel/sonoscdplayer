@@ -80,6 +80,12 @@ idle_spin_down_seconds = 120
 [service]
 shutdown_policy = "stop_owned" # stop_owned | leave_playing
 
+# Display off and LEDs at minimum after idle_minutes without a key press while
+# nothing plays (also from the POWER menu). Any key, a CD or playback wakes it.
+[standby]
+enabled = true
+idle_minutes = 5          # 1..240
+
 # Optional OLED hardware pins. Legacy defaults are DC=25, RESET=24.
 # For the revised button PCB, set DC=22 and RESET=27 locally.
 # Controller and output behavior are shared by runtime, boot and shutdown builds.
@@ -114,6 +120,7 @@ tick_ms = 25
 brightness = 0.7
 active_high = true
 error_hold_ms = 3000
+standby_brightness = 0.02 # power LED in standby (network LED off); 0..1
 
 [led_outputs.ambient]
 enabled = true

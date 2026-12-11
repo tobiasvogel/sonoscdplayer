@@ -67,7 +67,7 @@ class DisplayIntegrationTests(unittest.TestCase):
         menu.power_menu = True
         screen = menu.semantic_screen(now=0)
         self.assertEqual(tuple(item.key for item in screen.items),
-                         ("menu.back", "menu.poweroff", "menu.reboot"))
+                         ("menu.back", "menu.standby", "menu.poweroff", "menu.reboot"))
 
         menu.power_menu = False
         menu.network_setup.current = SetupSnapshot(state="idle")

@@ -218,8 +218,13 @@ class Port80Tests(unittest.TestCase):
             unit = render(root / 'systemd', checkout='/opt/example/src',
                           python_venv='/opt/example/.venv/bin/python', user='player')[PORT80_UNIT]
         self.assertIn('ExecStart=/usr/sbin/nft -f /opt/example/systemd/sonoscdplayer-port80.nft', unit)
-        self.assertIn('ExecStop=/usr/sbin/nft delete table ip sonoscdplayer', unit)
-        self.assertIn('After=nftables.service', unit)
+        self.assertIn('ExecReload=/usr/sbin/nft -f /opt/example/systemd/sonoscdplayer-port80.nft', unit)
+        # A missing table (flushed by someone else) must not fail the stop.
+        self.assertIn('ExecStop=-/usr/sbin/nft delete table ip sonoscdplayer', unit)
+        # Restarting or reloading nftables flushes the ruleset: load the table again.
+        for line in ('After=nftables.service', 'PartOf=nftables.service',
+                     'ReloadPropagatedFrom=nftables.service'):
+            self.assertIn(line, unit)
         rules = (root / 'systemd/sonoscdplayer-port80.nft').read_text(encoding='utf-8')
         body = rules[rules.index('table ip sonoscdplayer {'):]
         # The hotspot exception comes before the redirect, and only port 80 is touched.

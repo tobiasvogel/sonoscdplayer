@@ -44,9 +44,10 @@ PLAYER_FIELDS = (
     'drive_power.enabled', 'drive_power.strategy',
     'drive_power.keepalive_interval_seconds', 'drive_power.idle_spin_down_seconds',
     'service.shutdown_policy',
+    'standby.enabled', 'standby.idle_minutes',
     'gpio.warnings',
     'led_outputs.pwm_hz', 'led_outputs.tick_ms', 'led_outputs.brightness',
-    'led_outputs.active_high', 'led_outputs.error_hold_ms',
+    'led_outputs.active_high', 'led_outputs.error_hold_ms', 'led_outputs.standby_brightness',
     'led_outputs.ambient.enabled', 'led_outputs.ambient.timeout_ms',
     'led_outputs.ambient.poll_ms', 'led_outputs.ambient.stale_ms',
     'led_outputs.ambient.smoothing_ms', 'led_outputs.ambient.min_brightness',
@@ -115,8 +116,8 @@ def _document(path: Path, *, limit: int, required: bool = False):
 
 
 # Type categories match the installed configuration examples and runtime rules.
-BOOLEAN_FIELDS = frozenset(('metadata.enabled', 'metadata.read_cd_text', 'metadata.online_lookup', 'metadata.auto_match', 'metadata.musicbrainz.enabled', 'sonos.use_queue', 'playback.continue', 'audio_startup.prebuffer_before_sonos', 'drive_power.enabled', 'gpio.warnings', 'led_outputs.active_high', 'led_outputs.ambient.enabled', 'encoder_input.invert_direction'))
-FLOAT_FIELDS = frozenset(('led_outputs.brightness', 'led_outputs.ambient.min_brightness', 'led_outputs.ambient.max_brightness', 'led_outputs.ambient.fallback_brightness', 'led_outputs.ambient.lux_dark', 'led_outputs.ambient.lux_bright'))
+BOOLEAN_FIELDS = frozenset(('metadata.enabled', 'metadata.read_cd_text', 'metadata.online_lookup', 'metadata.auto_match', 'metadata.musicbrainz.enabled', 'sonos.use_queue', 'playback.continue', 'audio_startup.prebuffer_before_sonos', 'drive_power.enabled', 'standby.enabled', 'gpio.warnings', 'led_outputs.active_high', 'led_outputs.ambient.enabled', 'encoder_input.invert_direction'))
+FLOAT_FIELDS = frozenset(('led_outputs.brightness', 'led_outputs.standby_brightness', 'led_outputs.ambient.min_brightness', 'led_outputs.ambient.max_brightness', 'led_outputs.ambient.fallback_brightness', 'led_outputs.ambient.lux_dark', 'led_outputs.ambient.lux_bright'))
 LIST_FIELDS = frozenset((
     'metadata.matching.rule_languages', 'metadata.matching.soft_suffixes',
     'metadata.matching.protected_suffixes',

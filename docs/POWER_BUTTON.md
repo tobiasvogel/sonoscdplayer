@@ -14,7 +14,7 @@ Power actions need command-line switches and a polkit rule. Units rendered with 
 | Short press while the menu is open | Closes the menu |
 | Long press (3 seconds by default) | Requests a system shutdown, independently of the display |
 
-The power menu offers **Back** (the default selection), **Power off**, and **Restart**. Turn the rotary encoder to navigate, then press it to confirm.
+The power menu offers **Back** (the default selection), **Standby** (display off, see [Standby](STANDBY.md)), **Power off**, and **Restart**. Turn the rotary encoder to navigate, then press it to confirm.
 
 A long press does not also trigger a short press when the button is released.
 

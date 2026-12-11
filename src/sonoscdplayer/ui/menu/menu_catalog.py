@@ -15,7 +15,7 @@ SETTINGS_ITEMS = ("menu.language", "menu.rescan", "menu.reset_disc", "menu.back"
 RESET_DISC_ITEMS = ("menu.back", "menu.reset_disc_confirm")
 
 # POWER overlay, in display order (the controller acts on the part after "menu.").
-POWER_ITEMS = ("menu.back", "menu.poweroff", "menu.reboot")
+POWER_ITEMS = ("menu.back", "menu.standby", "menu.poweroff", "menu.reboot")
 
 # Each entry is (localized heading key, ordered localized item keys).
 # Immutable to prevent renderers from accidentally changing controller order.

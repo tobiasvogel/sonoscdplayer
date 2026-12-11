@@ -132,12 +132,13 @@ class MultiRenderer(Renderer):
         return ssd1327_gray(im) if gray else im
 
     def power_pixels(self, heading, labels, focus, *, status, footer, gray=False):
-        """POWER menu from translated texts: back / power off / restart."""
+        """POWER menu from translated texts: back / standby / power off / restart."""
         t=self.theme
         im=Image.new('RGB',(128,128),t.background)
         self.shell(im,heading)
-        for pos,(label,mark) in enumerate(zip(labels,('<','×','↻'))):
-            self.menu_row(im,pos,label,selected=pos==focus,marker=mark)
+        marks=('<','☾','×','↻')
+        for slot,pos in enumerate(self.menu_window(len(labels),focus)):
+            self.menu_row(im,slot,labels[pos],selected=pos==focus,marker=marks[pos])
         self.bottom(im,status=status,footer=footer)
         return ssd1327_gray(im) if gray else im
 

@@ -186,6 +186,14 @@ class SSD1327:
             raise RuntimeError('display not opened')
         self._cmd(0x81, value)
 
+    def set_display(self, on):
+        """Panel on or off (standby); RAM and settings are kept (AF/AE)."""
+        if type(on) is not bool:
+            raise ValueError('on must be true or false')
+        if not self.opened:
+            raise RuntimeError('display not opened')
+        self._cmd(0xaf if on else 0xae)
+
     def recover_once(self, frame, *, contrast=None):
         """Explicit full reinitialization after a reported SPI I/O error.
 

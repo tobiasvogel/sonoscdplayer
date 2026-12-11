@@ -12,7 +12,7 @@ The player runs without a screen of its own on the network, so the connection LE
 | Breathing | A connection is being established |
 | Slow blinking | No network connection |
 | Fast blinking | Setup hotspot active (see [Wi-Fi setup](NETWORK_SETUP.md)) |
-| Off | Network state cannot be read (for example, NetworkManager is not available), or the device is shutting down |
+| Off | Network state cannot be read (for example, NetworkManager is not available), the device is shutting down, or standby (see [Standby](STANDBY.md)) |
 
 The state is read from NetworkManager every 5 seconds, read-only (`nmcli device status`, only device type and state; no names, addresses or passwords). LAN takes precedence over WLAN. For a test without changing the network, the LED service accepts `--network connected|connecting|disconnected|hotspot|unknown`; the default `auto` reads the real state.
 
@@ -22,6 +22,7 @@ The state is read from NetworkManager every 5 seconds, read-only (`nmcli device 
 | --- | --- |
 | Breathing | The system is starting: from boot (early boot LED) until the player answers for the first time; also while playback is starting |
 | On | Ready, also while playing or paused |
+| Very dim | Standby: the display is off, any key wakes it (see [Standby](STANDBY.md)); the connection LED is off meanwhile |
 | Double flash | The CD drive is missing or not connected |
 | Fast blinking | The player reports an error, or its status cannot be read (at start only after 2 minutes without an answer). A player error is cleared with STOP (pressed again within 30 s, the player service restarts), or PLAY starts again |
 | Slow blinking | The device is shutting down or restarting |

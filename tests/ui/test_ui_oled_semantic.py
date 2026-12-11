@@ -38,9 +38,11 @@ def reference_frame(menu, now):
     if menu.power_menu:
         im = Image.new('RGB', (128, 128), t.background)
         r.shell(im, tr('menu.power'))
-        for pos, (key, mark) in enumerate((('menu.back', '<'), ('menu.poweroff', '×'),
-                                           ('menu.reboot', '↻'))):
-            r.menu_row(im, pos, tr(key), selected=pos == menu.power_focus, marker=mark)
+        items = (('menu.back', '<'), ('menu.standby', '☾'), ('menu.poweroff', '×'),
+                 ('menu.reboot', '↻'))
+        for slot, pos in enumerate(r.menu_window(len(items), menu.power_focus)):
+            key, mark = items[pos]
+            r.menu_row(im, slot, tr(key), selected=pos == menu.power_focus, marker=mark)
         r.bottom(im, status=tr(menu.power_notice or 'status.power_choose'),
                  footer=tr('footer.select'))
         return ssd1327_gray(im)
@@ -167,7 +169,7 @@ class OledSemanticParityTests(unittest.TestCase):
             menu = InteractiveMenu(language=language, power_action=lambda _a: True)
             menu.active, menu.section = True, "main"
             menu.power_menu = True
-            for focus in range(3):
+            for focus in range(4):
                 for notice in ("", "status.power_failed"):
                     with self.subTest(language=language, focus=focus, notice=notice):
                         menu.power_focus, menu.power_notice = focus, notice

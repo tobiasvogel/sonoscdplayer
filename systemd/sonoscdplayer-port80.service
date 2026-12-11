@@ -2,15 +2,21 @@
 #@ Installed and enabled together with the web client.
 [Unit]
 Description=SonosCDPlayer web client on port 80 (forwarded to 8081)
-# Debian's nftables.service may flush the whole ruleset: load our table after it.
 After=nftables.service network-pre.target
 Wants=network-pre.target
+# nftables.service loads /etc/nftables.conf, which usually begins with
+# "flush ruleset" and so removes this table too: load it after nftables and
+# again whenever nftables is restarted or reloaded.
+PartOf=nftables.service
+ReloadPropagatedFrom=nftables.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/sbin/nft -f @SONOSCDPLAYER_PROGRAM@/systemd/sonoscdplayer-port80.nft
-ExecStop=/usr/sbin/nft delete table ip sonoscdplayer
+ExecReload=/usr/sbin/nft -f @SONOSCDPLAYER_PROGRAM@/systemd/sonoscdplayer-port80.nft
+# The table may already be gone (flushed by someone else).
+ExecStop=-/usr/sbin/nft delete table ip sonoscdplayer
 
 [Install]
 WantedBy=multi-user.target

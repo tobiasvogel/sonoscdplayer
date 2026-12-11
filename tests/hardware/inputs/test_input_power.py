@@ -203,6 +203,19 @@ class MenuTests(unittest.TestCase):
         self.assertFalse(m.event('power', 'short'))
         self.assertFalse(m.active)
 
+    def test_standby_closes_the_menu_and_asks_for_standby(self):
+        self.calls, requests = [], []
+        m = InteractiveMenu(discover=lambda *, timeout: None,
+                            power_action=lambda choice: self.calls.append(choice),
+                            standby_action=lambda: requests.append('standby'))
+        m.event('power', 'short')
+        m.event('encoder', 'right')
+        self.assertTrue(m.event('encoder_sw', 'pressed'))
+        self.assertEqual(requests, ['standby'])
+        self.assertFalse(m.active or m.power_menu)
+        self.assertIsNone(m.shutdown_screen)
+        self.assertEqual(self.calls, [])
+
     def test_back_closes_without_action(self):
         m = self.make()
         m.event('power', 'short')
@@ -217,7 +230,7 @@ class MenuTests(unittest.TestCase):
         self.assertFalse(m.active or m.power_menu)
 
     def test_focus_is_clamped_and_choice_runs_action(self):
-        for steps, expected in ((1, 'poweroff'), (2, 'reboot'), (5, 'reboot')):
+        for steps, expected in ((2, 'poweroff'), (3, 'reboot'), (6, 'reboot')):
             with self.subTest(expected=expected):
                 m = self.make()
                 m.event('power', 'short')
@@ -233,6 +246,7 @@ class MenuTests(unittest.TestCase):
         m = self.make()
         m.event('power', 'short')
         m.event('encoder', 'right')
+        m.event('encoder', 'right')
         m.event('encoder_sw', 'pressed')
         self.assertTrue(self.done.wait(2))
         self.assertFalse(m.event('encoder', 'right'))
@@ -243,6 +257,7 @@ class MenuTests(unittest.TestCase):
     def test_failed_action_reopens_the_menu_for_another_try(self):
         m = self.make(result=False)
         m.event('power', 'short')
+        m.event('encoder', 'right')
         m.event('encoder', 'right')
         m.event('encoder_sw', 'pressed')
         self.assertTrue(self.done.wait(2))
@@ -377,7 +392,7 @@ class ShutdownScreenTests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / 'src'))
         from sonoscdplayer.ui.display_service import image_to_frame
         from sonoscdplayer.ui.system_screens import screen_image
-        for steps, screen in ((1, 'transition'), (2, 'reboot')):
+        for steps, screen in ((2, 'transition'), (3, 'reboot')):
             with self.subTest(screen=screen):
                 m = self.make()
                 self.choose(m, steps)
@@ -389,7 +404,7 @@ class ShutdownScreenTests(unittest.TestCase):
 
     def test_refused_request_returns_to_the_menu(self):
         m = self.make(result=False)
-        self.choose(m, 1)
+        self.choose(m, 2)
         self.release.set()
         deadline = time.monotonic() + 2
         while m.shutdown_screen is not None and time.monotonic() < deadline:

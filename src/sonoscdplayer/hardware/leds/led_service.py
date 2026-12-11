@@ -35,6 +35,8 @@ class OutputConfig:
     brightness: float = 0.7
     active_high: bool = True
     error_hold_ms: int = 3000
+    # Power LED in standby: as dim as still visible; not scaled by ambient light.
+    standby_brightness: float = 0.02
     ambient: AmbientConfig = AmbientConfig()
 
     def __post_init__(self):
@@ -52,6 +54,9 @@ class OutputConfig:
             raise ValueError('active_high must be boolean')
         if type(self.error_hold_ms) is not int or not 0 <= self.error_hold_ms <= 60000:
             raise ValueError('error_hold_ms outside 0..60000')
+        if (type(self.standby_brightness) not in (int, float) or not math.isfinite(self.standby_brightness)
+                or not 0 <= self.standby_brightness <= 1):
+            raise ValueError('standby_brightness outside 0..1')
 
 
 def load_config(path: str) -> OutputConfig:
@@ -185,6 +190,9 @@ class LedRenderer:
                 old = list(self._last)
                 old[i] = identity
                 self._last = tuple(old)
+            if led.reason == 'standby':
+                result.append(float(self.config.standby_brightness) if led.pattern == Pattern.STEADY else 0.0)
+                continue
             base = intensity(led.pattern, now_ms-self._since[i], self.pattern_config)
             result.append(base if brightness is None or self.config.brightness == 0 else base * brightness / self.config.brightness)
         return tuple(result)

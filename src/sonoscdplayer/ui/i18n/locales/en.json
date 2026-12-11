@@ -68,6 +68,7 @@
   "menu.volume": "Volume",
   "menu.power": "Power",
   "menu.poweroff": "Power off",
+  "menu.standby": "Standby",
   "menu.reboot": "Restart",
   "status.power_choose": "Choose action",
   "status.power_poweroff": "Shutting down…",

@@ -40,6 +40,7 @@ from sonoscdplayer.metadata.local_metadata import read_cdtext
 from sonoscdplayer.sonos.track_metadata import album_prefix_from_config, use_queue_from_config
 from sonoscdplayer.drive.eject import eject_verified_idle
 from sonoscdplayer.player.state import Mode, PlayerState, state_for_disc
+from sonoscdplayer.player.standby import Standby, StandbyConfig, wakes as standby_wakes
 from sonoscdplayer.drive.power import DrivePowerManager, load_config
 from sonoscdplayer.drive.drive_lock import drive_lock
 from sonoscdplayer.drive.wake_validation import wait_for_woken_disc
@@ -56,7 +57,7 @@ from sonoscdplayer.system.package_paths import SOURCE_ROOT
 MAX_REQUEST = 4096
 # Commands whose refusal the display reports ("playback not possible ...").
 PLAY_COMMANDS = frozenset(('play', 'play-selected', 'playpause', 'resume'))
-COMMANDS = ('status', 'sonos-status --uid UID', 'play --uid UID', 'playpause --uid UID', 'pause', 'resume', 'next', 'previous', 'eject', 'stop', 'stop --force --uid UID', 'select N', 'reset', 'help', 'set-target --uid UID', 'get-target', 'clear-target', 'play-selected', 'inspect-group-recovery', 'resolve-group-recovery', 'volume +N|-N', 'reset-disc')
+COMMANDS = ('status', 'standby', 'wake', 'sonos-status --uid UID', 'play --uid UID', 'playpause --uid UID', 'pause', 'resume', 'next', 'previous', 'eject', 'stop', 'stop --force --uid UID', 'select N', 'reset', 'help', 'set-target --uid UID', 'get-target', 'clear-target', 'play-selected', 'inspect-group-recovery', 'resolve-group-recovery', 'volume +N|-N', 'reset-disc')
 
 
 def maintenance_blocks_playback(request, metadata_worker):
@@ -514,13 +515,14 @@ def _start_power_if_ready(power, controller, disc_monitor):
     return True
 
 
-def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=None, drive_toc=None, disc_monitor=None, target_store=None, metadata_worker=None, drive_cdtext=None, stop_event=None):
+def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=None, drive_toc=None, disc_monitor=None, target_store=None, metadata_worker=None, drive_cdtext=None, stop_event=None, standby=None):
     """Listen on ``socket_path`` and run the worker until SIGTERM/SIGINT.
 
     The optional arguments connect drive power management, the USB identity
     and TOC of the drive, the disc monitor, the remembered speaker selection
     and the metadata worker. A supplied stop_event is for controlled test
-    teardown; production runs without one.
+    teardown; production runs without one. ``standby`` (player.standby.Standby)
+    adds the standby decision to every status reply.
     """
     path = Path(socket_path).expanduser().absolute()
     if not path.parent.is_dir():
@@ -553,6 +555,8 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
         os.umask(original_umask)
     dashboard = None
     pending = []
+    if standby is None:
+        standby = Standby()
     try:
         publisher = StatusPublisher(controller, power)
         from sonoscdplayer.sonos.network_timing import TimingDiagnostics
@@ -972,10 +976,18 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                 conn, _ = server.accept()
                 try:
                     request = read_request(conn)
+                    if standby_wakes(request):
+                        standby.activity()
                     # Cached status is served while PLAY waits for the CD spindle.
                     # No synchronous controller read and no new Sonos checks.
                     if isinstance(request, dict) and request == {'command': 'status'}:
-                        send_reply(conn, publisher.read())
+                        send_reply(conn, standby.annotate(publisher.read()))
+                    elif isinstance(request, dict) and request in (
+                            {'command': 'standby'}, {'command': 'wake'}):
+                        # Answered here: no worker, no drive, no Sonos.
+                        if request['command'] == 'standby':
+                            standby.request()
+                        send_reply(conn, standby.annotate(publisher.read()))
                     elif isinstance(request, dict) and request == {'command': 'dashboard'}:
                         send_reply(conn, dashboard.read())
                     elif isinstance(request, dict) and request == {'command': 'settings-status'}:
@@ -1136,6 +1148,7 @@ def run(argv=None):
                 raise ValueError('invalid audio_startup settings')
         if shutdown_policy not in ('stop_owned', 'leave_playing'):
             raise ValueError('invalid service.shutdown_policy')
+        standby_config = StandbyConfig.from_settings(settings)
         from sonoscdplayer.player.playback_settings import merged, FIELDS as PLAYBACK_FIELDS
         settings, _ = merged(settings, state_dir=ns.state_dir)
         from sonoscdplayer.sonos.network_config import configure_request_timeout
@@ -1231,7 +1244,8 @@ def run(argv=None):
         serve(ctrl, ns.socket, power=power, drive_id=identity,
               drive_toc=toc, disc_monitor=monitor,
               target_store=TargetStore(ns.state_dir),
-              metadata_worker=metadata_worker, drive_cdtext=startup_cdtext)
+              metadata_worker=metadata_worker, drive_cdtext=startup_cdtext,
+              standby=Standby(standby_config))
     except KeyboardInterrupt:
         print('\n[service] shutdown requested', flush=True)
     except Exception as exc:

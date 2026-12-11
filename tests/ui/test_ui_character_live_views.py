@@ -49,8 +49,10 @@ class CharacterLiveViewTests(unittest.TestCase):
             menu.menu_focus = 1
             self.assertIn(">", "".join(self.render(menu).lines))
         menu.power_menu = True
-        menu.power_focus = 2
+        menu.power_focus = 3
         self.assertIn("Neustarten", "".join(self.render(menu).lines))
+        menu.power_focus = 1
+        self.assertIn("Standby", "".join(self.render(menu).lines))
         menu.power_menu = False
         menu.language_picker = True
         menu.language_focus = 0

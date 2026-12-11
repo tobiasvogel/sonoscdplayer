@@ -122,6 +122,14 @@ class SSD1351:
             raise RuntimeError('SSD1351 not opened')
         self._cmd(0xC7, bytes([value]))
 
+    def set_display(self, on):
+        """Panel on or off (standby); RAM and settings are kept (AF/AE)."""
+        if type(on) is not bool:
+            raise ValueError('on must be true or false')
+        if not self.opened:
+            raise RuntimeError('SSD1351 not opened')
+        self._cmd(0xAF if on else 0xAE)
+
     def close(self, *, blank=True):
         """Release owned I/O, optionally preserving display RAM for handover."""
         try:

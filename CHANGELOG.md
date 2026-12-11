@@ -6,6 +6,14 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Standby: after `[standby] idle_minutes` (default 5) without a key press
+  while nothing plays, or with Standby in the POWER menu, the display is
+  switched off and the power LED glows at `[led_outputs] standby_brightness`
+  (network LED off). Any key, a CD, playback or an error wakes it; the first
+  turn or short press only wakes the display.
+- Port 80: the forwarding is loaded again when nftables.service is restarted
+  or reloaded (its /etc/nftables.conf flushes the whole ruleset), and
+  stopping no longer fails if the table is already gone.
 - `scripts/update.sh --add web` and `--add sensor` add the web client or the
   light sensor service (with automatic brightness and I2C) to an existing
   installation.

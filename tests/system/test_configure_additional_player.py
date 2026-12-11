@@ -54,7 +54,7 @@ class AdditionalPlayerSettingsTests(unittest.TestCase):
 
     def test_advanced_menu_stages_both_fields_without_apply(self):
         current = wizard.existing_values(self.parsed, self.reference)
-        answers = iter(['3', '2', 'Tape: ', '9', 'leave_playing', '11', 'y'])
+        answers = iter(['3', '2', 'Tape: ', '9', '1', 'leave_playing', '11', 'y'])
         changes = wizard.interactive_choices(
             current, 100, parsed=self.parsed,
             read=lambda _: next(answers), out=lambda _: None)

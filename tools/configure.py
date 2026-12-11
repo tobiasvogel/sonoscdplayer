@@ -41,6 +41,7 @@ FIELD_RANGES = {
     ('led_outputs', 'pwm_hz'): (50, 1000),
     ('led_outputs', 'tick_ms'): (10, 250),
     ('led_outputs', 'error_hold_ms'): (0, 60000),
+    ('standby', 'idle_minutes'): (1, 240),
     ('led_outputs.ambient', 'timeout_ms'): (10, 1000),
     ('led_outputs.ambient', 'poll_ms'): (100, 60000),
     ('led_outputs.ambient', 'stale_ms'): (100, 120000),
@@ -92,11 +93,14 @@ FIELDS = (
     ('drive_power', 'idle_spin_down_seconds', 'Idle spin-down after (seconds; off disables)', 'optional_int'),
     ('sonos', 'album_prefix', 'Album prefix shown in Sonos', 'album_prefix'),
     ('service', 'shutdown_policy', 'Playback behavior on shutdown', 'shutdown_policy'),
+    ('standby', 'enabled', 'Enable standby (display off when idle)', 'bool'),
+    ('standby', 'idle_minutes', 'Standby after idle minutes', 'int'),
     ('led_outputs', 'pwm_hz', 'LED PWM frequency (Hz)', 'int'),
     ('led_outputs', 'tick_ms', 'LED animation tick (ms)', 'int'),
     ('led_outputs', 'brightness', 'LED base brightness (0.0..1.0)', 'float01'),
     ('led_outputs', 'active_high', 'LED outputs active-high', 'bool'),
     ('led_outputs', 'error_hold_ms', 'LED error hold (ms)', 'int'),
+    ('led_outputs', 'standby_brightness', 'Power LED brightness in standby (0.0..1.0)', 'float01'),
     ('led_outputs.ambient', 'enabled', 'Enable ambient LED brightness', 'bool'),
     ('led_outputs.ambient', 'timeout_ms', 'Ambient sensor timeout (ms)', 'int'),
     ('led_outputs.ambient', 'poll_ms', 'Ambient sensor poll interval (ms)', 'int'),
@@ -366,6 +370,11 @@ FIELD_HELP = {
     ('led_outputs', 'brightness'): 'Base LED brightness, decimal 0.0..1.0.',
     ('led_outputs', 'active_high'): 'Only change if the installed LED circuit requires it.',
     ('led_outputs', 'error_hold_ms'): 'Keep LED fault indication for 0..60000 ms.',
+    ('led_outputs', 'standby_brightness'): ('Power LED in standby, decimal 0.0..1.0 '
+                                            '(as low as still visible); the network LED is off.'),
+    ('standby', 'enabled'): ('Switch the display off and dim the LEDs when nothing plays '
+                             'and no key was pressed for a while. Any key wakes it.'),
+    ('standby', 'idle_minutes'): 'Minutes without a key press and without playback: 1..240.',
     ('led_outputs.ambient', 'enabled'): 'Use the configured ambient sensor daemon when available.',
     ('led_outputs.ambient', 'timeout_ms'): 'Sensor response timeout: 10..1000 ms.',
     ('led_outputs.ambient', 'poll_ms'): 'Sensor polling interval: 100..60000 ms.',
@@ -426,7 +435,9 @@ def configuration_sections(include_ui: bool):
         '6': ('LEDs and ambient light', (LED_MENU_GROUP,)),
         '7': ('CD metadata and cover art', (MENU_GROUPS[1], PROVIDER_MENU_GROUP,
                                             MENU_GROUPS[5], MATCHING_MENU_GROUP)),
-        '9': ('System and services', (('Shutdown behavior', (('service', 'shutdown_policy'),)),)),
+        '9': ('System and services', (('Shutdown behavior', (('service', 'shutdown_policy'),)),
+                                      ('Standby (display off when idle)',
+                                       (('standby', 'enabled'), ('standby', 'idle_minutes'))))),
     }
     if include_ui:
         heading, groups = sections['7']
