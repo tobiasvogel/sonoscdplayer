@@ -114,7 +114,9 @@ def test_queue_follow_uses_new_tracks_physical_duration():
     speaker.position, speaker.duration = '0:01:00', '0:00:21'
     controller.refresh()
     assert controller.state.selected_track == 2
-    assert controller.status_snapshot()['progress'] == {
+    progress = controller.status_snapshot()['progress']
+    assert isinstance(progress.pop('sampled_monotonic'), float)
+    assert progress == {
         'elapsed_seconds': 60, 'duration_seconds': 86}
     assert server.starts == [1]
     assert speaker.stops == 0

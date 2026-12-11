@@ -1,6 +1,8 @@
 """Pure parsing of Sonos-reported playback timing; never estimate progress.
 
 This module performs no network access. Unknown/unreliable fields remain None.
+Between two reads the display counts on for a few seconds at most
+(ui/progress_clock.py); the values parsed here stay exactly as reported.
 """
 import re
 

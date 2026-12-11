@@ -193,6 +193,7 @@ class Controller:
         self._sonos_read_failure_since = None
         self._display_progress = None  # read-only Sonos timing; never used to control PLAY
         self._display_progress_poll_at = None
+        self._display_progress_sampled = None  # monotonic time of the last read
         self.display_toc = None  # validated startup/idle TOC; never read disc for display
         self.metadata_snapshot = None  # asynchronously loaded, TOC-qualified display info
         self.album_prefix = DEFAULT_ALBUM_PREFIX  # [sonos] album_prefix, before the album name
@@ -279,6 +280,8 @@ class Controller:
         if (self._display_progress is not None and owned and active
                 and self.state.mode in (Mode.PLAYING, Mode.PAUSED)):
             snapshot['progress'] = dict(self._display_progress)
+            if self._display_progress_sampled is not None:
+                snapshot['progress']['sampled_monotonic'] = round(self._display_progress_sampled, 3)
         if self.disc_status is not None:
             snapshot['disc'] = self.disc_status.snapshot()
         snapshot['target_rev'] = self.target_rev
@@ -567,9 +570,12 @@ class Controller:
                         if self.display_toc is not None and self.state.selected_track is not None:
                             track = self.display_toc.get_track(self.state.selected_track)
                             duration = int(track.duration_seconds + 0.5)
+                        info = player.get_current_track_info()
+                        # When the speaker answered, roughly: the display
+                        # counts on from here (never more than a few seconds).
+                        self._display_progress_sampled = (now + time.monotonic()) / 2
                         self._display_progress = verified_progress(
-                            player.get_current_track_info(), self.owned_url,
-                            duration_fallback=duration)
+                            info, self.owned_url, duration_fallback=duration)
                     except Exception:
                         pass
             else:

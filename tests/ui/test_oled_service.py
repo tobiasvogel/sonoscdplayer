@@ -527,6 +527,13 @@ class FakePlayer:
         return {'uri': self.uri, 'position': self.position, 'duration': self.duration}
 
 
+def without_sample_time(progress):
+    """The read time is checked in test_progress_clock; compare the rest."""
+    progress = dict(progress)
+    assert isinstance(progress.pop('sampled_monotonic'), float)
+    return progress
+
+
 class PlaybackProgressTests(unittest.TestCase):
     def test_sonos_clock_validation(self):
         self.assertEqual(parse_position('0:03:20'), 200)
@@ -557,7 +564,7 @@ class PlaybackProgressTests(unittest.TestCase):
         ctrl.owned_url = URI
         ctrl.seen_playing = True
         ctrl.refresh()
-        self.assertEqual(ctrl.status_snapshot()['progress'],
+        self.assertEqual(without_sample_time(ctrl.status_snapshot()['progress']),
                          {'elapsed_seconds':25,'duration_seconds':200})
         self.assertEqual(player.timing_reads >= 1, True)
         player.uri = 'http://foreign.invalid/music'
@@ -574,7 +581,7 @@ class PlaybackProgressTests(unittest.TestCase):
         ctrl.seen_playing = True
         ctrl.display_toc = DiscTOC((Track(1,0,75*210,2,False),),75*210)
         ctrl.refresh()
-        self.assertEqual(ctrl.status_snapshot()['progress'],
+        self.assertEqual(without_sample_time(ctrl.status_snapshot()['progress']),
                          {'elapsed_seconds':25,'duration_seconds':210})
 
     def test_timing_failure_does_not_fail_playback(self):

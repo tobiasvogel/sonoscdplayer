@@ -434,8 +434,14 @@ def main(argv=None):
     args.preserve_display_on_exit = display_pins.preserve_on_exit
     args.oled_recover_on_error = display_pins.recover_on_error
     converter = partial(image_to_frame, color=True) if backend.color else image_to_frame
-    render_status = partial(selected_status_frame, color=backend.color,
-                            use_antialiasing=ui_config.use_antialiasing)
+    from sonoscdplayer.ui.progress_clock import ProgressClock
+    progress_clock = ProgressClock()
+    render_selected = partial(selected_status_frame, color=backend.color,
+                              use_antialiasing=ui_config.use_antialiasing)
+
+    def render_status(state, **kwargs):
+        # Count the playback time on between the player's position reads.
+        return render_selected(progress_clock.apply(state), **kwargs)
     render_notice = partial(notice_frame, color=backend.color,
                             use_antialiasing=ui_config.use_antialiasing)
     def render_menu():

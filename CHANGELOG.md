@@ -6,6 +6,10 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- The playback time on the display counts on once per second instead of
+  jumping by two or three seconds: between two position reads of the speaker
+  (every two seconds) the display counts from the last read, at most three
+  seconds beyond it and never past the track length.
 - Standby: after `[standby] idle_minutes` (default 5) without a key press
   while nothing plays, or with Standby in the POWER menu, the display is
   switched off and the power LED glows at `[led_outputs] standby_brightness`
