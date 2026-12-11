@@ -6,6 +6,7 @@
 #include "display_backend.h"
 #include "shutdown_frames.h" /* generated at build time from source PNGs and locales */
 #include "frame_language.h"
+#include "display_switch.h"
 
 static int frame_for_phase(const struct shutdown_frame_set *set, const char *phase,
                            const uint8_t **frame, size_t *size) {
@@ -35,12 +36,16 @@ int main(int argc, char **argv) {
         fprintf(stderr, "shutdown-display: frame/backend mismatch\n");
         return 1;
     }
+    int switch_pending = shutdown_display_switch_pending();
     if (argc == 3) {
-        printf("phase=%s language=%s backend=%s %ux%u format=%s size=%zu\n", argv[1],
-               set->language, backend->name, backend->width, backend->height,
-               backend->pixel_format, size);
+        printf("phase=%s language=%s backend=%s %ux%u format=%s size=%zu display_switch=%d\n",
+               argv[1], set->language, backend->name, backend->width, backend->height,
+               backend->pixel_format, size, switch_pending);
         return 0;
     }
+    /* Built for the new display; the old one shows the switch instruction. */
+    if (switch_pending)
+        return 0;
     if (backend->show(frame, size) != 0) {
         fprintf(stderr, "shutdown-display: backend write failed\n");
         return 1;

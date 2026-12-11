@@ -84,6 +84,8 @@
   "system.safe_to_unplug": "Kann jetzt ausgeschaltet werden",
   "system.ready": "Bereit",
   "system.error": "Ein Fehler ist aufgetreten",
+  "system.display_switch.title": "Displaywechsel",
+  "system.display_switch.text": "Warten, bis der Raspberry Pi ganz heruntergefahren ist.\nDann Strom trennen und das neue Display anschliessen.",
   "network.status_preview": "Netzwerkstatus: Anzeige folgt",
   "network.settings_hint": "Loslassen: Netzwerkeinstellungen",
   "network.settings_preview": "Netzwerkeinstellungen: Einrichtung folgt",

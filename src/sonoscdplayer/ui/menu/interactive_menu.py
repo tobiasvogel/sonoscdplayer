@@ -893,9 +893,15 @@ class InteractiveMenu:
         """The current screen as display frame (via ``image_to_frame``), or None."""
         if self.shutdown_screen is not None:
             if self._shutdown_frame is None:
-                from sonoscdplayer.ui.system_screens import screen_image
-                self._shutdown_frame = image_to_frame(screen_image(
-                    self.shutdown_screen, self.language, grayscale=gray))
+                from sonoscdplayer.ui import system_screens
+                if (self.shutdown_screen == 'transition'
+                        and system_screens.display_switch_pending()):
+                    # Power-off after a display switch: show the instruction.
+                    image = system_screens.display_switch_image(self.language, grayscale=gray)
+                else:
+                    image = system_screens.screen_image(
+                        self.shutdown_screen, self.language, grayscale=gray)
+                self._shutdown_frame = image_to_frame(image)
             return self._shutdown_frame
         from sonoscdplayer.ui.renderers.oled_128_screens import graphic_frame_from_menu
         return image_to_frame(graphic_frame_from_menu(self, now=time.monotonic(), gray=gray))

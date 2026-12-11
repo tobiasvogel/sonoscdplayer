@@ -6,6 +6,12 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- `scripts/update.sh --add web` and `--add sensor` add the web client or the
+  light sensor service (with automatic brightness and I2C) to an existing
+  installation.
+- Display switch: the power-off after `configure.py --apply --display-switch`
+  shows "Display change" on the old display once (wait for the shutdown,
+  unplug, connect the new display) instead of the normal shutdown screen.
 - Cleanup: removed the experimental exitrd ("safe to unplug" screen after
   unmounting) with its tools, unit and `[service] experimental_safe_screen`;
   removed `tools/apply_display_config.py` (use `tools/install_screens.sh` and

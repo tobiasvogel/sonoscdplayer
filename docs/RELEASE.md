@@ -86,6 +86,28 @@ If `/opt/sonoscdplayer` is a Git checkout (for development), update it with
 Installations of 0.9.0, which ran from a checkout with the venv in
 `/opt/sonoscdplayer/.venv`, are not updated: install them anew with setup.
 
+### Adding a component later
+
+Components left out at setup can be added with any update, from a release or
+from the installation itself:
+
+```sh
+sudo bash /opt/sonoscdplayer/scripts/update.sh --add web      # web client
+sudo bash /opt/sonoscdplayer/scripts/update.sh --add sensor   # light sensor
+```
+
+- `--add web` installs and starts the web client with port 80, display
+  keep/restore and the avahi announcement; it is then at
+  `http://<host name>.local/`.
+- `--add sensor` builds and installs the APDS9306 light sensor service,
+  turns on automatic display and LED brightness in `player.toml` (the
+  previous file is kept as `player.toml.bak-<time>`) and enables I2C if
+  needed. If I2C was off, restart afterwards; the sensor starts then.
+  Without a sensor, display and LEDs use the fixed `[display] contrast`
+  and `[led_outputs] brightness`.
+
+Both options can be combined; `--dry-run` shows what would be added.
+
 ## Updating a legacy checkout
 
 The following historical instructions apply only to devices whose services

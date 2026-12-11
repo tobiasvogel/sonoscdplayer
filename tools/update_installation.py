@@ -12,6 +12,12 @@ unchanged files stay, changed files are replaced, files of a component that
 is already installed but did not exist in the old version are added (for
 example a new polkit rule). Local drop-ins (*.service.d/*.conf) are reported
 and left alone. No changes unless --apply.
+
+--add web|sensor installs a component that setup left out: the web client
+(with port 80, display keep/restore and the avahi announcement) or the
+APDS9306 light sensor service. Its units are enabled; update.sh builds the
+sensor helpers, turns on automatic brightness (--enable-ambient) and starts
+everything.
 """
 from __future__ import annotations
 
@@ -31,6 +37,12 @@ from tools import render_runtime_units as renderer  # noqa: E402
 
 INSTALL_ROOT = Path('/opt/sonoscdplayer')
 SHUTDOWN_HOOK = 'sonoscdplayer-final-screen'
+# Components that can be added later: option key, label, units to enable.
+COMPONENTS = {
+    'web': ('web client', (installer.WEB, installer.PORT80)),
+    'sensor': ('light sensor', (installer.SENSOR,)),
+}
+AMBIENT_KEYS = (('display', 'ambient_auto'), ('led_outputs.ambient', 'enabled'))
 
 
 def _exec_start(path):
@@ -110,6 +122,52 @@ def desired_files(program, install_root, options, *, unit_dir, polkit_dir, avahi
     return files
 
 
+def add_components(options, names):
+    """Mark components to add; return (added, already installed)."""
+    added, present = [], []
+    for name in dict.fromkeys(names):
+        if name not in COMPONENTS:
+            raise ValueError(f'Unknown component: {name}')
+        (present if options[name] else added).append(name)
+        options[name] = True
+    return added, present
+
+
+def enable_ambient(player, *, now=None):
+    """Turn on automatic display and LED brightness in player.toml.
+
+    Only these two values change; comments and everything else stay. The
+    previous file is kept as player.toml.bak-<time>. Returns False if both
+    were on already.
+    """
+    import time
+    import tomllib
+    from tools.config_swap import replace_atomic
+    from tools.configure import replace_values
+    player = Path(player)
+    if player.is_symlink() or not player.is_file():
+        raise ValueError(f'Not a regular file: {player}')
+    raw = player.read_text(encoding='utf-8')
+    parsed = tomllib.loads(raw)
+    current = (parsed.get('display', {}).get('ambient_auto'),
+               parsed.get('led_outputs', {}).get('ambient', {}).get('enabled'))
+    if current == (True, True):
+        return False
+    updated = replace_values(raw, {key: True for key in AMBIENT_KEYS})
+    check = tomllib.loads(updated)
+    if (check['display']['ambient_auto'], check['led_outputs']['ambient']['enabled']) != (True, True):
+        raise ValueError('Automatic brightness could not be turned on')
+    info = player.stat()
+    options = dict(mode=info.st_mode & 0o7777, owner=(info.st_uid, info.st_gid))
+    stamp = time.strftime('%Y%m%d-%H%M%S', time.localtime(now))
+    backup = player.with_name(f'{player.name}.bak-{stamp}')
+    if backup.exists():
+        raise ValueError(f'{backup.name} already exists; try again in a second')
+    replace_atomic(backup, raw.encode('utf-8'), mode=0o600, owner=options['owner'])
+    replace_atomic(player, updated.encode('utf-8'), **options)
+    return True
+
+
 def plan(files):
     """Split into new, changed and unchanged; refuse symlinks."""
     result = {'new': [], 'changed': [], 'unchanged': [], 'dropins': []}
@@ -153,20 +211,37 @@ def main(argv=None, *, run=subprocess.run):
     parser.add_argument('--polkit-dir', type=Path, default=Path('/etc/polkit-1/rules.d'))
     parser.add_argument('--avahi-dir', type=Path, default=Path('/etc/avahi/services'))
     parser.add_argument('--hook-dir', type=Path, default=Path('/usr/lib/systemd/system-shutdown'))
+    parser.add_argument('--add', action='append', default=[], choices=sorted(COMPONENTS),
+                        help='install a component that setup left out (repeatable)')
+    parser.add_argument('--enable-ambient', type=Path, metavar='PLAYER_TOML',
+                        help='only turn on automatic display and LED brightness')
     parser.add_argument('--apply', action='store_true')
     parser.add_argument('--plan', action='store_true', help=argparse.SUPPRESS)  # update.sh: plan only
     args = parser.parse_args(argv)
+    if args.enable_ambient:
+        try:
+            changed = enable_ambient(args.enable_ambient)
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f'Automatic brightness: {exc}\n')
+        print('Automatic display and LED brightness turned on' if changed
+              else 'Automatic display and LED brightness already on')
+        return 0
     try:
         options = installed_options(args.unit_dir)
+        enabled = ', '.join(key.replace('_', ' ') for key, value in options.items()
+                            if value is True) or 'core services only'
+        added, present = add_components(options, args.add)
         files = desired_files(args.program, args.install_root, options,
                               unit_dir=args.unit_dir, polkit_dir=args.polkit_dir,
                               avahi_dir=args.avahi_dir, hook_dir=args.hook_dir)
         result = plan(files)
     except (OSError, ValueError) as exc:
         parser.exit(1, f'Update of services: {exc}\n')
-    enabled = ', '.join(key.replace('_', ' ') for key, value in options.items()
-                        if value is True) or 'core services only'
     print(f'Installed components: {enabled}; service account {options["user"]}')
+    for name in present:
+        print(f'Already installed: {COMPONENTS[name][0]}')
+    for name in added:
+        print(f'Adding: {COMPONENTS[name][0]}')
     for label, key in (('New', 'new'), ('Changed', 'changed')):
         for _, target, _ in result[key]:
             print(f'{label}: {target}')
@@ -187,6 +262,10 @@ def main(argv=None, *, run=subprocess.run):
     new_units = [target.name for _, target, _ in result['new']
                  if target.parent == args.unit_dir and target.suffix == '.service'
                  and '@' not in target.name]
+    added_units = [unit for name in added for unit in COMPONENTS[name][1]]
+    if added_units:
+        run(['systemctl', 'enable', *added_units], check=True)
+    new_units = [unit for unit in new_units if unit not in added_units]
     if new_units and options['web'] and run(
             ['systemctl', 'is-enabled', '--quiet', installer.WEB], check=False).returncode == 0:
         run(['systemctl', 'enable', *new_units], check=True)

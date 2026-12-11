@@ -8,6 +8,7 @@
 #include "display_backend.h"
 #include "shutdown_frames.h"
 #include "frame_language.h"
+#include "display_switch.h"
 
 static const char *phase_for_action(const char *verb) {
     if (strcmp(verb, "reboot") == 0)
@@ -27,13 +28,14 @@ int main(int argc, char **argv) {
     /* The last frame before power-off; not a storage-safe claim. */
     const char *phase = phase_for_action(argv[1]);
     if (argc == 3) {
-        printf("action=%s phase=%s language=%s backend=%s safe-approved=0\n",
+        printf("action=%s phase=%s language=%s backend=%s safe-approved=0 display_switch=%d\n",
                argv[1], phase ? phase : "none",
                shutdown_frames_select(shutdown_state_dir())->language,
-               shutdown_display_backend.name);
+               shutdown_display_backend.name, shutdown_display_switch_pending());
         return 0;
     }
-    if (!phase)
+    /* After a display switch the old display keeps the switch instruction. */
+    if (!phase || shutdown_display_switch_pending())
         return 0;
     /* The root filesystem is still mounted (read-only) at this point. */
     const struct shutdown_frame_set *set = shutdown_frames_select(shutdown_state_dir());

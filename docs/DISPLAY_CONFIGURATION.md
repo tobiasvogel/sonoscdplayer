@@ -58,9 +58,10 @@ Sonos session stop the switch before anything is written. The wizard then
    shutdown programs for the new display. If this fails, the previous
    configuration is written back and rebuilt.
 
-Then power off (`sudo poweroff`), disconnect power, connect the new display and
-power on. Until power-off the old display keeps running; its shutdown screen may
-stay dark because the shutdown programs were already built for the new one.
+Then power off (`sudo poweroff` or *Shut down* in the menu). Until power-off the
+old display keeps running; instead of the normal shutdown screen it shows
+"Displaywechsel" / "Display change": wait until the Raspberry Pi has shut down
+completely, disconnect power, connect the new display and power on.
 
 Playback, buttons and the web client do not depend on the display service, so
 they keep working when the new display stays dark. In the web client, Settings,

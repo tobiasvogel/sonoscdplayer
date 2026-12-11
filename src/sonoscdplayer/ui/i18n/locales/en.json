@@ -84,6 +84,8 @@
   "system.safe_to_unplug": "Safe to unplug now",
   "system.ready": "Ready",
   "system.error": "An error occurred",
+  "system.display_switch.title": "Display change",
+  "system.display_switch.text": "Wait until the Raspberry Pi has shut down completely.\nThen unplug power and connect the new display.",
   "network.status_preview": "Network status: display not yet available",
   "network.settings_hint": "Release for network settings",
   "network.settings_preview": "Network settings: setup coming later",

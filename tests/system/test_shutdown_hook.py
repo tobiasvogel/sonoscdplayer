@@ -1,4 +1,5 @@
 """Late systemd-shutdown OLED hook: contract tests and the statically built binary."""
+import os
 import subprocess
 import tempfile
 import unittest
@@ -56,10 +57,16 @@ class StaticFinalShutdownHookTests(unittest.TestCase):
         if not BINARY.is_file():
             self.skipTest("Build first: sh tools/build_final_shutdown_hook.sh")
 
-    def invoke(self, verb):
+    def invoke(self, verb, marker="/nonexistent/sonoscdplayer-display-switch"):
         return subprocess.run(
             [str(BINARY), verb, "--dry-run"],
+            env=os.environ | {"SONOSCDPLAYER_DISPLAY_SWITCH_MARKER": marker},
             text=True, capture_output=True, timeout=5, check=True).stdout
+
+    def test_reports_a_pending_display_switch(self):
+        self.assertIn("display_switch=0", self.invoke("poweroff"))
+        with tempfile.NamedTemporaryFile() as marker:
+            self.assertIn("display_switch=1", self.invoke("poweroff", marker.name))
 
     def test_reboot_uses_reboot_frame(self):
         self.assertIn("phase=reboot", self.invoke("reboot"))

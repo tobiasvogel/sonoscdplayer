@@ -23,6 +23,10 @@ class DisplaySwitchTests(unittest.TestCase):
         self.backup = ds.backup_path(self.player)
         self.rebuilt = []
         self.lines = []
+        self.marker = Path(directory.name) / 'display-switch'
+        patcher = mock.patch.object(ds, 'DISPLAY_SWITCH_MARKER', self.marker)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def rebuild(self, path):
         self.rebuilt.append(Path(path).read_bytes())
@@ -57,6 +61,31 @@ class DisplaySwitchTests(unittest.TestCase):
         self.assertEqual(self.player.read_bytes(), OLD)
         self.assertFalse(self.backup.exists())
         self.assertEqual(self.rebuilt, [])
+
+    def test_switch_marks_the_next_shutdown_and_restore_or_keep_clear_it(self):
+        self.switch()
+        self.assertTrue(self.marker.is_file())
+        self.assertEqual(self.marker.stat().st_mode & 0o777, 0o644)
+        ds.restore(self.player, busy=lambda: None, rebuild=self.rebuild, out=self.lines.append)
+        self.assertFalse(self.marker.exists())
+        self.switch()
+        ds.keep(self.player, out=self.lines.append)
+        self.assertFalse(self.marker.exists())
+
+    def test_marker_only_after_a_successful_switch(self):
+        self.switch(confirm=lambda: False)
+        self.assertFalse(self.marker.exists())
+
+        def broken(_path):
+            raise ds.SwitchError('build failed')
+        with self.assertRaises(ds.SwitchError):
+            self.switch(rebuild=broken)
+        self.assertFalse(self.marker.exists())
+
+    def test_unwritable_marker_does_not_fail_the_switch(self):
+        self.switch(marker=self.marker.parent / 'missing' / 'marker')
+        self.assertEqual(self.player.read_bytes(), NEW)
+        self.assertTrue(any('normal screen' in line for line in self.lines))
 
     def test_cancelled_switch_changes_nothing(self):
         self.assertEqual(self.switch(confirm=lambda: False), 1)

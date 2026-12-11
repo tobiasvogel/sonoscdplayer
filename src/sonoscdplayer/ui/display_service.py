@@ -71,6 +71,23 @@ def preserve_display_for_shutdown(flag=False, environ=None, marker_path=SHUTDOWN
     return preserve_display_on_exit(flag, environ) or marker_path.is_file()
 
 
+def show_display_switch_on_exit(write_frame, converter, *, color, language,
+                                pending=None):
+    """After a display switch, leave the switch instruction on the old display."""
+    from sonoscdplayer.ui import system_screens
+    if not (pending or system_screens.display_switch_pending)():
+        return False
+    try:
+        write_frame(converter(system_screens.display_switch_image(
+            language, grayscale=not color)))
+    except Exception as exc:  # never block the exit on the instruction screen
+        print(json.dumps({'display_switch_screen': 'failed', 'error': type(exc).__name__}),
+              flush=True)
+        return False
+    print(json.dumps({'screen': 'display_switch', 'hardware': True}), flush=True)
+    return True
+
+
 def player_ready_timeout(default_seconds, *, preserve=False, environ=None):
     """Use a short readiness wait only for an explicitly armed handover resume.
 
@@ -630,6 +647,12 @@ def main(argv=None):
         try:
             if driver:
                 preserve = preserve_display_for_shutdown(args.preserve_display_on_exit)
+                if show_display_switch_on_exit(
+                        write_frame, converter, color=backend.color,
+                        language=(menu.language if menu is not None else language)):
+                    # This process still drives the old display; keep the
+                    # instruction there. The shutdown programs draw nothing.
+                    preserve = True
                 print(json.dumps({
                     'oled_exit': 'close',
                     'shutdown_marker_present': SHUTDOWN_PRESERVE_MARKER.is_file(),

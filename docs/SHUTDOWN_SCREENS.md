@@ -19,7 +19,11 @@ These screens are drawn by small C programs that run after the Python services h
 3. The optional `sonoscdplayer-shutdown-screen.service` draws "Wird heruntergefahren…" as soon as the services stop.
 4. In the last stage, systemd runs the hook in `/usr/lib/systemd/system-shutdown/`, which draws the restart or power-off screen.
 
-The screens are best effort: if the display cannot be reached, shutdown continues normally. None of them states that power may be removed, except the experimental screen below.
+The screens are best effort: if the display cannot be reached, shutdown continues normally. None of them states that power may be removed.
+
+## After a display switch
+
+After `configure.py --apply --display-switch` the shutdown programs are already built for the new display, while the old one is still connected. Until the next start (the marker `/run/sonoscdplayer-display-switch` is set by the switch and removed by keep or restore), the next power-off therefore shows "Displaywechsel" / "Display change" on the old display instead of the normal screens: wait until the Raspberry Pi has shut down completely, then unplug power and connect the new display. The display service draws it — at once when the power-off is chosen in the menu, otherwise when it stops — and keeps it; the C programs draw nothing meanwhile.
 
 ## Installation
 

@@ -7,6 +7,11 @@ boot splash, config.txt and the shutdown screen for the new display. Then:
 power off, rewire, power on. Playback and the web client do not depend on the
 display, so they keep working if the new display stays dark.
 
+Until the next start, a marker in /run makes the next power-off show
+"Display change: wait, unplug, connect the new display" on the old display
+instead of the normal shutdown screen (the display service still drives the
+old display; the rebuilt shutdown programs draw nothing meanwhile).
+
   --restore   put the saved configuration back and rebuild the screens
   --keep      the new display works: delete the saved configuration
   --web-request restore|keep
@@ -32,6 +37,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'src'))
 
 from tools import config_swap  # noqa: E402
+from sonoscdplayer.ui.system_screens import DISPLAY_SWITCH_MARKER  # noqa: E402
 
 BACKUP_SUFFIX = '.display-backup'
 
@@ -78,13 +84,30 @@ def rebuild_screens(player: Path, *, root: Path = ROOT, run=subprocess.run):
         raise SwitchError('rebuilding the boot and shutdown screens failed')
 
 
+def mark_pending(marker=None, *, out=print):
+    """Show the switch instruction at the next shutdown (best effort)."""
+    marker = Path(marker or DISPLAY_SWITCH_MARKER)
+    try:
+        marker.write_bytes(b'')
+        os.chmod(marker, 0o644)
+    except OSError as exc:
+        out(f'note: the next shutdown shows the normal screen ({type(exc).__name__})')
+
+
+def clear_pending(marker=None):
+    try:
+        Path(marker or DISPLAY_SWITCH_MARKER).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 def _write(path: Path, data: bytes, like: os.stat_result):
     config_swap.replace_atomic(path, data, mode=stat.S_IMODE(like.st_mode),
                                owner=(like.st_uid, like.st_gid))
 
 
 def switch(player: Path, new_raw: bytes, *, confirm, busy=idle_reason,
-           rebuild=rebuild_screens, out=print):
+           rebuild=rebuild_screens, out=print, marker=None):
     """Save the current configuration, write the new one and rebuild the screens."""
     player = Path(player)
     backup = backup_path(player)
@@ -120,8 +143,11 @@ def switch(player: Path, new_raw: bytes, *, confirm, busy=idle_reason,
         if isinstance(exc, (OSError, SwitchError)):
             raise SwitchError(f'{exc}; previous display configuration restored') from exc
         raise
+    mark_pending(marker, out=out)
     out('New display configuration saved; boot and shutdown screens rebuilt.')
-    out('Next: sudo poweroff, disconnect power, connect the new display, power on.')
+    out('Next: sudo poweroff (or Shut down in the menu); when the old display shows '
+        '"Display change", wait for the shutdown, disconnect power, connect the new '
+        'display, power on.')
     out('If the new display stays dark: restore the previous configuration in the web client '
         '(Settings, Display) or in /opt/sonoscdplayer with: '
         'sudo .venv/bin/python tools/configure.py --display-restore')
@@ -130,7 +156,8 @@ def switch(player: Path, new_raw: bytes, *, confirm, busy=idle_reason,
     return 0
 
 
-def restore(player: Path, *, busy=idle_reason, rebuild=rebuild_screens, out=print):
+def restore(player: Path, *, busy=idle_reason, rebuild=rebuild_screens, out=print,
+            marker=None):
     """Put the saved configuration back; the backup is deleted only on success."""
     player = Path(player)
     backup = backup_path(player)
@@ -144,16 +171,18 @@ def restore(player: Path, *, busy=idle_reason, rebuild=rebuild_screens, out=prin
     _write(player, raw, player.stat())
     rebuild(player)
     backup.unlink()
+    clear_pending(marker)
     out('Previous display configuration restored; boot and shutdown screens rebuilt.')
     return 0
 
 
-def keep(player: Path, *, out=print):
+def keep(player: Path, *, out=print, marker=None):
     """The new display works: forget the saved configuration."""
     backup = backup_path(Path(player))
     if not backup.is_file() or backup.is_symlink():
         raise SwitchError('no saved display configuration')
     backup.unlink()
+    clear_pending(marker)
     out('New display kept; saved configuration deleted.')
     return 0
 

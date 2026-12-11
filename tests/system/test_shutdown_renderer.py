@@ -111,10 +111,35 @@ const display_backend_t shutdown_display_backend = {
             str(ROOT / 'src/native/shutdown/display_shutdown.c'), str(mock_source),
             '-o', str(mock_exe),
         ], check=True)
+        marker = self.build / 'display-switch'
+        env = os.environ | {'SONOSCDPLAYER_DISPLAY_SWITCH_MARKER': str(marker)}
         for phase in ('wait', 'final'):
-            proc = subprocess.run([str(mock_exe), phase], capture_output=True, text=True)
+            proc = subprocess.run([str(mock_exe), phase], capture_output=True, text=True, env=env)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertIn('mock frame bytes=8192', proc.stdout)
+        # After a display switch the programs are built for the new display
+        # while the old one is still connected: draw nothing.
+        marker.touch()
+        self.addCleanup(marker.unlink, missing_ok=True)
+        hook_exe = self.build / 'mock-hook'
+        subprocess.run([
+            shutil.which('cc') or 'cc', '-std=c11', '-Wall', '-Wextra', '-Werror',
+            '-I' + str(ROOT / 'src/native/shutdown'), '-I' + str(self.build),
+            str(ROOT / 'src/native/shutdown/final_shutdown_hook.c'), str(mock_source),
+            '-o', str(hook_exe),
+        ], check=True)
+        for command in ([str(mock_exe), 'transition'], [str(mock_exe), 'final'],
+                        [str(hook_exe), 'poweroff'], [str(hook_exe), 'reboot']):
+            with self.subTest(command=command[1:]):
+                proc = subprocess.run(command, capture_output=True, text=True, env=env)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(proc.stdout, '')
+        proc = subprocess.run([str(mock_exe), 'final', '--dry-run'],
+                              capture_output=True, text=True, env=env)
+        self.assertIn('display_switch=1', proc.stdout)
+        marker.unlink()
+        proc = subprocess.run([str(hook_exe), 'poweroff'], capture_output=True, text=True, env=env)
+        self.assertIn('mock frame bytes=8192', proc.stdout)
 
     def test_core_rejects_mismatched_backend(self):
         bad_source = self.build / 'bad_backend.c'

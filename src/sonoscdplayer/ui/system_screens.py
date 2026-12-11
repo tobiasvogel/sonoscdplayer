@@ -7,6 +7,8 @@ Encode Sans Semi Condensed (SIL OFL 1.1, ``src/sonoscdplayer/assets/fonts``).
 Used at runtime for the OLED start screen and at build time for the shutdown
 frames of the C programs (``tools/build_shutdown_renderer.py``).
 """
+from pathlib import Path
+
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from sonoscdplayer.system.package_paths import FONTS, SCREEN_IMAGES
@@ -32,6 +34,23 @@ SCREENS = {
     'final': ('pleasewait_screen.png', 'system.please_wait', False),
     'safe': ('safetounplug_screen.png', 'system.safe_to_unplug', False),
 }
+
+# Set by tools/display_switch.py after a display switch. /run is emptied at
+# every start, so the switch screen appears at most once: at the next
+# shutdown, still on the old display. The C shutdown programs (built for the
+# new display) draw nothing while it exists.
+DISPLAY_SWITCH_MARKER = Path('/run/sonoscdplayer-display-switch')
+SWITCH_TITLE_SIZE = 12
+SWITCH_TEXT_SIZES = (11, 10)
+SWITCH_TEXT_TOP = 24
+
+
+def display_switch_pending(marker=None):
+    """True between a display switch and the next start."""
+    try:
+        return Path(marker or DISPLAY_SWITCH_MARKER).is_file()
+    except OSError:
+        return False
 
 
 def load_artwork(path, *, grayscale=True):
@@ -110,3 +129,36 @@ def screen_image(name, language, artwork=None, *, grayscale=True):
     if artwork is None:
         artwork = DATA_DIR / SCREENS[name][0]
     return compose_image(artwork, screen_text(name, language), grayscale=grayscale)
+
+
+def display_switch_image(language, *, grayscale=True):
+    """Text-only instruction shown once at the shutdown after a display switch."""
+    from sonoscdplayer.ui.i18n import Translator
+    tr = Translator(language).tr
+    mode = 'L' if grayscale else 'RGB'
+    white = 255 if grayscale else (255, 255, 255)
+    image = Image.new(mode, (SCREEN, SCREEN), 0)
+    draw = ImageDraw.Draw(image)
+    width = SCREEN - 2 * TEXT_MARGIN
+    title_font = ImageFont.truetype(str(TEXT_FONT), SWITCH_TITLE_SIZE)
+    title = tr('system.display_switch.title')
+    left, _, right, _ = draw.textbbox((0, 0), title, font=title_font)
+    draw.text(((SCREEN - (right - left)) // 2 - left, 3), title, font=title_font, fill=white)
+    draw.line((TEXT_MARGIN, 20, SCREEN - 1 - TEXT_MARGIN, 20), fill=white)
+    text = tr('system.display_switch.text')
+    for size in SWITCH_TEXT_SIZES:
+        fnt = ImageFont.truetype(str(TEXT_FONT), size)
+        ascent, descent = fnt.getmetrics()
+        lines = [line for paragraph in text.split('\n') for line in _wrap(paragraph, fnt, width)]
+        height = len(lines) * (ascent + descent + 1)
+        if (SWITCH_TEXT_TOP + height <= SCREEN - 2 and
+                all(fnt.getlength(line) <= width for line in lines)):
+            break
+    else:
+        raise ValueError('display switch text does not fit the display')
+    y = SWITCH_TEXT_TOP
+    for line in lines:
+        left, _, right, _ = draw.textbbox((0, 0), line, font=fnt)
+        draw.text(((SCREEN - (right - left)) // 2 - left, y), line, font=fnt, fill=white)
+        y += ascent + descent + 1
+    return image
