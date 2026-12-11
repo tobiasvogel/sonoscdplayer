@@ -160,10 +160,9 @@ class InstallScreensTests(unittest.TestCase):
         if installed:
             libexec = root / 'usr/local/libexec'
             hooks = root / 'usr/lib/systemd/system-shutdown'
-            (libexec / 'sonoscdplayer-exitrd').mkdir(parents=True)
+            libexec.mkdir(parents=True)
             hooks.mkdir(parents=True)
             (libexec / 'sonoscdplayer-shutdown-display').write_bytes(b'\x7fELF')
-            (libexec / 'sonoscdplayer-exitrd/shutdown').write_bytes(b'\x7fELF')
             (hooks / 'sonoscdplayer-final-screen').write_bytes(b'\x7fELF static')
             (hooks / 'sonoscdplayer-script').write_text('#!/bin/sh\nexit 0\n')
             (hooks / 'other-vendor-hook').write_bytes(b'\x7fELF')
@@ -195,7 +194,7 @@ class InstallScreensTests(unittest.TestCase):
         self.assertIn(f'{root}/usr/lib/systemd/system-shutdown/sonoscdplayer-final-screen', out)
         self.assertIn('unchanged: ' + str(root) + '/usr/lib/systemd/system-shutdown/sonoscdplayer-script', out)
         self.assertNotIn('other-vendor-hook', out)
-        self.assertIn('would rebuild the experimental exitrd', out)
+        self.assertNotIn('exitrd', out)
 
     def test_finds_the_assembler_that_setup_prepared(self):
         build = ROOT / 'build'

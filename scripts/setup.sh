@@ -12,15 +12,14 @@ PACKAGES="$ROOT/scripts/packages.lst"
 
 usage() {
   cat <<'EOF'
-Usage: bash scripts/setup.sh [--apply|--dry-run] [--service-user NAME] [--venv PATH]
+Usage: bash scripts/setup.sh [--apply|--dry-run] [--service-user NAME]
   [--packages yes|no] [--spi yes|no] [--i2c yes|no]
   [--config yes|no] [--sensor yes|no] [--services yes|no] [--early-led yes|no]
   [--power-actions yes|no] [--drive-activity-events yes|no]
   [--connect-gestures yes|no] [--network-setup yes|no] [--web yes|no]
   [--screens yes|no] [--shutdown-services yes|no] [--splash-assembler yes|no]
-  [--enable-services yes|no] [--start-services yes|no] [--confirm-apply]
-  [--confirm-hardware]
-  [--hostname yes|no] [--color auto|always|never]
+  [--enable-services yes|no] [--start-services yes|no]
+  [--hostname yes|no] [--yes] [--color auto|always|never]
 
 Ordinary setup installs to /opt/sonoscdplayer with its own .venv.
 An existing installation is never replaced by a different source tree.
@@ -28,9 +27,9 @@ An existing installation is never replaced by a different source tree.
 Missing choices are asked interactively; without a terminal they are errors.
 Interactively, one question offers the complete installation (every component);
 otherwise each component is asked separately. All suggestions are "yes".
---apply always ends with one yes/no confirmation, or --confirm-apply.
+--apply always ends with one yes/no confirmation. --yes (for scripts) answers it
+and accepts the configured wiring after its pin check, without editing.
 Existing configuration is retained unless initial hardware editing is confirmed.
---confirm-hardware accepts validated existing wiring without editing.
 Different service files are never overwritten.
 --hostname yes renames the Pi to "sonoscdplayer" (sonoscdplayer.local in the network).
 The setup does not run full-upgrade or reboot.
@@ -38,17 +37,15 @@ EOF
 }
 
 APPLY='' COLOR=auto CONFIRM_APPLY=no CONFIRM_HARDWARE=no
-SERVICE_USER='' VENV=''
+SERVICE_USER=''
 PACKAGES_OPT='' SPI='' I2C='' CONFIG='' SENSOR='' SERVICES='' EARLY='' POWER='' WAKE='' CONNECT='' NETWORK='' WEB='' SCREENS='' SHUTDOWN='' ASSEMBLER='' ENABLE='' START='' HOSTNAME_OPT=''
 while (($#)); do
   case "$1" in
     --help|-h) usage; exit 0 ;;
-    --confirm-apply) CONFIRM_APPLY=yes; shift ;;
-    --confirm-hardware) CONFIRM_HARDWARE=yes; shift ;;
+    --yes) CONFIRM_APPLY=yes CONFIRM_HARDWARE=yes; shift ;;
     --apply) [[ -z "$APPLY" ]] || { echo "Choose exactly one mode" >&2; exit 2; }; APPLY=yes; shift ;;
     --dry-run) [[ -z "$APPLY" ]] || { echo "Choose exactly one mode" >&2; exit 2; }; APPLY=no; shift ;;
     --service-user) SERVICE_USER="${2:?Missing service user}"; shift 2 ;;
-    --venv) VENV="${2:?Missing venv path}"; shift 2 ;;
     --packages) PACKAGES_OPT="${2:?}"; shift 2 ;;
     --spi) SPI="${2:?}"; shift 2 ;;
     --i2c) I2C="${2:?}"; shift 2 ;;
@@ -114,10 +111,7 @@ ask_text() {
   local name="$1" question="$2" value="${!1}" suggested="${3:-}" answer
   if [[ -z "$value" ]]; then
     [[ -t 0 ]] || fail "Missing required value: $question"
-    if [[ "$name" == VENV ]]; then
-      # Readline enables Tab completion; -i inserts the editable path proposal.
-      read -r -e -i "$suggested" -p "${BOLD:-}$question${RESET:-}: " answer || fail 'Input closed'
-    elif [[ -n "$suggested" ]]; then
+    if [[ -n "$suggested" ]]; then
       read -r -p "${BOLD:-}$question${RESET:-} [$suggested]: " answer || fail 'Input closed'
     else
       read -r -p "${BOLD:-}$question${RESET:-}: " answer || fail 'Input closed'
@@ -152,8 +146,7 @@ fi
 ask_text SERVICE_USER 'Existing non-root service account' "$suggested_user"
 [[ "$SERVICE_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ && "$SERVICE_USER" != root ]] || fail 'Invalid service account name'
 getent passwd "$SERVICE_USER" >/dev/null || fail 'Service account does not exist; create it explicitly before setup'
-VENV="${VENV:-$INSTALL_ROOT/.venv}"
-[[ "$VENV" == "$INSTALL_ROOT/.venv" ]] || fail "Use the installed Python environment: $INSTALL_ROOT/.venv"
+VENV="$INSTALL_ROOT/.venv"
 # A new device normally needs everything. One question replaces the list;
 # options given on the command line are always kept as they are.
 DEVICE_NAME=sonoscdplayer
@@ -245,7 +238,7 @@ if [[ "$SERVICES" == yes ]]; then
   info "Hardware access: missing gpio, spi and cdrom groups are added to $SERVICE_USER"
 fi
 # The preflight is read-only. It also checks rendered units against installed files.
-preflight=(python3 -B "$ROOT/tools/setup_preflight.py" --repo "$ROOT" --install-root "$INSTALL_ROOT"
+preflight=(python3 -B "$ROOT/tools/setup_preflight.py" --repo "$ROOT"
   --service-user "$SERVICE_USER" --venv "$VENV"
   --mode "$( [[ "$APPLY" == yes ]] && printf apply || printf preview )"
   --packages "$PACKAGES_OPT" --spi "$SPI" --i2c "$I2C"
@@ -255,13 +248,10 @@ preflight=(python3 -B "$ROOT/tools/setup_preflight.py" --repo "$ROOT" --install-
   --power-actions "$POWER" --drive-activity-events "$WAKE"
   --connect-gestures "$CONNECT" --network-setup "$NETWORK" --web "$WEB")
 if [[ "$APPLY" == no && "$CONFIRM_APPLY" == yes ]]; then
-  fail '--confirm-apply requires --apply'
+  fail '--yes requires --apply'
 fi
-if [[ "$APPLY" == no && "$CONFIRM_HARDWARE" == yes ]]; then
-  fail '--confirm-hardware requires --apply'
-fi
-if [[ "$APPLY" == yes && ( "$SCREENS" == yes || "$SERVICES" == yes || "$CONFIG" == yes ) && "$CONFIRM_HARDWARE" != yes && ! -t 0 ]]; then
-  fail 'Non-interactive setup requires --confirm-hardware after reviewing the actual wiring'
+if [[ "$APPLY" == yes && "$CONFIRM_APPLY" != yes && ! -t 0 ]]; then
+  fail 'Non-interactive setup requires --yes after reviewing the actual wiring'
 fi
 section 'Checks'
 info 'Running read-only preflight checks'
@@ -273,7 +263,7 @@ if [[ "$APPLY" == no ]]; then
 fi
 [[ $EUID -eq 0 ]] || fail 'Use sudo for --apply (only after reviewing the plan).'
 if [[ "$CONFIRM_APPLY" != yes ]]; then
-  [[ -t 0 ]] || fail 'Non-interactive --apply requires --confirm-apply'
+  [[ -t 0 ]] || fail 'Non-interactive --apply requires --yes'
   # One explicit answer, without a suggestion: Enter alone asks again.
   while true; do
     answer=''

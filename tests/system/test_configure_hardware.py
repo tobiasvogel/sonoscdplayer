@@ -284,13 +284,13 @@ class InitialInstallationTests(unittest.TestCase):
 class SetupIntegrationTests(unittest.TestCase):
     def test_confirmation_option_refused_in_preview(self):
         result = subprocess.run(['bash', str(ROOT / 'scripts/setup.sh'), '--dry-run',
-                                 '--confirm-hardware', '--service-user', 'nobody',
+                                 '--yes', '--service-user', 'nobody',
                                  '--packages', 'no', '--spi', 'no', '--i2c', 'no',
                                  '--config', 'no', '--sensor', 'no', '--services', 'no',
                                  '--screens', 'no', '--color', 'never'],
                                 stdin=subprocess.DEVNULL, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('--confirm-hardware requires --apply', result.stderr)
+        self.assertIn('--yes requires --apply', result.stderr)
 
     def test_hardware_review_precedes_hardware_actions(self):
         script = (ROOT / 'scripts/setup.sh').read_text()

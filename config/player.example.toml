@@ -79,9 +79,6 @@ idle_spin_down_seconds = 120
 
 [service]
 shutdown_policy = "stop_owned" # stop_owned | leave_playing
-# EXPERIMENTAL: use the explicit installer to enable/disable auto-staging.
-# Graphic precedes poweroff; wait for completed ACT LED shutdown flashes.
-experimental_safe_screen = false
 
 # Optional OLED hardware pins. Legacy defaults are DC=25, RESET=24.
 # For the revised button PCB, set DC=22 and RESET=27 locally.

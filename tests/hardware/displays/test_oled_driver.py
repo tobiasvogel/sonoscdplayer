@@ -26,7 +26,7 @@ from sonoscdplayer.hardware.displays.ambient_contrast import (
 )
 from sonoscdplayer.ui.display_service import main as status_main, player_ready_timeout
 from sonoscdplayer.hardware.displays.pins import DisplayPins, load_display_pins
-from tools.generate_ssd1327_display_header import render_header
+from tools.display_config import render_header
 from tools.build_ssd1327_splash import build
 from sonoscdplayer.system.gpio_settings import apply_gpio_warnings, gpio_warnings_enabled
 from sonoscdplayer.hardware.leds.led_service import OutputConfig, PwmOutputs
@@ -279,22 +279,6 @@ class DisplayPinConfigTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 2, result.stderr)
             self.assertIn('DISPLAY_CONFIG', result.stderr)
-
-    def test_generator_cli_writes_expected_pin_constants(self):
-        with tempfile.TemporaryDirectory() as directory:
-            config = Path(directory) / 'local.toml'
-            header = Path(directory) / 'ssd1327_display_config.h'
-            config.write_text('[display]\ndc_pin = 22\nrst_pin = 27\n',
-                              encoding='utf-8')
-            result = subprocess.run(
-                [sys.executable, str(ROOT / 'tools/generate_ssd1327_display_header.py'),
-                 '--config', str(config), '--output', str(header)],
-                capture_output=True, text=True,
-            )
-            self.assertEqual(result.returncode, 0, result.stderr)
-            source = header.read_text(encoding='ascii')
-            self.assertIn('SONOSCDPLAYER_OLED_DC_PIN 22u', source)
-            self.assertIn('SONOSCDPLAYER_OLED_RST_PIN 27u', source)
 
 
 class WarningsFakeGPIO:

@@ -56,64 +56,49 @@ def test_complete_install_can_opt_in_to_web(setup_files):
     assert installer.TARGET in {dest.name for _, dest in files}
 
 
-def test_web_only_does_not_inspect_or_change_core_units(setup_files):
+def test_web_extras_are_installed_with_the_web_client(setup_files):
     rendered, units, rules, target = setup_files
-    units.mkdir()
-    (units / installer.UNITS[0]).write_text('custom installation', encoding='utf-8')
-    selected = installer.plan(rendered, units, rules, web_only=True)
-    assert [dest.name for _, dest in selected] == [installer.WEB, *installer.WEB_EXTRAS]
-    assert selected[-1][1] == rules / installer.WEB_EXTRAS[-1]
-    assert (units / installer.UNITS[0]).read_text(encoding='utf-8') == 'custom installation'
-
-
-def test_web_only_rejects_other_units(setup_files):
-    rendered, units, rules, target = setup_files
-    with pytest.raises(ValueError, match='web-only'):
-        installer.plan(rendered, units, rules, target_unit=target, web_only=True)
-    with pytest.raises(ValueError, match='web-only'):
-        installer.plan(rendered, units, rules, web=True, web_only=True)
+    selected = installer.plan(rendered, units, rules, target_unit=target, web=True)
+    names = [dest.name for _, dest in selected]
+    for name in (installer.WEB, *installer.WEB_EXTRAS):
+        assert name in names
+    assert (rendered / installer.WEB_EXTRAS[-1], rules / installer.WEB_EXTRAS[-1]) in selected
 
 
 def test_requested_web_must_exist(setup_files):
     rendered, units, rules, target = setup_files
     (rendered / installer.WEB).unlink()
     with pytest.raises(ValueError, match='Missing required rendered unit'):
-        installer.plan(rendered, units, rules, web_only=True)
-    with pytest.raises(ValueError, match='Missing required rendered unit'):
         installer.plan(rendered, units, rules, target_unit=target, web=True)
 
 
 def test_existing_web_unit_or_dropin_requires_review(setup_files):
-    rendered, units, rules, _ = setup_files
+    rendered, units, rules, target = setup_files
     units.mkdir()
     web = units / installer.WEB
     web.write_text('another installation', encoding='utf-8')
     with pytest.raises(ValueError, match='differs'):
-        installer.plan(rendered, units, rules, web_only=True)
+        installer.plan(rendered, units, rules, target_unit=target, web=True)
     web.write_bytes((rendered / installer.WEB).read_bytes())
     (units / (installer.WEB + '.d')).mkdir()
     (units / (installer.WEB + '.d') / 'override.conf').write_text('override')
     with pytest.raises(ValueError, match='drop-ins'):
-        installer.plan(rendered, units, rules, web_only=True)
+        installer.plan(rendered, units, rules, target_unit=target, web=True)
 
 
-def test_web_only_preview_never_writes_files(setup_files):
-    rendered, units, rules, _ = setup_files
+def test_preview_never_writes_files(setup_files):
+    rendered, units, rules, target = setup_files
     result = subprocess.run(
         [sys.executable, str(ROOT / 'tools/install_runtime_services.py'),
          '--rendered-dir', str(rendered), '--unit-dir', str(units),
-         '--polkit-dir', str(rules), '--web-only'],
+         '--polkit-dir', str(rules), '--target-unit', str(target), '--web'],
         capture_output=True, text=True, check=True)
     assert 'Preview only' in result.stdout
     assert not units.exists()
-
-
-def test_web_only_must_not_enable_or_start_in_preview(setup_files):
-    rendered, units, rules, _ = setup_files
     result = subprocess.run(
         [sys.executable, str(ROOT / 'tools/install_runtime_services.py'),
          '--rendered-dir', str(rendered), '--unit-dir', str(units),
-         '--polkit-dir', str(rules), '--web-only', '--start'],
+         '--polkit-dir', str(rules), '--target-unit', str(target), '--web', '--start'],
         capture_output=True, text=True)
     assert result.returncode != 0
     assert not units.exists()

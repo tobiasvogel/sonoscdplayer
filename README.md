@@ -215,7 +215,7 @@ Additional documentation is available in the [`docs/`](docs/) directory.
 | [Wi-Fi setup](docs/NETWORK_SETUP.md) | Joining a new Wi-Fi network through the setup hotspot |
 | [Web client API](docs/WEB_CLIENT_API.md) | The web client (`http://sonoscdplayer.local/`, port 80 and 8081) and its JSON API for own interfaces |
 | [Power button](docs/POWER_BUTTON.md) | Power controls, permissions, and activation |
-| [Shutdown and restart screens](docs/SHUTDOWN_SCREENS.md) | OLED screens while shutting down or restarting, installation, optional exitrd |
+| [Shutdown and restart screens](docs/SHUTDOWN_SCREENS.md) | OLED screens while shutting down or restarting, installation |
 | [Status LEDs](docs/STATUS_LEDS.md) | Meaning of the power and connection (network) LEDs |
 | [Checking a CD drive](docs/DRIVE_CHECK.md) | Test whether a USB CD drive suits the player and share the result |
 | [Displays](docs/DISPLAYS.md) | Supported and evaluated modules; [configuration](docs/DISPLAY_CONFIGURATION.md), [SSD1351](docs/SSD1351.md), [SH1107](docs/SH1107.md) and [ST7735S](docs/ST7735S.md) |

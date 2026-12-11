@@ -10,9 +10,8 @@
 #   2. config.txt: early pin states from player.toml (power LED on, connection
 #      LED off, OLED RESET high) and splash_screen=, in one managed block.
 #      A backup is kept; different manual settings stop the script unchanged.
-#   3. Shutdown programs, only where already installed: the display program,
-#      a statically built hook in /usr/lib/systemd/system-shutdown, and the
-#      experimental exitrd (asks for your confirmation, as on first install).
+#   3. Shutdown programs, only where already installed: the display program
+#      and a statically built hook in /usr/lib/systemd/system-shutdown.
 # Never shuts down or reboots. Boot changes take effect at the next start.
 #
 # Usage: sh tools/install_screens.sh [--dry-run]
@@ -25,7 +24,6 @@ SPLASH_NAME=display.bin
 PLAYER_CONFIG="${DISPLAY_CONFIG:-${SONOSCDPLAYER_CONFIG_DIR:-/etc/sonoscdplayer}/player.toml}"
 DISPLAY_PROGRAM="$DEST/usr/local/libexec/sonoscdplayer-shutdown-display"
 HOOK_DIR="$DEST/usr/lib/systemd/system-shutdown"
-EXITRD="$DEST/usr/local/libexec/sonoscdplayer-exitrd/shutdown"
 DRY_RUN=0
 RENDERER_INSTALLED=0
 case "${1:-}" in
@@ -132,21 +130,6 @@ for hook in "$HOOK_DIR"/sonoscdplayer-*; do
         echo "unchanged: $hook (script, draws through $DISPLAY_PROGRAM)"
     fi
 done
-
-if [ -e "$EXITRD" ]; then
-    found=1
-    if [ "$DRY_RUN" = 1 ]; then
-        echo "would rebuild the experimental exitrd (--uninstall, then --install with confirmation)"
-    elif [ -t 0 ]; then
-        echo "experimental exitrd installed: rebuilding it needs your confirmation"
-        sh "$ROOT/tools/manage_experimental_exitrd.sh" --uninstall
-        sh "$ROOT/tools/manage_experimental_exitrd.sh" --install
-    else
-        echo "experimental exitrd NOT updated (no terminal): run" >&2
-        echo "  sh tools/manage_experimental_exitrd.sh --uninstall && sh tools/manage_experimental_exitrd.sh --install" >&2
-        exit 3
-    fi
-fi
 
 if [ "$found" = 0 ]; then
     echo "No installed shutdown screen programs found." >&2

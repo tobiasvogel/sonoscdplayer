@@ -421,13 +421,12 @@ def configuration_sections(include_ui: bool):
         '1': ('Optical drive', (MENU_GROUPS[3],)),
         '2': ('Audio and buffering', (MENU_GROUPS[0], MENU_GROUPS[4])),
         '3': ('Sonos', (MENU_GROUPS[2], ('Album prefix', (('sonos', 'album_prefix'),)))),
-        '4': ('Display and screen configuration (preview)', ()),
+        '4': ('Display (change with --apply --display-switch)', ()),
         '5': ('Buttons and rotary encoder (preview)', ()),
         '6': ('LEDs and ambient light', (LED_MENU_GROUP,)),
         '7': ('CD metadata and cover art', (MENU_GROUPS[1], PROVIDER_MENU_GROUP,
                                             MENU_GROUPS[5], MATCHING_MENU_GROUP)),
         '9': ('System and services', (('Shutdown behavior', (('service', 'shutdown_policy'),)),)),
-        '10': ('Diagnostics and hardware inventory (read-only)', ()),
     }
     if include_ui:
         heading, groups = sections['7']
@@ -611,34 +610,16 @@ def display_preview(parsed, initial, *, interface_path=None, read=input, out=pri
     """Edit an in-memory candidate only. No hardware or configuration writes."""
     original = display_values(parsed)
     staged = dict(initial)
-    out('Display changes are preview-only until screen deployment is integrated.')
+    out('Display changes are applied with --apply --display-switch (pins are checked first).')
     out('SPI0/CE0 is fixed. Verify wiring with power disconnected.')
     while True:
-        out('\nDisplay and screen configuration (preview)')
+        out('\nDisplay')
         for number, (heading, _) in enumerate(DISPLAY_GROUPS, 1):
             out(f'  {number}. {heading}')
-        out('  8. Display configuration preflight (read-only)')
         out('  0. Back to main menu')
         selection = read('Select a subsection [0]: ').strip() or '0'
         if selection == '0':
             return staged
-        if selection == '8':
-            target = read('Display candidate [ssd1327/ssd1351/st7735s/sh1107] '
-                          f'[{staged["controller"]}]: ').strip().lower() or staged['controller']
-            if target not in ('ssd1327', 'ssd1351', 'st7735s', 'sh1107'):
-                out('Unknown display candidate; no action taken.')
-                continue
-            bl = None
-            if target == 'st7735s':
-                value = read('Optional backlight BCM pin (blank=unknown): ').strip()
-                if value:
-                    if not value.isdecimal():
-                        out('Invalid BCM pin; no action taken.')
-                        continue
-                    bl = int(value)
-            show_display_preflight(parsed, target, interface_path=interface_path,
-                                   backlight_pin=bl, proposed_display=staged, out=out)
-            continue
         if selection not in tuple(str(n) for n in range(1, len(DISPLAY_GROUPS) + 1)):
             out('Select one of the displayed submenu numbers.')
             continue
@@ -688,9 +669,6 @@ def interactive_choices(current, recommendation, *, parsed=None, ui_current=None
         out(f'  {finish}. Review pending changes and finish')
         out('  0. Exit without applying changes')
         choice = read(f'Select a section [{finish}]: ').strip() or str(finish)
-        if choice == '10':
-            show_display_inventory(parsed or {}, interface_path=interface_path, out=out)
-            continue
         if choice == '4':
             try:
                 original = display_values(parsed or {})
@@ -821,24 +799,7 @@ def plan_update(changes, current, ui_current, *, player_path, ui_path, raw, ui_r
     return path, updated, UI_REFERENCE if ui else REFERENCE, services
 
 
-def show_display_inventory(parsed, *, interface_path=None, out=print):
-    """Read-only display report; never stages or writes configuration changes."""
-    spec = importlib.util.spec_from_file_location(
-        'sonos_display_inventory', ROOT / 'tools' / 'display_inventory.py')
-    if spec is None or spec.loader is None:
-        raise RuntimeError('display_inventory.py unavailable')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    if interface_path is None:
-        out('WARNING: no interface.toml path specified; input pin audit INCOMPLETE.')
-        lines = module.inventory_lines(parsed)
-    else:
-        lines = module.full_inventory_lines(parsed, Path(interface_path))
-    for line in lines:
-        out(line)
-
-
-def show_display_preflight(parsed, target, *, interface_path=None, backlight_pin=None,
+def show_display_preflight(parsed, target, *, interface_path=None,
                            proposed_display=None, out=print):
     """Show display-switch prerequisites without staging or changing hardware."""
     spec = importlib.util.spec_from_file_location(
@@ -855,7 +816,6 @@ def show_display_preflight(parsed, target, *, interface_path=None, backlight_pin
         if warning:
             out(warning)
     for line in module.preflight_lines(parsed, interface, target,
-                                       backlight_pin=backlight_pin,
                                        proposed_display=proposed_display):
         out(line)
 
@@ -909,14 +869,8 @@ def main(argv=None) -> int:
                                        "After a display switch: --display-keep or --display-restore [--config PATH].")
     p.add_argument('--config', type=Path, help='player.toml (default: installed location)')
     p.add_argument('--ui-config', type=Path, help='ui.toml (default: same directory as player.toml)')
-    p.add_argument('--display-report', action='store_true',
-                   help='print read-only display inventory and exit (no wizard or writes)')
-    p.add_argument('--display-preflight', choices=('ssd1327', 'ssd1351', 'st7735s', 'sh1107'),
-                   help='read-only prerequisites for a display candidate; no configuration changes')
-    p.add_argument('--backlight-pin', type=int,
-                   help='proposed ST7735S backlight BCM pin, for read-only conflict checking')
     p.add_argument('--interface-config', type=Path,
-                   help='interface.toml for read-only display pin audit (default: same config directory)')
+                   help='interface.toml for the display pin check (default: same config directory)')
     p.add_argument('--apply', action='store_true', help='apply after preview and explicit confirmation')
     p.add_argument('--buffer-mib', type=int, help='explicit 16..512 MiB value for automation')
     p.add_argument('--yes', action='store_true', help='confirm apply without a terminal (requires --apply)')
@@ -926,13 +880,6 @@ def main(argv=None) -> int:
     if args.display_switch and (not args.apply or args.yes or not sys.stdin.isatty()
                                 or args.buffer_mib is not None):
         p.error('--display-switch requires interactive --apply without --yes')
-    if args.display_report and (args.apply or args.yes or args.buffer_mib is not None):
-        p.error('--display-report cannot be combined with --apply, --yes or --buffer-mib')
-    if args.display_preflight and (args.display_report or args.apply or args.yes
-                                   or args.buffer_mib is not None):
-        p.error('--display-preflight is read-only; cannot combine with apply/report/buffer options')
-    if args.backlight_pin is not None and args.display_preflight != 'st7735s':
-        p.error('--backlight-pin requires --display-preflight st7735s')
     if args.yes and not args.apply:
         p.error('--yes requires --apply')
     if args.config is None:
@@ -945,14 +892,6 @@ def main(argv=None) -> int:
         raw = args.config.read_text(encoding='utf-8')
         parsed = tomllib.loads(raw)
         interface_path = args.interface_config or args.config.with_name('interface.toml')
-        if args.display_report:
-            show_display_inventory(parsed, interface_path=interface_path)
-            return 0
-        if args.display_preflight:
-            show_display_preflight(parsed, args.display_preflight,
-                                   interface_path=interface_path,
-                                   backlight_pin=args.backlight_pin)
-            return 0
         reference = tomllib.loads(REFERENCE.read_text(encoding='utf-8'))
         current = existing_values(parsed, reference)
         ui_path = args.ui_config or args.config.with_name('ui.toml')

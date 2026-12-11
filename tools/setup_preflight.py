@@ -1,20 +1,18 @@
 #!/usr/bin/env python3
-"""Read-only prerequisite and conflict checks for the setup orchestrator.
+"""Read-only prerequisite checks for the setup orchestrator.
 
 Preflight runs before package installation, file writes or service activation.
-Checks never mutate the host. Only explicit setup choices are used.
+Checks never mutate the host. Conflicts with installed service files are found
+by tools/install_runtime_services.py before it writes anything.
 """
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import os
 from pathlib import Path
 import pwd
 import shutil
-import subprocess
 import sys
-import tempfile
 import tomllib
 
 
@@ -43,52 +41,6 @@ def inspect_configs(repo: Path, config_dir: Path, create_config: bool,
             verify_toml(source, errors)
         elif need_config and name != 'ui.toml':
             errors.append(f'Missing required configuration: {target} (choose --config yes)')
-
-
-def inspect_runtime_units(repo: Path, service_user: str, venv: Path, flags: dict[str, bool],
-                          sensor: bool, early_led: bool, shutdown: bool,
-                          errors: list[str], warnings: list[str], preview: bool,
-                          *, web: bool = False, checkout: Path | None = None) -> None:
-    renderer = repo / 'tools/render_runtime_units.py'
-    installer = repo / 'tools/install_runtime_services.py'
-    if not renderer.is_file() or not installer.is_file():
-        errors.append('Missing service rendering or installation helper')
-        return
-    checkout = checkout if checkout is not None else repo / 'src'
-    with tempfile.TemporaryDirectory(prefix='sonoscdplayer-preflight-') as tmp:
-        cmd = [sys.executable, '-B', str(renderer), '--repo-root', str(repo),
-               '--output-dir', tmp, '--checkout', str(checkout),
-               '--python-venv', str(venv / 'bin/python'), '--service-user', service_user]
-        if checkout != repo / 'src':
-            cmd.append('--planned-installation')
-        for name, selected in flags.items():
-            cmd.append(('--' if selected else '--no-') + name)
-        result = subprocess.run(cmd, text=True, capture_output=True, check=False)
-        if result.returncode:
-            errors.append(f'Unit rendering failed: {(result.stderr or result.stdout).strip()}')
-            return
-        spec = importlib.util.spec_from_file_location('sonos_setup_runtime_installer', installer)
-        assert spec and spec.loader
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        try:
-            module.plan(Path(tmp), Path('/etc/systemd/system'),
-                        Path('/etc/polkit-1/rules.d'),
-                        sensor_unit=(repo / 'src/native/apds9306/service/apds9306d.service'
-                                     if sensor else None),
-                        target_unit=repo / 'systemd/sonoscdplayer.target',
-                        early_led=early_led,
-                        shutdown_units_dir=(repo / 'systemd' if shutdown else None),
-                        web=web)
-        except PermissionError as exc:
-            message = (f'Cannot inspect protected service/Polkit file: {exc}; '
-                       'rerun with sudo for a complete conflict check')
-            if os.geteuid() != 0 and preview:
-                warnings.append(message)
-            else:
-                errors.append(message)
-        except (OSError, ValueError) as exc:
-            errors.append(f'Installed service conflict: {exc}')
 
 
 def check(args: argparse.Namespace, *, pi_model: Path = Path('/proc/device-tree/model'),
@@ -148,16 +100,6 @@ def check(args: argparse.Namespace, *, pi_model: Path = Path('/proc/device-tree/
     config_dir = Path(os.environ.get('SONOSCDPLAYER_CONFIG_DIR') or '/etc/sonoscdplayer')
     inspect_configs(repo, config_dir, args.config,
                     args.services or args.screens, errors)
-    if args.services:
-        inspect_runtime_units(repo, args.service_user, args.venv,
-                              {'power-actions': args.power_actions,
-                               'drive-activity-events': args.drive_activity_events,
-                               'connect-gestures': args.connect_gestures,
-                               'network-setup': args.network_setup},
-                              args.sensor, args.early_led, args.shutdown_services,
-                               errors, warnings, args.mode == 'preview',
-                               web=getattr(args, 'web', False),
-                               checkout=(getattr(args, 'install_root', None) or repo) / 'src')
     if args.screens:
         for file in ('tools/build_shutdown_renderer.sh', 'tools/install_screens.sh',
                      'systemd/sonoscdplayer-final-shutdown-hook'):
@@ -179,8 +121,6 @@ def main(argv=None) -> int:
     # Shared read-only check used by the two existing shell installers.
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--repo', type=Path, required=True)
-    parser.add_argument('--install-root', type=Path,
-                        help='Final program directory for unit conflict checks (before copying)')
     parser.add_argument('--service-user', required=True)
     parser.add_argument('--venv', type=Path, required=True)
     parser.add_argument('--mode', choices=('apply', 'preview'), required=True)

@@ -106,7 +106,7 @@ class SetupShellTests(unittest.TestCase):
 
     def test_no_choice_without_terminal(self):
         result = subprocess.run(['bash', str(ROOT / 'scripts/setup.sh'), '--dry-run',
-                                 '--service-user', 'nobody', '--venv', '/opt/sonoscdplayer/.venv'],
+                                 '--service-user', 'nobody'],
                                 stdin=subprocess.DEVNULL, env=self.env, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Missing --packages_opt selection', result.stderr)
@@ -114,7 +114,7 @@ class SetupShellTests(unittest.TestCase):
     def test_sensor_without_services_refused_before_install(self):
         result = subprocess.run([
             'bash', str(ROOT / 'scripts/setup.sh'), '--dry-run',
-            '--service-user', 'nobody', '--venv', '/opt/sonoscdplayer/.venv',
+            '--service-user', 'nobody',
             '--packages', 'no', '--spi', 'no', '--i2c', 'no',
             '--config', 'no', '--sensor', 'yes', '--services', 'no',
             '--screens', 'no', '--color', 'never'],
@@ -124,7 +124,7 @@ class SetupShellTests(unittest.TestCase):
 
     def test_noninteractive_screens_requires_splash_choice(self):
         cmd = ['bash', str(ROOT / 'scripts/setup.sh'), '--dry-run',
-               '--service-user', 'nobody', '--venv', '/opt/sonoscdplayer/.venv',
+               '--service-user', 'nobody',
                '--packages', 'no', '--spi', 'no', '--i2c', 'no',
                '--config', 'no', '--sensor', 'no', '--services', 'no',
                '--screens', 'yes', '--color', 'never']
@@ -135,7 +135,7 @@ class SetupShellTests(unittest.TestCase):
 
     def test_shutdown_service_option_needs_screen_choice(self):
         cmd = ['bash', str(ROOT / 'scripts/setup.sh'), '--dry-run',
-               '--service-user', 'nobody', '--venv', '/opt/sonoscdplayer/.venv',
+               '--service-user', 'nobody',
                '--packages', 'no', '--spi', 'no', '--i2c', 'no',
                '--config', 'no', '--sensor', 'no', '--services', 'no',
                '--screens', 'no', '--shutdown-services', 'yes', '--color', 'never']
@@ -146,7 +146,7 @@ class SetupShellTests(unittest.TestCase):
 
     def test_incomplete_screens_preview_reports_missing_prerequisites(self):
         cmd = ['bash', str(ROOT / 'scripts/setup.sh'), '--dry-run',
-               '--service-user', 'nobody', '--venv', '/opt/sonoscdplayer/.venv',
+               '--service-user', 'nobody',
                '--packages', 'no', '--spi', 'no', '--i2c', 'no',
                '--config', 'no', '--sensor', 'no', '--services', 'no',
                '--screens', 'yes', '--splash-assembler', 'yes', '--color', 'never']
@@ -169,7 +169,6 @@ class SetupShellTests(unittest.TestCase):
             (source / 'tools/setup_preflight.py').write_text(
                 "import sys\n"
                 "assert sys.argv[sys.argv.index('--mode') + 1] == 'preview'\n"
-                "assert sys.argv[sys.argv.index('--install-root') + 1] == '/opt/sonoscdplayer'\n"
                 "assert sys.argv[sys.argv.index('--venv') + 1] == '/opt/sonoscdplayer/.venv'\n"
                 "print('TEST: preflight preview')\n", encoding='utf-8')
             installer = source / 'tools/install_program.py'
@@ -279,12 +278,12 @@ class SetupPreflightTests(unittest.TestCase):
 
     def test_apply_confirmation_not_valid_in_preview(self):
         command = ['bash', str(ROOT / 'scripts/setup.sh'), '--dry-run',
-                   '--confirm-apply', '--service-user', 'nobody',
-                   '--venv', '/opt/sonoscdplayer/.venv', '--packages', 'no',
+                   '--yes', '--service-user', 'nobody',
+                   '--packages', 'no',
                    '--spi', 'no', '--i2c', 'no', '--config', 'no',
                    '--sensor', 'no', '--services', 'no', '--screens', 'no',
                    '--color', 'never']
         result = subprocess.run(command, stdin=subprocess.DEVNULL,
                                 capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('--confirm-apply requires --apply', result.stderr)
+        self.assertIn('--yes requires --apply', result.stderr)

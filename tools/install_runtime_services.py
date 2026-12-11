@@ -33,17 +33,13 @@ EARLY_HELPER = Path('/opt/sonoscdplayer/tools/early_power_led.py')
 
 
 def plan(rendered, unit_dir, polkit_dir, sensor_unit=None, target_unit=None,
-         early_led=False, shutdown_units_dir=None, *, web=False, web_only=False,
+         early_led=False, shutdown_units_dir=None, *, web=False,
          avahi_service=None, avahi_dir=None):
     """Validate all files before any installation; return (source, target) pairs."""
-    if web_only and (web or target_unit is not None or sensor_unit is not None
-                     or early_led or shutdown_units_dir is not None):
-        raise ValueError('web-only cannot install the target or other components')
     files = []
-    names = ((WEB,) if web_only else
-             UNITS[:4] + ((UNITS[4],) if early_led else ())
+    names = (UNITS[:4] + ((UNITS[4],) if early_led else ())
              + ((WEB,) if web else ()) + RULES)
-    if web or web_only:
+    if web:
         names += WEB_EXTRAS
     for name in names:
         source = rendered / name
@@ -66,7 +62,7 @@ def plan(rendered, unit_dir, polkit_dir, sensor_unit=None, target_unit=None,
             raise ValueError(f'Missing sensor service: {sensor_unit}')
         files.append((sensor_unit, unit_dir / SENSOR))
     # Announce the web client by zeroconf where avahi is installed.
-    if avahi_service is not None and (web or web_only) and avahi_dir is not None and avahi_dir.is_dir():
+    if avahi_service is not None and web and avahi_dir is not None and avahi_dir.is_dir():
         if not avahi_service.is_file() or avahi_service.is_symlink():
             raise ValueError(f'Missing avahi service file: {avahi_service}')
         files.append((avahi_service, avahi_dir / AVAHI_SERVICE))
@@ -114,19 +110,16 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--rendered-dir', type=Path, required=True)
     parser.add_argument('--sensor-unit', type=Path)
-    parser.add_argument('--target-unit', type=Path,
-                        help='Required for a complete runtime installation')
+    parser.add_argument('--target-unit', type=Path, required=True)
     parser.add_argument('--web', action='store_true',
                         help='Include the local web service in the runtime installation')
-    parser.add_argument('--web-only', action='store_true',
-                        help='Install only the web service on an existing system')
     parser.add_argument('--early-led', action='store_true', help='Install rendered early LED unit')
     parser.add_argument('--shutdown-units-dir', type=Path,
                         help='Explicitly install both optional SSD1327 shutdown services')
     parser.add_argument('--unit-dir', type=Path, default=Path('/etc/systemd/system'))
     parser.add_argument('--polkit-dir', type=Path, default=Path('/etc/polkit-1/rules.d'))
     parser.add_argument('--avahi-service', type=Path,
-                        help='zeroconf announcement of the web client (with --web or --web-only)')
+                        help='zeroconf announcement of the web client (with --web)')
     parser.add_argument('--avahi-dir', type=Path, default=Path('/etc/avahi/services'))
     parser.add_argument('--apply', action='store_true')
     parser.add_argument('--enable', action='store_true', help='Enable units for next boot (no start)')
@@ -134,12 +127,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if (args.enable or args.start) and not args.apply:
         parser.error('--enable and --start require --apply')
-    if not args.web_only and args.target_unit is None:
-        parser.error('--target-unit is required except with --web-only')
     try:
         files = plan(args.rendered_dir, args.unit_dir, args.polkit_dir,
                      args.sensor_unit, args.target_unit, args.early_led,
-                     args.shutdown_units_dir, web=args.web, web_only=args.web_only,
+                     args.shutdown_units_dir, web=args.web,
                      avahi_service=args.avahi_service, avahi_dir=args.avahi_dir)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
@@ -162,7 +153,7 @@ def main(argv=None):
             parser.error(str(exc))
     install_files(files)
     subprocess.run(['systemctl', 'daemon-reload'], check=True)
-    services = [WEB, PORT80] if args.web_only else [TARGET]
+    services = [TARGET]
     if args.web:
         services += [WEB, PORT80]
     if args.sensor_unit:

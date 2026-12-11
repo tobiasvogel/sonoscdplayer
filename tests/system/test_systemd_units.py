@@ -47,17 +47,10 @@ REQUIRED = [
     ('sonoscdplayer-oled-shutdown-sentinel.service', 'After', 'sonoscdplayer-oled.service'),
     ('sonoscdplayer-oled-shutdown-sentinel.service', 'RemainAfterExit', 'yes'),
     ('sonoscdplayer-oled-shutdown-sentinel.service', 'WantedBy', 'sonoscdplayer.target'),
-    # exitrd is re-armed at every boot, once.
-    ('sonoscdplayer-exitrd.service', 'WantedBy', 'multi-user.target'),
-    ('sonoscdplayer-exitrd.service', 'Type', 'oneshot'),
-    ('sonoscdplayer-exitrd.service', 'After', 'local-fs.target'),
 ]
 
 # (unit, key) that must not be set
 FORBIDDEN_KEYS = [
-    # exitrd must do nothing during shutdown itself.
-    ('sonoscdplayer-exitrd.service', 'ExecStop'),
-    ('sonoscdplayer-exitrd.service', 'RemainAfterExit'),
     # The display drop-in only sets an environment variable.
     ('sonoscdplayer-oled.service.d/exit-handover.conf.example', 'ExecStart'),
 ]
@@ -84,8 +77,7 @@ def test_display_handover_dropin_sets_the_preserve_flag():
 
 
 @pytest.mark.parametrize('name', ['sonoscdplayer-shutdown-screen.service',
-                                  'sonoscdplayer-final-shutdown-hook',
-                                  'sonoscdplayer-exitrd.service'])
+                                  'sonoscdplayer-final-shutdown-hook'])
 def test_shutdown_parts_never_claim_it_is_safe_to_unplug(name):
     # "Safe to unplug" may only be shown once the hardware path proves it.
     text = (SYSTEMD / name).read_text(encoding='utf-8').lower()

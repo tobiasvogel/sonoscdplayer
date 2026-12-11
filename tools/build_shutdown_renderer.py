@@ -12,7 +12,7 @@ import argparse
 import re
 from pathlib import Path
 import sys
-from PIL import Image, ImageOps, ImageDraw, ImageFont
+from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
@@ -21,7 +21,7 @@ from sonoscdplayer.ui import system_screens as system_screen  # noqa: E402
 from sonoscdplayer.ui.system_screens import (  # noqa: E402,F401  (re-exported for tests)
     ICON_BOTTOM, TEXT_FONT, TEXT_MARGIN, layout_text)
 
-FRAME_NAMES = ('wait', 'transition', 'reboot', 'final', 'safe')
+FRAME_NAMES = ('wait', 'transition', 'reboot', 'final')
 
 
 def _pack(image: Image.Image) -> bytes:
@@ -59,31 +59,11 @@ def pack_ssd1327(path: Path) -> bytes:
     return _pack(canvas)
 
 
-def diagnostic_frame() -> bytes:
-    """Unmistakable non-safety live exitrd proof: patterned TEST display."""
-    image = Image.new('L', (128, 128), 0)
-    draw = ImageDraw.Draw(image)
-    draw.rectangle((2, 2, 125, 125), outline=255, width=4)
-    for y in (14, 106):
-        draw.rectangle((12, y, 115, y + 5), fill=150)
-    # Pillow's built-in bitmap font avoids system font files in the build.
-    font = ImageFont.load_default()
-    for line, y in (('EXITRD', 30), ('TEST', 54), ('OK', 78)):
-        box = draw.textbbox((0, 0), line, font=font)
-        tw = box[2] - box[0]
-        draw.text(((128 - tw) // 2, y), line, font=font, fill=255,
-                  stroke_width=0)
-    pixels = image.tobytes()
-    return bytes((((pixels[i] * 15 + 127) // 255) << 4) |
-                 ((pixels[i + 1] * 15 + 127) // 255)
-                 for i in range(0, len(pixels), 2))
-
-
 def c_identifier(language: str) -> str:
     return re.sub(r'[^A-Za-z0-9]', '_', language)
 
 
-def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Path, backend: str, safe: Path | None = None, diagnostic: bool = False, language: str | None = None, display_config=None) -> None:
+def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Path, backend: str, language: str | None = None, display_config=None) -> None:
     """Write frames for every installed locale file plus a language table.
 
     The C programs pick the set at runtime from the UI state file and fall
@@ -106,8 +86,6 @@ def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Pa
     if default not in languages:
         raise ValueError('default language has no locale file: ' + default)
     sources = {'wait': wait, 'final': final, 'reboot': reboot, 'transition': transition}
-    if safe is not None:
-        sources['safe'] = safe
     identifiers = {}
     for lang in languages:
         ident = c_identifier(lang)
@@ -137,20 +115,15 @@ def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Pa
             emit(f'shutdown_frame_{name}_{identifiers[lang]}', pack_image(
                 system_screen.compose_image(path, frame_text(name, lang),
                                             grayscale=not spec.color)))
-    if diagnostic:
-        data = diagnostic_frame()
-        pixels = bytes(shade*17 for byte in data for shade in (byte >> 4, byte & 15))
-        emit('shutdown_frame_diagnostic', pack_image(Image.frombytes('L', (128, 128), pixels)))
     lines += ['struct shutdown_frame_set {',
               '    const char *language;',
-              '    const uint8_t *wait, *final, *reboot, *transition, *safe;',
+              '    const uint8_t *wait, *final, *reboot, *transition;',
               '};',
               'static const struct shutdown_frame_set shutdown_frame_sets[] = {']
     for lang in languages:
         ident = identifiers[lang]
-        safe_ref = f'shutdown_frame_safe_{ident}' if safe is not None else 'NULL'
         lines.append(f'    {{"{lang}", shutdown_frame_wait_{ident}, shutdown_frame_final_{ident}, '
-                     f'shutdown_frame_reboot_{ident}, shutdown_frame_transition_{ident}, {safe_ref}}},')
+                     f'shutdown_frame_reboot_{ident}, shutdown_frame_transition_{ident}}},')
     lines += ['};',
               f'#define SHUTDOWN_FRAME_SET_COUNT {len(languages)}u',
               '#endif']
@@ -165,9 +138,7 @@ def main():
     parser.add_argument('--final', type=Path, required=True)
     parser.add_argument('--reboot', type=Path, required=True)
     parser.add_argument('--transition', type=Path, required=True)
-    parser.add_argument('--safe', type=Path, default=None)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--diagnostic', action='store_true', help='embed TEST frame in opt-in exitrd build')
     parser.add_argument('--language', default=None,
                         help='fallback language when no language was chosen in the menu '
                              '(default: [ui] language from ui.toml)')
@@ -177,7 +148,7 @@ def main():
     backend = config.controller if config else (args.backend or 'ssd1327')
     if config and args.backend and args.backend != config.controller:
         parser.error('--backend conflicts with --display-config')
-    generate(args.wait, args.final, args.reboot, args.transition, args.output, backend, args.safe, args.diagnostic, args.language, display_config=config)
+    generate(args.wait, args.final, args.reboot, args.transition, args.output, backend, args.language, display_config=config)
 
 
 if __name__ == '__main__':

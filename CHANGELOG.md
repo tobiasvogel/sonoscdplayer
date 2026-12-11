@@ -6,6 +6,16 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Cleanup: removed the experimental exitrd ("safe to unplug" screen after
+  unmounting) with its tools, unit and `[service] experimental_safe_screen`;
+  removed `tools/apply_display_config.py` (use `tools/install_screens.sh` and
+  a restart of the display service, or the display switch), the read-only
+  display reports (`tools/display_inventory.py`, `configure.py
+  --display-report/--display-preflight/--backlight-pin`) and unused
+  developer tools. Setup: `--yes` replaces `--confirm-apply` and
+  `--confirm-hardware`; `--venv` is gone (the venv is always
+  `/opt/sonoscdplayer/.venv`), and so is `install_runtime_services.py
+  --web-only`, which added the web client to a 0.9 installation.
 - PLAY removes queue entries that an earlier session of this player left in
   the Sonos queue (for example after a network failure). The Sonos app does
   not list these entries, so they could not be removed there. Only entries

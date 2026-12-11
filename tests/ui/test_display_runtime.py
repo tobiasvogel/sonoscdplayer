@@ -21,7 +21,6 @@ from sonoscdplayer.ui.renderers import oled_128
 from sonoscdplayer.ui.renderers.oled_128_speakers import MultiRenderer
 from sonoscdplayer.ui.renderers.oled_128_screens import render_screen, graphic_frame_from_menu
 from sonoscdplayer.ui.screens.semantic_screen import SemanticScreen, ScreenItem
-from tools.apply_display_config import apply_config
 from tools.build_display_splash import build, frame_bytes
 from tools.build_shutdown_renderer import generate
 from tools.display_config import render_header
@@ -222,28 +221,6 @@ class DisplayRuntimeTests(unittest.TestCase):
         self.assertIn('SHUTDOWN_FRAME_FORMAT "rgb565"', text)
         self.assertIn('shutdown_frame_wait_de[32768]', text)
 
-    def test_apply_preview_has_no_mutations_and_apply_uses_one_config(self):
-        path = self.config()
-        run = Mock()
-        before = path.read_bytes()
-        with contextlib.redirect_stdout(io.StringIO()):
-            apply_config(path, run=run)
-            run.assert_not_called()
-            commands = apply_config(path, apply=True, run=run)
-        self.assertEqual(run.call_count, 3)
-        self.assertEqual(run.call_args_list[1].kwargs['env']['DISPLAY_CONFIG'], str(path.resolve()))
-        self.assertEqual(commands[-1][-1], 'sonoscdplayer-oled.service')
-        self.assertEqual(path.read_bytes(), before)
-
-    def test_failed_artifact_refresh_does_not_start_a_mismatched_backend(self):
-        run = Mock(side_effect=[None, subprocess.CalledProcessError(3, 'refresh')])
-        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(subprocess.CalledProcessError):
-            apply_config(self.config(), apply=True, run=run)
-        self.assertEqual(run.call_count, 2)
-
-
-@unittest.skipUnless(shutil.which('cc'), 'C compiler required')
-class NativeSSD1351Tests(unittest.TestCase):
     def test_native_backend_command_data_protocol_with_mock_transport(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

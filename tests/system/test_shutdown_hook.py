@@ -22,7 +22,6 @@ class FinalShutdownHookTests(unittest.TestCase):
             "#!/bin/sh\nprintf '%s\\n' \"$1\" >> " + str(self.calls) + "\n",
             encoding="utf-8")
         self.renderer.chmod(0o700)
-        self.exitrd = self.directory / "mock-exitrd"
         hook = HOOK.read_text(encoding="utf-8")
         self.assertEqual(hook.count(RENDERER_LINE), 1)
         hook = hook.replace(RENDERER_LINE, f"renderer={self.renderer}")
@@ -47,16 +46,6 @@ class FinalShutdownHookTests(unittest.TestCase):
             with self.subTest(verb=verb):
                 self.assertEqual(self.execute(verb), [])
 
-    def test_active_exitrd_keeps_fallback_final(self):
-        self.exitrd.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-        self.exitrd.chmod(0o700)
-        self.assertEqual(self.execute("poweroff"), ["final"])
-
-    def test_active_exitrd_does_not_suppress_reboot(self):
-        self.exitrd.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-        self.exitrd.chmod(0o700)
-        self.assertEqual(self.execute("reboot"), ["reboot"])
-
     def test_missing_renderer_is_best_effort(self):
         self.renderer.unlink()
         self.assertEqual(self.execute("poweroff"), [])
@@ -72,7 +61,7 @@ class StaticFinalShutdownHookTests(unittest.TestCase):
             [str(BINARY), verb, "--dry-run"],
             text=True, capture_output=True, timeout=5, check=True).stdout
 
-    def test_reboot_uses_reboot_frame_regardless_of_exitrd(self):
+    def test_reboot_uses_reboot_frame(self):
         self.assertIn("phase=reboot", self.invoke("reboot"))
 
     def test_poweroff_always_preserves_fallback_final(self):

@@ -83,43 +83,25 @@ previous one was kept or restored. The web client starts the fixed root unit
 rule `50-sonoscdplayer-display.rules` lets only the service account start these
 two, and setup installs both together with the web client.
 
-## Apply the configuration
+## Refresh the screens
 
-To refresh the installed screens for an unchanged display (for example after
-new artwork or texts), or after editing `player.toml` by hand, preview:
-
-```sh
-python3 tools/apply_display_config.py
-```
-
-Then apply the same configuration to installed display artifacts and restart
-the frontend:
+After new artwork or texts, or after editing `[display]` in `player.toml` by
+hand (with the matching module connected), rebuild the boot splash, the managed
+`config.txt` block and the installed shutdown programs, then restart the
+display service:
 
 ```sh
-python3 tools/apply_display_config.py --apply
+cd /opt/sonoscdplayer
+sudo PYTHON=.venv/bin/python sh tools/install_screens.sh     # --dry-run first if you like
+sudo systemctl restart sonoscdplayer-oled.service
 ```
 
-`--config /path/to/player.toml` is available for a nonstandard config location.
-The installed service must read that same path. This command validates first,
-stops only the frontend, refreshes firmware/installed shutdown programs through
-the common screen installer, then restarts the same frontend. It never changes
-the TOML, requests power-off, or reboots. A failed refresh stops the apply before
-the frontend restart; fix the error and apply again. The physical module must
-already match the configuration. Do not apply a different controller to a
-connected module just to inspect its UI.
-
-Firmware and late-shutdown executables cannot read TOML themselves. They are
-generated from it when applying changes; the early firmware splash takes effect
-on the next boot. Do not merely restart the frontend while retaining compiled
-artifacts for a different controller. Missing splash assembly tooling with an
-existing boot program is an error, rather than permission to reuse stale bytes.
-The stable managed boot filename is now `display.bin`; the boot-config tool
-migrates the project's former `splash_screen=ssd1327.bin` setting.
-
-The experimental exitrd keeps its existing installation/confirmation workflow
-when already installed. It is not automatically enabled by changing a display.
-Its builder now selects the backend from the same TOML, without a separate
-`BACKEND` choice. The ordinary shutdown hook/display builders do likewise.
+Firmware and late-shutdown executables cannot read TOML themselves; they are
+generated from it here. The firmware splash takes effect at the next boot.
+Missing splash assembly tooling with an existing boot program is an error,
+rather than permission to reuse stale bytes. The stable managed boot filename
+is `display.bin`; the boot-config tool migrates the former
+`splash_screen=ssd1327.bin` setting.
 
 ## Settings
 

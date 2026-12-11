@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* Experimental, standalone systemd-shutdown hook. Build-only, never installed
- * automatically. The final phase is NOT a safe-to-unplug declaration. */
+/* Statically built systemd-shutdown hook (alternative to the shell hook).
+ * The final phase is NOT a safe-to-unplug declaration. */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <string.h>
@@ -24,16 +24,13 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: %s poweroff|reboot|halt|kexec [--dry-run]\n", argv[0]);
         return 2;
     }
-    /* Always draw the last-resort final frame before exitrd handover.
-     * A working exitrd can redraw after releasing oldroot. If its launch
-     * fails, the earlier frame is still visible. Not a storage-safe claim. */
-    int exitrd_present = access("/run/initramfs/shutdown", X_OK) == 0;
+    /* The last frame before power-off; not a storage-safe claim. */
     const char *phase = phase_for_action(argv[1]);
     if (argc == 3) {
-        printf("action=%s phase=%s language=%s exitrd_present=%d backend=%s safe-approved=0\n",
+        printf("action=%s phase=%s language=%s backend=%s safe-approved=0\n",
                argv[1], phase ? phase : "none",
                shutdown_frames_select(shutdown_state_dir())->language,
-               exitrd_present, shutdown_display_backend.name);
+               shutdown_display_backend.name);
         return 0;
     }
     if (!phase)
