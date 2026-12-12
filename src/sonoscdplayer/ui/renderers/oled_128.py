@@ -51,6 +51,43 @@ def font(size=9,bold=False):
             'Install the system package fonts-dejavu-core; refusing Pillow fallback font.'
         ) from exc
 
+def wrap_lines(text, fnt, width, max_lines=2):
+    """``text`` in at most ``max_lines`` lines of ``width`` pixels.
+
+    Breaks between words; a word wider than a line is split. What does not
+    fit ends the last line with an ellipsis.
+    """
+    measure = ImageDraw.Draw(Image.new('L', (1, 1)))
+
+    def fits(value):
+        left, _, right, _ = measure.textbbox((0, 0), value, font=fnt)
+        return right - left <= width
+    words = str(text).split()
+    lines, current = [], ''
+    while words and len(lines) < max_lines:
+        candidate = f'{current} {words[0]}'.strip()
+        if fits(candidate):
+            current = candidate
+            words.pop(0)
+            continue
+        if not current:                       # one word wider than the line
+            cut = len(words[0]) - 1
+            while cut > 1 and not fits(words[0][:cut]):
+                cut -= 1
+            current, words[0] = words[0][:cut], words[0][cut:]
+        lines.append(current)
+        current = ''
+    if current and len(lines) < max_lines:
+        lines.append(current)
+        current = ''
+    if words or current:
+        last = lines[-1]
+        while last and not fits(last + '…'):
+            last = last[:-1].rstrip()
+        lines[-1] = last + '…'
+    return lines
+
+
 class Renderer:
     """Draws the screens of the 128x128 SSD1327 OLED (idle, playback, speaker menu)."""
     def __init__(self,theme=MODERN_HIFI,*,cover_mode='auto',display_profile=DisplayProfile(),language='de',use_antialiasing=False):
@@ -171,7 +208,11 @@ class Renderer:
         # The selected track (NEXT/PREVIOUS while stopped), not always track 1.
         number = m.track if isinstance(m.track, int) and m.track > 0 else 1
         self.text(canvas,(6,65),f'{number:02d}',fill=t.accent,size=11,bold=True,width=19,height=15)
-        self.text(canvas,(28,65),m.title or self.tr('label.track',number=number),fill=t.primary,size=11,bold=True,width=96,height=15,scroll=False)
+        # Stopped: no scrolling and no time, so a long title wraps into the
+        # free line below (two lines at most, ellipsis after that).
+        title = m.title or self.tr('label.track',number=number)
+        for row, line in enumerate(wrap_lines(title, font(11, True), 96)):
+            self.text(canvas,(28,65+16*row),line,fill=t.primary,size=11,bold=True,width=96,height=15,scroll=False)
         if m.disc_phase == 'STARTING':
             status = self.tr('status.starting')
         elif m.disc_phase == 'ERROR':

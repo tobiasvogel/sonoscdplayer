@@ -6,6 +6,9 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Display, stopped: a long track title wraps into the line below (where the
+  time would run during playback) instead of being cut off after one line;
+  two lines at most, then an ellipsis.
 - Start buffer: while idle the player reads the start of the selected track
   into RAM (`[audio_startup] start_buffer`, `start_buffer_seconds = 20`), so
   PLAY starts within about two seconds instead of ten or more. It fills after
