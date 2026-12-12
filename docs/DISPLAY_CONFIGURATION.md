@@ -203,3 +203,18 @@ permission errors and missing Linux headers on the macOS test host. Examples
 of both failure categories were reproduced on unchanged main. These results
 do not claim a complete Linux suite pass; run `python3 -m pytest` on the Pi
 for that final platform verification.
+
+## Saving what the display shows
+
+For debugging or documentation, save the current display content as a PNG:
+
+```sh
+sudo python3 /opt/sonoscdplayer/tools/display_snapshot.py            # display-<time>.png
+sudo python3 /opt/sonoscdplayer/tools/display_snapshot.py -o menu.png --scale 1
+```
+
+The display cannot be read back, so the display service saves the last picture
+it sent (on `SIGUSR1`) to `/run/sonoscdplayer/display.png`; the tool fetches it
+and enlarges it with sharp pixels (`--scale 1..8`, default 4). The picture shows
+the panel's real gray levels or colors. In standby the panel is dark; the tool
+says so and saves what it would show.

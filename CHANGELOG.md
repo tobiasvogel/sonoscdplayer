@@ -6,6 +6,8 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- `tools/display_snapshot.py` saves what the display shows as a PNG
+  (the display service writes its last picture on SIGUSR1).
 - Display, stopped: a long track title wraps into the line below (where the
   time would run during playback) instead of being cut off after one line;
   two lines at most, then an ellipsis.

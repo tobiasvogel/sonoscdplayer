@@ -34,3 +34,27 @@ def image_to_frame(image, *, color=False):
     frame.data[:] = bytes((((pixels[i]*15+127)//255) << 4) |
                           ((pixels[i+1]*15+127)//255) for i in range(0, len(pixels), 2))
     return frame
+
+
+def frame_to_image(frame):
+    """What a frame shows, as a 128x128 image (L for grayscale, RGB for RGB565).
+
+    The inverse of ``image_to_frame`` up to the panel's color depth; used for
+    display snapshots.
+    """
+    if getattr(frame, 'pixel_format', None) == 'rgb565':
+        data = frame.data
+        pixels = bytearray()
+        for index in range(0, len(data), 2):
+            value = (data[index] << 8) | data[index + 1]
+            red, green, blue = value >> 11, (value >> 5) & 0x3f, value & 0x1f
+            pixels += bytes(((red * 255 + 15) // 31, (green * 255 + 31) // 63,
+                             (blue * 255 + 15) // 31))
+        return Image.frombytes('RGB', (frame.width, frame.height), bytes(pixels))
+    data = bytes(frame.data)
+    if len(data) != 128 * 128 // 2:
+        raise ValueError('unknown frame format')
+    pixels = bytearray()
+    for byte in data:
+        pixels += bytes(((byte >> 4) * 17, (byte & 0x0f) * 17))
+    return Image.frombytes('L', (128, 128), bytes(pixels))

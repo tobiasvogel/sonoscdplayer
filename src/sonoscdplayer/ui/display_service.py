@@ -16,6 +16,7 @@ import math
 import json
 import os
 import signal
+import threading
 from pathlib import Path
 import socket
 import time
@@ -130,6 +131,31 @@ def send_standby_command(path, command, timeout=0.5):
         s.connect(path)
         s.sendall(json.dumps({'command': command}).encode() + b'\n')
         s.recv(1)  # the reply itself is not needed
+
+
+def save_snapshot(frame, path, *, dark=False):
+    """Write what the display shows as a PNG (atomically); never raises."""
+    from PIL.PngImagePlugin import PngInfo
+    from sonoscdplayer.hardware.displays.frames import frame_to_image
+    if frame is None:
+        print(json.dumps({'snapshot': 'nothing shown yet'}), flush=True)
+        return False
+    path = Path(path)
+    temporary = path.with_name(path.name + '.tmp')
+    try:
+        info = PngInfo()
+        info.add_text('standby', 'yes' if dark else 'no')
+        frame_to_image(frame).save(temporary, format='PNG', pnginfo=info)
+        os.replace(temporary, path)
+    except (OSError, ValueError) as exc:
+        print(json.dumps({'snapshot': 'failed', 'error': type(exc).__name__}), flush=True)
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+        return False
+    print(json.dumps({'snapshot': str(path), 'standby': dark}), flush=True)
+    return True
 
 
 def display_must_stay_on(menu):
@@ -367,6 +393,8 @@ def main(argv=None):
     p.add_argument('--ui-events-socket',default=None,
                    help='private encoder event socket; requires --ui-modern')
     p.add_argument('--socket',default=DEFAULT_SOCKET)
+    p.add_argument('--snapshot',default=None,
+                   help='PNG written on SIGUSR1 (default: display.png next to --socket)')
     p.add_argument('--splash',default=str(DEFAULT_LOGO))
     p.add_argument('--adopt-boot-splash',action='store_true',default=None,help='Adopt firmware-initialized OLED without reset; requires verified firmware splash')
     p.add_argument('--preserve-display-on-exit',action='store_true',default=None,
@@ -470,12 +498,14 @@ def main(argv=None):
     last_contrast=args.contrast
     recovery = None
     last_frame = None
+    shown_frame = None   # the last frame sent to the display (snapshots)
     if args.oled_recover_on_error and args.execute:
         from sonoscdplayer.hardware.displays.recovery import RecoveryBudget
         recovery = RecoveryBudget(attempts=1)
 
     def write_frame(frame, *, force=False):
-        nonlocal last_frame
+        nonlocal last_frame, shown_frame
+        shown_frame = frame
         if driver is None:
             return
         try:
@@ -562,6 +592,9 @@ def main(argv=None):
         raise SystemExit(0)
 
     previous_sigterm = signal.signal(signal.SIGTERM, stop_on_sigterm)
+    # tools/display_snapshot.py: SIGUSR1 saves the current picture as a PNG.
+    snapshot_wanted = threading.Event()
+    previous_sigusr1 = signal.signal(signal.SIGUSR1, lambda *_args: snapshot_wanted.set())
     try:
         if driver: driver.open(adopt_existing=args.adopt_boot_splash)
         end=time.monotonic()+args.seconds if args.seconds else None
@@ -592,6 +625,10 @@ def main(argv=None):
             hold.success(ready_state,time.monotonic())
         with receiver_context as ui_events:
             while end is None or time.monotonic()<end:
+                if snapshot_wanted.is_set():
+                    snapshot_wanted.clear()
+                    save_snapshot(shown_frame, args.snapshot or Path(args.socket).parent / 'display.png',
+                                  dark=panel_dark)
                 if menu is not None and time.monotonic() >= next_language_check_at:
                     # Never interpret a state-file change as a menu button press.
                     # Poll at most once a second; no player or drive RPC.
@@ -725,5 +762,6 @@ def main(argv=None):
                 driver.close(blank=not preserve)
         finally:
             signal.signal(signal.SIGTERM, previous_sigterm)
+            signal.signal(signal.SIGUSR1, previous_sigusr1)
 
 if __name__=='__main__': main()
