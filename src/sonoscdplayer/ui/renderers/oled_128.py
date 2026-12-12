@@ -39,12 +39,18 @@ def _blank_disc(side):
 
 
 def font(size=9,bold=False):
-    """The DejaVu font (bold or regular) in this size; raises RuntimeError if missing."""
+    """The DejaVu font (bold or regular) in this size; raises RuntimeError if missing.
+
+    Pillow's basic layout places every glyph on a whole pixel. libraqm (the
+    default when installed) uses fractional positions, which crisp rendering
+    rounds per glyph: gaps such as "W iedergabe" on a 128 px display. Drawing
+    and measuring use this same font, so wrapping and scrolling stay exact.
+    """
     name='DejaVuSans-Bold.ttf' if bold else 'DejaVuSans.ttf'
     try:
         if not (FONT_DIR/name).is_file():
             raise OSError('required Unicode TrueType font unavailable')
-        return ImageFont.truetype(str(FONT_DIR/name),size)
+        return ImageFont.truetype(str(FONT_DIR/name),size,layout_engine=ImageFont.Layout.BASIC)
     except OSError as exc:
         raise RuntimeError(
             'DejaVuSans fonts are required for Unicode text (e.g. Gästezimmer, Küche, Drücken). '
