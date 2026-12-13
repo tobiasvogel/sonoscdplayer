@@ -74,7 +74,7 @@ def test_ui_menu_stages_antialiasing(references, tmp_path):
     ui_raw = '[ui]\nlanguage = "de" # keep\n'
     current = wizard.existing_values(tomllib.loads(raw), player)
     ui_current = wizard.existing_ui_values(tomllib.loads(ui_raw), ui)
-    answers = iter(['8', 'k', 'yes', 'k', '11', 'y'])
+    answers = iter(['8', 'k', 'yes', 'k', 'k', '11', 'y'])
     changes = wizard.interactive_choices(current, 100, ui_current=ui_current,
                                          read=lambda _: next(answers), out=lambda _: None)
     assert changes == {('ui', 'use_antialiasing'): True}
@@ -86,6 +86,31 @@ def test_ui_menu_stages_antialiasing(references, tmp_path):
     assert '# keep' in updated
     assert reference == wizard.UI_REFERENCE
     assert services == list(wizard.UI_SERVICES)
+
+
+def test_ui_menu_offers_the_available_themes(references, tmp_path, monkeypatch):
+    player, ui = references
+    monkeypatch.setenv('SONOSCDPLAYER_CONFIG_DIR', str(tmp_path))
+    (tmp_path / 'themes').mkdir()
+    (tmp_path / 'themes' / 'mine.toml').write_text('name = "Mine"\n[colors]\naccent = "#3B82F6"\n')
+    assert wizard.theme_names() == ('blue', 'default', 'high-contrast', 'mine')
+    raw = '[streaming]\nmax_buffer_mib = 16\n'
+    ui_raw = '[ui]\nlanguage = "de"\n'
+    current = wizard.existing_values(tomllib.loads(raw), player)
+    ui_current = wizard.existing_ui_values(tomllib.loads(ui_raw), ui)
+    assert ui_current[('ui', 'theme')] == 'default'
+    shown = []
+    answers = iter(['8', 'k', 'k', 'red', 'mine', 'k', '11', 'y'])
+    changes = wizard.interactive_choices(current, 100, ui_current=ui_current,
+                                         read=lambda _: next(answers), out=shown.append)
+    assert changes == {('ui', 'theme'): 'mine'}
+    assert 'Choose one of: blue, default, high-contrast, mine' in shown
+    _, updated, _, _ = wizard.plan_update(
+        changes, current, ui_current, player_path=tmp_path / 'player.toml',
+        ui_path=tmp_path / 'ui.toml', raw=raw, ui_raw=ui_raw)
+    assert tomllib.loads(updated)['ui']['theme'] == 'mine'
+    with pytest.raises(ValueError):
+        wizard.existing_ui_values({'ui': {'theme': '../etc'}}, ui)
 
 
 def test_swap_accepts_integer_seconds_but_not_boolean(references):

@@ -15,13 +15,15 @@ DEFAULT_CONFIG = None
 
 @dataclass(frozen=True)
 class UIConfig:
-    """The ``[ui]`` settings: menu language, cover mode, text rasterization and input characters."""
+    """The ``[ui]`` settings: menu language, cover mode, text rasterization, input characters, theme."""
     language: str = 'de'
     cover_mode: str = 'auto'
     # Characters offered in addition to ASCII when typing names;
     # passwords stay ASCII.
     extra_characters: str = DEFAULT_EXTRA_CHARACTERS
     use_antialiasing: bool = False
+    # Name of the display theme (themes/<name>.toml); see renderers/theme.py.
+    theme: str = 'default'
 
     def __post_init__(self):
         if type(self.use_antialiasing) is not bool:
@@ -63,5 +65,11 @@ def load_ui_config(path=DEFAULT_CONFIG):
     if language not in available_languages():
         logging.warning('Unsupported UI language in configuration; using English fallback')
         language = 'en'
+    from sonoscdplayer.ui.renderers.theme import DEFAULT_NAME, valid_name
+    theme = ui.get('theme', DEFAULT_NAME)
+    if not valid_name(theme):
+        logging.warning('Invalid display theme name in configuration; using the default theme')
+        theme = DEFAULT_NAME
     return UIConfig(language=language, cover_mode=cover.get('mode', 'auto'),
-                    extra_characters=extra, use_antialiasing=ui.get('use_antialiasing', False))
+                    extra_characters=extra, use_antialiasing=ui.get('use_antialiasing', False),
+                    theme=theme)

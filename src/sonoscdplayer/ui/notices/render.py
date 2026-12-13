@@ -8,7 +8,8 @@ from PIL import Image, ImageDraw, ImageOps
 from sonoscdplayer.system.package_paths import ICONS
 from sonoscdplayer.ui.notices.notice import Notice, notice_text
 from sonoscdplayer.ui.renderers.oled_128 import font
-from sonoscdplayer.ui.renderers.theme import MODERN_HIFI, ssd1327_gray
+from sonoscdplayer.ui.renderers import theme as themes
+from sonoscdplayer.ui.renderers.theme import ssd1327_gray
 
 ICON_ROOT = ICONS
 ICON_PREFIX = {"info": "info_", "success": "success_",
@@ -30,9 +31,9 @@ def icon_file(severity, grayscale=False, icon_root=ICON_ROOT):
 
 class NoticeRenderer:
     """Draws a notice with its icon on the 128x128 OLED."""
-    def __init__(self, theme=MODERN_HIFI, icon_root=ICON_ROOT, *, use_antialiasing=False):
+    def __init__(self, theme=None, icon_root=ICON_ROOT, *, use_antialiasing=False):
         self.use_antialiasing = use_antialiasing
-        self.theme = theme
+        self.theme = theme if theme is not None else themes.current()
         self.icon_root = Path(icon_root)
 
     def render(self, notice: Notice, *, language="de", size=(128, 128),
@@ -53,8 +54,7 @@ class NoticeRenderer:
         if not (isinstance(width, int) and isinstance(height, int)
                 and width >= 64 and height >= 64):
             raise ValueError("notice display must be at least 64x64")
-        # Keep background OLED pixels off, including behind icon/text rows.
-        image = Image.new("RGB", (width, height), "#000000")
+        image = Image.new("RGB", (width, height), self.theme.background)
         draw = ImageDraw.Draw(image)
         draw.fontmode = "L" if self.use_antialiasing else "1"
         tone = getattr(self.theme, COLOR[severity])

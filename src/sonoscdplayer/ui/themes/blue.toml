@@ -1,0 +1,14 @@
+# Hi-Fi Blue: blue focus, green for playback (the colors of the display
+# wireframes). Made for color displays; on grayscale it stays readable.
+name = "Hi-Fi Blue"
+
+[colors]
+background     = "#0B0D10"
+surface        = "#1A2029"
+primary        = "#F2F2F2"
+secondary      = "#9EA3A8"
+muted          = "#4B5563"
+accent         = "#3B82F6"
+playing        = "#22C55E"
+warning        = "#F59E0B"
+selection_text = "#FFFFFF"

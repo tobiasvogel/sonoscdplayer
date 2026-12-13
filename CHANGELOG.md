@@ -6,6 +6,14 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Display themes: the colors of the display screens come from a theme file
+  (`[ui] theme` in ui.toml, also in `tools/configure.py`). Built in:
+  `default` (unchanged look), `blue` and `high-contrast`; own themes go to
+  /etc/sonoscdplayer/themes/<name>.toml and keep across updates. Missing
+  colors are taken from the default theme; a broken or unknown theme falls
+  back to it. `tools/theme_preview.py` draws every theme as one page with
+  the same layout and example data (colors, eight screens in color and as
+  grayscale; English by default) to compare themes. See docs/THEMES.md.
 - Display: crisp text (without antialiasing) no longer shows gaps inside
   words such as "W iedergabe"; glyphs are placed on whole pixels.
 - German: "Titel" throughout instead of "Track" ("16 Titel", "Titel 5",

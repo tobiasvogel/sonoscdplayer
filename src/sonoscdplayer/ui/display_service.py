@@ -425,6 +425,9 @@ def main(argv=None):
         ui_config = load_ui_config(args.ui_config)
     except (ValueError, OSError) as exc:
         p.error('invalid UI configuration: '+str(exc))
+    from sonoscdplayer.ui.renderers import theme as themes
+    # Every screen drawn from here on uses this theme (falls back to the default).
+    themes.use(themes.load_theme(ui_config.theme))
     from sonoscdplayer.ui.cover_state import read_cover_mode
     saved_cover, _ = read_cover_mode(args.state_dir)
     cover_mode = (args.cover if args.cover is not None else

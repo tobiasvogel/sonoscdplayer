@@ -1,0 +1,19 @@
+# Modern Hi-Fi: the built-in display theme.
+#
+# Copy this file to /etc/sonoscdplayer/themes/<name>.toml, change the colors
+# and set `theme = "<name>"` under [ui] in /etc/sonoscdplayer/ui.toml; then
+# restart the display: sudo systemctl restart sonoscdplayer-oled.service
+# Colors are "#RRGGBB". A color left out is taken from this default theme.
+# Grayscale displays (SSD1327) show only the brightness of each color.
+name = "Modern Hi-Fi"
+
+[colors]
+background     = "#000000" # screen background
+surface        = "#171B20" # header and footer strips, panels
+primary        = "#F4F3F0" # main text: titles, menu entries
+secondary      = "#A5ADB4" # supporting text: artist, subtitles
+muted          = "#54606B" # hints, lines, inactive elements
+accent         = "#C6A46A" # focus, selected row, track number
+playing        = "#66C59D" # playback active, ready
+warning        = "#E7AE67" # warnings and errors
+selection_text = "#101318" # text on the accent color (selected row)

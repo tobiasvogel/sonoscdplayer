@@ -3,6 +3,9 @@
 language = "de" # de | en
 # Text rasterization on the display; restart the OLED service after changing.
 use_antialiasing = false # false: crisp pixels | true: smooth edges
+# Display colors: a theme from the program or from /etc/sonoscdplayer/themes
+# (<name>.toml); restart the OLED service after changing. See docs/THEMES.md.
+theme = "default"
 
 [ui.cover]
 mode = "auto" # auto: use covers on cover-capable displays | on | off

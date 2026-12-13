@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw
 from sonoscdplayer.ui.menu.marquee import Marquee
 from sonoscdplayer.ui.renderers.oled_128 import font
 from sonoscdplayer.ui.screens.semantic_screen import SemanticScreen
-from sonoscdplayer.ui.renderers.theme import MODERN_HIFI
+from sonoscdplayer.ui.renderers import theme as themes
 
 SIZE = (160, 128)
 MENU_TOP, MENU_STEP, MENU_HEIGHT, MENU_ROWS = 34, 23, 20, 3
@@ -24,8 +24,9 @@ def menu_window(screen):
 
 class LandscapeRenderer:
     """Draws the common screens on a 160x128 color display (ST7735S)."""
-    def __init__(self, *, theme=MODERN_HIFI, font_loader=font):
-        self.theme, self.font_loader = theme, font_loader
+    def __init__(self, *, theme=None, font_loader=font):
+        self.theme = theme if theme is not None else themes.current()
+        self.font_loader = font_loader
         self.marquee = Marquee()
 
     def _text(self, canvas, box, value, *, size=11, bold=False,

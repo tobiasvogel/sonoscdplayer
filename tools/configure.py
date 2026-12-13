@@ -56,6 +56,7 @@ UI_SERVICES = ('sonoscdplayer-player.service', 'sonoscdplayer-oled.service')
 UI_FIELDS = (
     ('ui', 'language', 'Interface language (de/en)', 'language'),
     ('ui', 'use_antialiasing', 'Smooth display text edges', 'bool'),
+    ('ui', 'theme', 'Display theme (colors)', 'theme'),
     ('ui.text_input', 'extra_characters', 'Extra encoder text characters', 'extra_chars'),
     ('ui.cover', 'mode', 'Cover art mode (auto/on/off)', 'cover_mode'),
     ('ui.cover', 'max_dimension_px', 'Maximum cover dimension (pixels)', 'int'),
@@ -221,6 +222,19 @@ def valid_gnudb_contact(value):
     return valid_contact_email(value)
 
 
+def theme_names() -> tuple[str, ...]:
+    """Names of the built-in themes and of those in <config dir>/themes."""
+    sys.path.insert(0, str(ROOT / 'src'))
+    from sonoscdplayer.ui.renderers.theme import available_themes
+    return tuple(sorted(available_themes()))
+
+
+def valid_theme_name(value) -> bool:
+    sys.path.insert(0, str(ROOT / 'src'))
+    from sonoscdplayer.ui.renderers.theme import valid_name
+    return valid_name(value)
+
+
 def existing_ui_values(parsed: dict, reference: dict) -> dict[tuple[str, str], object]:
     """Read optional ui.toml values without altering unrelated UI preferences."""
     current = {}
@@ -237,6 +251,7 @@ def existing_ui_values(parsed: dict, reference: dict) -> dict[tuple[str, str], o
                 or (kind == 'bool' and type(value) is not bool)
                 or (kind == 'language' and (type(value) is not str or value not in ('de', 'en')))
                 or (kind == 'extra_chars' and not valid_extra_characters(value))
+                or (kind == 'theme' and not valid_theme_name(value))
                 or (kind == 'cover_mode' and (type(value) is not str
                                               or value not in ('auto', 'on', 'off')))):
             raise ValueError(f'invalid {section}.{key}')
@@ -321,6 +336,9 @@ FIELD_HELP = {
     ('ui', 'language'): ('Language in ui.toml. A language already selected on the '
                            'device is saved in ui.json and takes precedence.'),
     ('ui', 'use_antialiasing'): ('Smooth text edges on the display; false keeps crisp pixels.'),
+    ('ui', 'theme'): ('Colors of the display: a built-in theme or your own file in '
+                      '/etc/sonoscdplayer/themes (<name>.toml, see docs/THEMES.md). '
+                      'Grayscale displays show only the brightness of the colors.'),
     ('ui.text_input', 'extra_characters'): ('Additional printable non-whitespace characters '
         'available for names entered with the encoder (not Wi-Fi passwords). '
         'Up to 64 characters; use - to clear the list.'),
@@ -428,7 +446,7 @@ MENU_GROUPS = (
 
 
 UI_MENU_GROUP = ('Cover art and cache (ui.toml)', tuple((s, k) for s, k, _, _ in UI_FIELDS if s == 'ui.cover'))
-UI_LANGUAGE_GROUP = ('Interface language and text input (ui.toml)',
+UI_LANGUAGE_GROUP = ('Interface language, display theme and text input (ui.toml)',
                      tuple((s, k) for s, k, _, _ in UI_FIELDS if s != 'ui.cover'))
 LED_MENU_GROUP = ('LED outputs and ambient brightness (player.toml)',
                   tuple((s, k) for s, k, _, _ in FIELDS if s.startswith('led_outputs')))
@@ -492,6 +510,10 @@ def ask(label: str, current: object, suggestion: object, kind: str,
             if valid_extra_characters(value):
                 return value
             out('Enter up to 64 printable non-whitespace characters, or - to clear.')
+        elif kind == 'theme':
+            if value in choices:
+                return value
+            out('Choose one of: ' + ', '.join(choices))
         elif kind == 'cover_mode':
             if value.lower() in ('auto', 'on', 'off'):
                 return value.lower()
@@ -771,7 +793,8 @@ def interactive_choices(current, recommendation, *, parsed=None, ui_current=None
             staged[field] = ask(label, current[field], suggestion, kind,
                                 help_text=FIELD_HELP[field],
                                 bounds=FIELD_RANGES.get(field),
-                                choices=DRIVE_STRATEGIES if kind == 'strategy' else (),
+                                choices=(DRIVE_STRATEGIES if kind == 'strategy' else
+                                         theme_names() if kind == 'theme' else ()),
                                 read=read, out=out)
 
 

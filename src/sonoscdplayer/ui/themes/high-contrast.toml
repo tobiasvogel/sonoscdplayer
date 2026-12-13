@@ -1,0 +1,14 @@
+# High contrast: white text on black, bright focus. For grayscale displays
+# (SSD1327) in bright rooms or for easier reading.
+name = "High contrast"
+
+[colors]
+background     = "#000000"
+surface        = "#222222"
+primary        = "#FFFFFF"
+secondary      = "#D0D0D0"
+muted          = "#808080"
+accent         = "#FFFFFF"
+playing        = "#FFFFFF"
+warning        = "#FFFFFF"
+selection_text = "#000000"

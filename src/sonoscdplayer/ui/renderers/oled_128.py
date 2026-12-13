@@ -8,7 +8,8 @@ from functools import lru_cache
 from sonoscdplayer.system.package_paths import ASSETS
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 from sonoscdplayer.ui.screens.model import DisplayModel
-from sonoscdplayer.ui.renderers.theme import MODERN_HIFI, ssd1327_gray
+from sonoscdplayer.ui.renderers import theme as themes
+from sonoscdplayer.ui.renderers.theme import ssd1327_gray
 from sonoscdplayer.ui.menu.marquee import MARQUEE_CLOCK, Marquee
 from sonoscdplayer.ui.displays.layout import DisplayProfile, show_cover
 from sonoscdplayer.ui.i18n import Translator
@@ -96,8 +97,8 @@ def wrap_lines(text, fnt, width, max_lines=2):
 
 class Renderer:
     """Draws the screens of the 128x128 SSD1327 OLED (idle, playback, speaker menu)."""
-    def __init__(self,theme=MODERN_HIFI,*,cover_mode='auto',display_profile=DisplayProfile(),language='de',use_antialiasing=False):
-        self.theme=theme
+    def __init__(self,theme=None,*,cover_mode='auto',display_profile=DisplayProfile(),language='de',use_antialiasing=False):
+        self.theme=theme if theme is not None else themes.current()
         self.marquee=Marquee()
         self.translator=Translator(language)
         self.tr=self.translator.tr
