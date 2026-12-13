@@ -10,8 +10,8 @@ umask 022
 
 usage() {
   cat <<'EOF'
-Usage: sudo bash scripts/update.sh [--add web|sensor]... [--dry-run] [--yes]
-                                   [--color auto|always|never]
+Usage: sudo bash scripts/update.sh [--add web|sensor]... [--fan PIN|off]
+                                   [--dry-run] [--yes] [--color auto|always|never]
 
 From a new release (unpacked software ZIP):
   sudo bash SonosCDPlayer-vX.Y.Z-software/scripts/update.sh
@@ -33,10 +33,16 @@ Adding a component that setup left out (works with both forms above):
   --add sensor   the APDS9306 light sensor service; turns on automatic
                  display and LED brightness and enables I2C if needed
                  (then a restart is required)
+
+Case fan (switched by the Raspberry Pi kernel by the CPU temperature):
+  --fan 16       turn it on at BCM pin 16 (checked against all other pins)
+  --fan off      turn it off
+  The fan line in config.txt always follows [fan] in player.toml; a change
+  takes effect after a restart. See docs/FAN.md.
 EOF
 }
 
-DRY_RUN=no YES=no COLOR=auto AFTER_COPY=no
+DRY_RUN=no YES=no COLOR=auto AFTER_COPY=no FAN=''
 ADD=()
 while (($#)); do
   case "$1" in
@@ -50,6 +56,9 @@ while (($#)); do
         *) echo "Unknown component for --add: ${2:-} (web or sensor)" >&2; exit 2 ;;
       esac
       shift 2 ;;
+    --fan)
+      [[ "${2:-}" =~ ^([0-9]|1[0-9]|2[0-7]|off)$ ]] || { echo "--fan takes a BCM pin (0..27) or off" >&2; exit 2; }
+      FAN="$2"; shift 2 ;;
     --after-copy) AFTER_COPY=yes; shift ;;   # internal: run by the copied program
     *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -63,6 +72,8 @@ else
 fi
 ADD_ARGS=()
 for component in "${ADD[@]}"; do ADD_ARGS+=(--add "$component"); done
+FAN_ARGS=()
+[[ -n "$FAN" ]] && FAN_ARGS=(--fan "$FAN")
 adding() { local c; for c in "${ADD[@]}"; do [[ "$c" == "$1" ]] && return 0; done; return 1; }
 info() { printf '%s[INFO]%s %s\n' "$BLUE" "$RESET" "$*"; }
 ok() { printf '%s[ OK ]%s %s\n' "$GREEN" "$RESET" "$*"; }
@@ -103,7 +114,7 @@ if [[ "$ROOT" != "$INSTALL_ROOT" ]]; then
   fi
   confirm 'Replace the program and update the installation now?'
   python3 -I -B "$ROOT/tools/install_program.py" --source "$ROOT" --update --apply || fail 'Program update failed; the previous program is still in place'
-  exec bash "$INSTALL_ROOT/scripts/update.sh" --after-copy --yes --color "$COLOR" "${ADD_ARGS[@]}"
+  exec bash "$INSTALL_ROOT/scripts/update.sh" --after-copy --yes --color "$COLOR" "${ADD_ARGS[@]}" "${FAN_ARGS[@]}"
 fi
 
 if [[ -d "$INSTALL_ROOT/.git" && "$AFTER_COPY" == no ]]; then
@@ -117,6 +128,11 @@ I2C_DEVICE=/dev/i2c-1
 if adding sensor; then
   [[ -e "$I2C_DEVICE" ]] || info 'The light sensor needs I2C: it will be enabled; restart afterwards'
   info 'Automatic display and LED brightness will be turned on in player.toml'
+fi
+if [[ "$FAN" == off ]]; then
+  info 'The case fan will be turned off (player.toml, config.txt); restart afterwards'
+elif [[ -n "$FAN" ]]; then
+  info "The case fan will be switched on BCM$FAN (player.toml, config.txt); restart afterwards"
 fi
 if [[ "$DRY_RUN" == yes ]]; then
   ok 'Preview only; nothing changed.'
@@ -169,6 +185,20 @@ if [[ -e /usr/local/libexec/sonoscdplayer-shutdown-display ]]; then
   PYTHON="$VENV/bin/python" sh "$ROOT/tools/install_screens.sh"
 fi
 
+CONFIG_DIR="${SONOSCDPLAYER_CONFIG_DIR:-/etc/sonoscdplayer}"
+if [[ -n "$FAN" ]]; then
+  section 'Case fan'
+  python3 -B "$ROOT/tools/update_installation.py" --fan "$FAN" "$CONFIG_DIR/player.toml" \
+    || fail 'Case fan not changed'
+fi
+# config.txt follows [fan] in player.toml; read by the firmware at the next start.
+if fan_state="$(python3 -B "$ROOT/tools/fan_config.py" --player-config "$CONFIG_DIR/player.toml" --apply)"; then
+  [[ "$fan_state" == changed ]] && { info 'config.txt: case fan line updated'; RESTART_NEEDED=yes; }
+else
+  [[ -n "$FAN" ]] && fail 'Case fan: config.txt not changed (see above)'
+  warn 'Case fan: config.txt not changed (see above)'
+fi
+
 section 'Restart'
 systemctl daemon-reload
 for unit in sonoscdplayer.target sonoscdplayer-web.service sonoscdplayer-port80.service apds9306d.service; do
@@ -186,5 +216,5 @@ if adding web; then
   info "Web client: http://$(hostname).local/"
 fi
 if [[ "$RESTART_NEEDED" == yes ]]; then
-  warn 'I2C was enabled: restart now (sudo reboot); the light sensor starts afterwards.'
+  warn 'Restart now (sudo reboot): I2C or the case fan only take effect after a restart.'
 fi

@@ -116,6 +116,17 @@ recover_on_error = false
 # Such warnings are expected during service hand-overs; enable for diagnostics only.
 warnings = false
 
+[fan]
+# Case fan switched by a GPIO pin through a transistor. The Raspberry Pi
+# kernel switches it by the CPU temperature (gpio-fan overlay), also while
+# the services are stopped. setup and update.sh write the line into
+# config.txt; changes take effect after a restart. See docs/FAN.md.
+# Turn on with: sudo bash /opt/sonoscdplayer/scripts/update.sh --fan <pin>
+enabled = false
+# pin = 23              # BCM pin; must not be used by anything else
+on_celsius = 55         # fan on at this CPU temperature
+off_celsius = 45        # and off again below this one
+
 [led_outputs]
 power_pin = 12
 connection_pin = 13

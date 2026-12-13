@@ -103,6 +103,17 @@ def configure(player_raw, interface_raw, *, sensor, read=input, out=print):
     power = ask(pc, 'led_outputs', 'power_pin', leds.get('power_pin', 12), integer(12, 13))
     pc['led_outputs', 'connection_pin'] = 25 - power
     out(f'Connection LED: BCM{25 - power} (the other supported PWM pin).')
+    fan = player.get('fan', {})
+    current = fan.get('pin', -1) if fan.get('enabled') else -1
+    out('Case fan: the BCM pin that switches the fan transistor; -1 = no fan.')
+    pin = ask_value('fan.pin', current,
+                    lambda raw: -1 if raw == '-1' else integer(0, 27)(raw), read=read, out=out)
+    if pin == -1:
+        if fan.get('enabled'):
+            pc['fan', 'enabled'] = False
+    else:
+        pc['fan', 'enabled'] = True
+        pc['fan', 'pin'] = pin
     if not sensor:
         out('No sensor selected: automatic display and LED brightness disabled.')
         pc['display', 'ambient_auto'] = False
@@ -206,6 +217,11 @@ def show_wiring(player_raw, interface_raw, *, out=print):
     row('Power LED', _pin(leds.get('power_pin', 12)))
     row('Connection LED', _pin(leds.get('connection_pin', 13)))
     row('Automatic brightness', _on(leds.get('ambient', {}).get('enabled', False)))
+    fan = player.get('fan', {})
+    if fan.get('enabled'):
+        heading('Case fan')
+        row('Fan', f"{_pin(fan.get('pin'))}, on at {fan.get('on_celsius', 55)} °C, "
+                   f"off below {fan.get('off_celsius', 45)} °C")
     heading('Buttons')
     for name in BUTTON_NAMES:
         row(name, _pin(interface.get('buttons', {}).get(name, -1)))

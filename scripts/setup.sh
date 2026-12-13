@@ -376,6 +376,14 @@ if [[ "$SERVICES" == yes ]]; then
   fi
   info 'Installing reviewed service files'; "${install_cmd[@]}"
 fi
+if [[ -f "$CONFIG_DIR/player.toml" ]]; then
+  # The kernel switches the case fan; config.txt follows [fan] in player.toml.
+  if fan_state="$(python3 -B "$ROOT/tools/fan_config.py" --player-config "$CONFIG_DIR/player.toml" --apply)"; then
+    [[ "$fan_state" == changed ]] && info 'config.txt: case fan set up; it works after the restart'
+  else
+    warn 'Case fan: config.txt not changed (see above); see docs/FAN.md'
+  fi
+fi
 ok 'Setup steps completed. No reboot initiated.'
 if [[ "$WEB" == yes ]]; then
   name="$( [[ "$HOSTNAME_OPT" == yes ]] && printf '%s' "$DEVICE_NAME" || hostname )"

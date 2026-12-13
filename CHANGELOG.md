@@ -6,6 +6,13 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Case fan: a fan on a GPIO pin (through a transistor) is switched by the
+  Raspberry Pi kernel by the CPU temperature (`gpio-fan` overlay), from boot
+  to power-off and independent of the services. `[fan]` in player.toml
+  (on at 55 °C, off below 45 °C by default); setup asks for the pin in the
+  hardware review, `update.sh --fan PIN|off` turns it on or off later.
+  `tools/fan_config.py` keeps the config.txt line in line with player.toml;
+  the pin is checked against all other pins. See docs/FAN.md.
 - Display themes: the colors of the display screens come from a theme file
   (`[ui] theme` in ui.toml, also in `tools/configure.py`). Built in:
   `default` (unchanged look), `blue` and `high-contrast`; own themes go to

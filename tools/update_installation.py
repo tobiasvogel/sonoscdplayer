@@ -18,6 +18,9 @@ and left alone. No changes unless --apply.
 APDS9306 light sensor service. Its units are enabled; update.sh builds the
 sensor helpers, turns on automatic brightness (--enable-ambient) and starts
 everything.
+
+--fan PIN|off PLAYER_TOML switches the case fan in player.toml (after a pin
+check); update.sh then writes config.txt with tools/fan_config.py.
 """
 from __future__ import annotations
 
@@ -172,6 +175,36 @@ def set_player_values(player, values, *, now=None):
     return True
 
 
+def set_fan(player, pin, *, interface=None, now=None):
+    """Turn the case fan on at BCM ``pin`` (None: off) in player.toml.
+
+    The pin is checked against everything else configured before anything
+    is written. Returns True if player.toml changed.
+    """
+    import tomllib
+    from tools.configure import replace_values
+    from tools.display_preflight import read_interface
+    from tools.fan_config import pin_problems
+    from sonoscdplayer.hardware.fan import fan_config
+    from sonoscdplayer.system.config_paths import interface_config
+    player = Path(player)
+    raw = player.read_text(encoding='utf-8')
+    current = tomllib.loads(raw).get('fan', {})
+    if pin is None:
+        if not current.get('enabled'):
+            return False
+        values = {('fan', 'enabled'): False}
+    else:
+        values = {('fan', 'enabled'): True, ('fan', 'pin'): pin}
+    proposed = tomllib.loads(replace_values(raw, values))
+    fan_config(proposed)
+    parsed, _ = read_interface(Path(interface) if interface else interface_config())
+    problems = pin_problems(proposed, parsed)
+    if problems:
+        raise ValueError('; '.join(problems))
+    return set_player_values(player, values, now=now)
+
+
 def enable_ambient(player, *, now=None):
     """Turn on automatic display and LED brightness; False if both were on."""
     return set_player_values(player, {key: True for key in AMBIENT_KEYS}, now=now)
@@ -226,6 +259,8 @@ def main(argv=None, *, run=subprocess.run):
                         help='only turn on automatic display and LED brightness')
     parser.add_argument('--start-buffer', nargs=2, metavar=('yes|no', 'PLAYER_TOML'),
                         help='only switch the start buffer on or off (setup)')
+    parser.add_argument('--fan', nargs=2, metavar=('PIN|off', 'PLAYER_TOML'),
+                        help='only turn the case fan on at a BCM pin, or off')
     parser.add_argument('--apply', action='store_true')
     parser.add_argument('--plan', action='store_true', help=argparse.SUPPRESS)  # update.sh: plan only
     args = parser.parse_args(argv)
@@ -238,6 +273,17 @@ def main(argv=None, *, run=subprocess.run):
         except (OSError, ValueError) as exc:
             parser.exit(1, f'Start buffer: {exc}\n')
         print(f'Start buffer {"on" if choice == "yes" else "off"}')
+        return 0
+    if args.fan:
+        choice, path = args.fan
+        if choice != 'off' and not re.fullmatch(r'[0-9]{1,2}', choice):
+            parser.error('--fan takes a BCM pin (0..27) or off')
+        try:
+            changed = set_fan(path, None if choice == 'off' else int(choice))
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f'Fan: {exc}\n')
+        state = 'off' if choice == 'off' else f'on BCM{choice}'
+        print(f'Case fan {state}' + ('' if changed else ' (unchanged)'))
         return 0
     if args.enable_ambient:
         try:

@@ -52,6 +52,14 @@ def _mapped_pins(player: dict, interface: dict | None):
                leds.get(key, default) not in (12, 13)
                for key, default in (('power_pin', 12), ('connection_pin', 13))):
             unknown.append('LED service requires BCM12 and BCM13')
+    try:
+        from sonoscdplayer.hardware.fan import fan_config
+        fan = fan_config(player)
+    except ValueError as exc:
+        unknown.append(str(exc))
+    else:
+        if fan.enabled:
+            append(fan.pin, 'fan.pin')
     if interface is None:
         unknown.append('interface.toml unavailable: button and encoder assignments unknown')
         return pins, unknown
