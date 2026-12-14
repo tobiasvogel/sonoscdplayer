@@ -19,9 +19,7 @@ standalone diagnostics or evaluated hardware as noted below.
 **Waveshare 1.54" four-color e-Paper Module (G), SKU 30475.** The module works,
 but it has no partial refresh and a full image takes about 20 seconds. That is
 too slow for track and status changes and for navigating the menus. No driver
-for it is included; its geometry is kept as a reference profile
-(`REFERENCE_PROFILES` in `sonoscdplayer/ui/displays/profiles.py`) so that it is never
-offered as a player display.
+or profile for it is included.
 
 ## Choosing pins
 

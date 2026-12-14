@@ -54,16 +54,7 @@ PROFILES = {
 }
 
 
-# Evaluated and excluded from player-display candidates: full refresh only,
-# too slow for track/status changes and interactive menu navigation.
-# Retain geometry for explicit experiments and future e-paper driver work.
-REFERENCE_PROFILES = {
-    'epaper_200x200_4color': HardwareDisplayProfile(
-        'epaper_200x200_4color', 'UNKNOWN', 200, 200, 'four_color',
-        True, 'event_driven'),
-}
-
 
 def profile_for(key):
-    """The profile with this key; raises KeyError (reference profiles included)."""
+    """The profile with this key; raises KeyError for an unknown key."""
     return PROFILES[key]

@@ -7,7 +7,7 @@ from sonoscdplayer.hardware.displays.ssd1327 import Framebuffer, SSD1327, Displa
 from sonoscdplayer.ui.displays.layout import DisplayProfile, show_cover
 from sonoscdplayer.ui.screens.model import DisplayModel
 from sonoscdplayer.ui.renderers.oled_128 import Renderer
-from sonoscdplayer.ui.displays.profiles import PROFILES, REFERENCE_PROFILES, profile_for, HardwareDisplayProfile
+from sonoscdplayer.ui.displays.profiles import PROFILES, profile_for, HardwareDisplayProfile
 from PIL import Image
 from sonoscdplayer.ui.menu import marquee
 from sonoscdplayer.ui.menu.marquee import Marquee, MarqueeClock
@@ -127,12 +127,6 @@ class DisplayProfileTests(unittest.TestCase):
     def test_narrow_monochrome_omits_cover(self):
         p=profile_for('sh1107_64x128')
         self.assertFalse(p.cover_enabled())
-
-    def test_reference_eink_refresh_only_on_events(self):
-        p=REFERENCE_PROFILES['epaper_200x200_4color']
-        self.assertEqual(p.refresh_policy,'event_driven')
-        self.assertEqual(p.controller,'UNKNOWN')
-        self.assertFalse(p.driver_ready)
 
     def test_user_override_always_applies(self):
         for p in PROFILES.values():
