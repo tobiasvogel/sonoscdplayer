@@ -5,6 +5,11 @@ import tomllib
 
 BUTTON_NAMES = ('power', 'connect', 'eject', 'previous', 'stop', 'playpause',
                 'skip', 'volume_up', 'volume_dn', 'speaker_select')
+# Buttons that may be left out (missing, -1 or ""): a speaker button is
+# optional, and a player EJECT button is not needed when the drive's own
+# eject button is within reach; its position can then be the speaker button.
+OPTIONAL_BUTTONS = ('speaker_select', 'eject')
+
 PULLS = {'off', 'up', 'down'}
 LEVELS = {'high', 'low'}
 TRANSITIONS = {
@@ -141,16 +146,15 @@ def load_config(path):
     buttons = {}
     pins = []
     for name in BUTTON_NAMES:
-        if name == 'speaker_select':
-            raw_pin = b.get(name, -1)
+        raw_pin = b.get(name, -1) if name in OPTIONAL_BUTTONS else b[name]
+        if name in OPTIONAL_BUTTONS and raw_pin in (-1, '', 'null'):
             # TOML has no null literal. Missing, -1 and an empty quoted value
-            # mean that no physical speaker button is installed.
-            if raw_pin == -1 or raw_pin == '' or raw_pin == 'null':
-                if name in overrides:
-                    raise ValueError('Cannot override an unassigned speaker_select')
-                continue
+            # mean that this optional button is not installed.
+            if name in overrides:
+                raise ValueError(f'Cannot override an unassigned {name}')
+            continue
         values = defaults | overrides.get(name, {})
-        source = _button_source(raw_pin if name == 'speaker_select' else b[name], registers)
+        source = _button_source(raw_pin, registers)
         pull = _pull(values.get('pull', 'off'))
         if isinstance(source, str) and pull != 'off':
             raise ValueError(f'{name}: pull applies only to direct GPIO buttons')

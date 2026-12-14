@@ -6,6 +6,8 @@ poll_interval_ms = 2
 [buttons]
 power = 17
 connect = 21
+# EJECT: -1 when the drive's own eject button is within reach. The button
+# can then become the speaker button: speaker_select = <its former pin>.
 eject = 20
 previous = 15
 stop = 18
@@ -13,6 +15,8 @@ playpause = 14
 skip = 16
 volume_up = 27
 volume_dn = 22
+# Speaker button (opens the speaker selection); -1 = not installed, then a
+# short press on CONNECT opens it.
 speaker_select = -1
 
 # Power button: a short press opens the power menu on the OLED; holding it for

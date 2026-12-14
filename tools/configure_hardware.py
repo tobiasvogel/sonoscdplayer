@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'src')]
 from tools.configure import display_values, replace_values
 from tools.display_preflight import preflight_lines
-from sonoscdplayer.hardware.inputs.event_engine import BUTTON_NAMES, load_config
+from sonoscdplayer.hardware.inputs.event_engine import BUTTON_NAMES, OPTIONAL_BUTTONS, load_config
 from sonoscdplayer.hardware.leds.led_service import load_config as load_led_config
 from sonoscdplayer.system.config_paths import player_config, interface_config
 
@@ -138,9 +138,12 @@ def configure(player_raw, interface_raw, *, sensor, read=input, out=print):
             if type(value) is not int:
                 raise ValueError(f'{section}.{key} is required')
         ask(ic, section, 'chips', group.get('chips', 1), integer(1, 8))
-    out('Buttons accept a BCM integer or register:channel; speaker_select may be -1.')
+    out('Buttons accept a BCM integer or register:channel; speaker_select and eject may be -1 '
+        '(not installed). With the drive\'s own eject button within reach, eject = -1 and '
+        'speaker_select on the former EJECT pin turn that button into the speaker button.')
     for name in BUTTON_NAMES:
-        parse = (lambda raw: -1 if raw == '-1' else button_source(raw)) if name == 'speaker_select' else button_source
+        parse = ((lambda raw: -1 if raw == '-1' else button_source(raw))
+                 if name in OPTIONAL_BUTTONS else button_source)
         ask(ic, 'buttons', name, interface['buttons'].get(name, -1), parse)
     for key in ('encoder_a', 'encoder_b', 'encoder_sw'):
         ask(ic, 'encoder', key, interface['encoder'][key], integer(0, 27))
@@ -153,8 +156,8 @@ def configure(player_raw, interface_raw, *, sensor, read=input, out=print):
     if len(names) != len(set(names)) or any(name not in BUTTON_NAMES for name in names):
         raise ValueError('invalid or duplicate button name')
     for name in names:
-        if name == 'speaker_select' and ic['buttons', name] in (-1, '', 'null'):
-            raise ValueError('Cannot configure an unassigned speaker_select')
+        if name in OPTIONAL_BUTTONS and ic['buttons', name] in (-1, '', 'null'):
+            raise ValueError(f'Cannot configure an unassigned {name}')
         section = 'button_overrides.' + name
         group = overrides.get(name, {})
         ask(ic, section, 'pull', group.get('pull', ic['input_defaults', 'pull']),

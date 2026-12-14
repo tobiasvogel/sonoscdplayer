@@ -6,6 +6,12 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- The player's EJECT button is optional (`eject = -1` in interface.toml):
+  when the drive's own eject button is within reach, that button can be the
+  speaker button instead (`speaker_select = <former EJECT pin>`). See
+  docs/ADDING_INPUTS.md.
+- Removed the e-paper reference profile; the evaluated module is not
+  suitable (docs/DISPLAYS.md).
 - PLAY starts a little sooner: the stream server takes over the table of
   contents the player has just checked on the drive instead of reading it
   a second time (`cdparanoia -Q`). The journal says "TOC from the player,

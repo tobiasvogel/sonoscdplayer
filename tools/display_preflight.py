@@ -17,8 +17,10 @@ CANDIDATES = {
 SPI0 = {7, 8, 9, 10, 11}
 # Keep I2C1 available for the optional ambient-light sensor.
 I2C1 = {2, 3}
-REQUIRED_BUTTONS = {'power', 'connect', 'eject', 'previous', 'stop',
+REQUIRED_BUTTONS = {'power', 'connect', 'previous', 'stop',
                     'playpause', 'skip', 'volume_up', 'volume_dn'}
+# May be missing or -1 (not installed); see OPTIONAL_BUTTONS in event_engine.
+OPTIONAL_BUTTONS = {'speaker_select', 'eject'}
 
 
 def read_interface(path: Path):
@@ -99,13 +101,13 @@ def _mapped_pins(player: dict, interface: dict | None):
             continue
         for name in sorted(required - group.keys()):
             unknown.append(f'{section}.{name} not specified')
-        accepted = required | ({'speaker_select'} if section == 'buttons' else set())
+        accepted = required | (OPTIONAL_BUTTONS if section == 'buttons' else set())
         for name, pin in group.items():
             if name not in accepted:
                 continue
             label = f'{section}.{name}'
             if section == 'buttons':
-                if name == 'speaker_select' and pin in (-1, '', 'null'):
+                if name in OPTIONAL_BUTTONS and pin in (-1, '', 'null'):
                     continue
                 if isinstance(pin, str):
                     match = re.fullmatch(r'([A-Za-z][A-Za-z0-9_]*):(0|[1-9][0-9]*)', pin)

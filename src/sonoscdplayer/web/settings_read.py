@@ -147,8 +147,8 @@ def _valid_config(identifier, value, *, interface=None):
     """Never present malformed declared values as if they were active."""
     if identifier.startswith('buttons.'):
         # The input parser supports BCM pins AND named 74HC165 channels.
-        # speaker_select may also be deliberately unassigned.
-        if identifier == 'buttons.speaker_select' and (
+        # speaker_select and eject may also be deliberately unassigned.
+        if identifier in ('buttons.speaker_select', 'buttons.eject') and (
                 type(value) is int and value == -1 or
                 type(value) is str and value in ('', 'null')):
             return True

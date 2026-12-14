@@ -72,6 +72,23 @@ active_level = "low"
 debounce_ms = 30
 ```
 
+### Using the drive's own eject button
+
+If the drive's own eject button sits right next to the player's EJECT
+button (or behind a front cut-out), the player does not need its own. That
+button can open the speaker selection instead:
+
+```toml
+[buttons]
+eject = -1                # the drive's own button ejects
+speaker_select = 20       # the former EJECT button selects speakers
+```
+
+The player notices an opened tray itself and stops playback as with its own
+EJECT. With a speaker button, a short press on CONNECT no longer opens the
+speaker selection (see the CONNECT gestures). The hardware review in setup
+(`tools/configure.py --initial-hardware`) asks for both pins.
+
 The configuration is checked completely at start: unknown buttons, a pin
 used twice, a channel outside the register or `pull` on a register input
 stop the service with a clear error.
@@ -83,7 +100,8 @@ Example: a new `repeat` button that sends a new player command.
 1. **Name.** Add `'repeat'` to `BUTTON_NAMES` in
    `hardware/inputs/event_engine.py`.
 2. **Optional or required.** Every name in `BUTTON_NAMES` must be in
-   `[buttons]`, except `speaker_select`, which may be missing or `-1`.
+   `[buttons]`, except those in `OPTIONAL_BUTTONS` (`speaker_select` and
+   `eject`), which may be missing or `-1`.
    A button that existing players do not have must be optional the same
    way, or every existing `interface.toml` stops working after the update.
    Add it to the example config (commented out or `-1`).
