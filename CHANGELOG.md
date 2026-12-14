@@ -6,6 +6,11 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- The system log (journal) is kept on the SD card by default, limited to
+  50 MiB, so messages from before a restart or crash can be read
+  (`journalctl -b -1`). `[service] persistent_log = false` keeps it in RAM
+  only as before; `persistent_log_max_mib` sets the limit. setup and
+  update.sh apply it. See docs/LOGS.md.
 - The player's EJECT button is optional (`eject = -1` in interface.toml):
   when the drive's own eject button is within reach, that button can be the
   speaker button instead (`speaker_select = <former EJECT pin>`). See

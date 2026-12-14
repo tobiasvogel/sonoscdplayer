@@ -384,6 +384,14 @@ if [[ -f "$CONFIG_DIR/player.toml" ]]; then
     warn 'Case fan: config.txt not changed (see above); see docs/FAN.md'
   fi
 fi
+if [[ -f "$CONFIG_DIR/player.toml" ]]; then
+  # Keep the system log on the SD card ([service] persistent_log, default true).
+  if log_state="$(python3 -B "$ROOT/tools/journal_config.py" --player-config "$CONFIG_DIR/player.toml" --apply)"; then
+    [[ "$log_state" == changed ]] && info 'System log is kept on the SD card (see docs/LOGS.md)'
+  else
+    warn 'System log storage not changed (see above)'
+  fi
+fi
 ok 'Setup steps completed. No reboot initiated.'
 if [[ "$WEB" == yes ]]; then
   name="$( [[ "$HOSTNAME_OPT" == yes ]] && printf '%s' "$DEVICE_NAME" || hostname )"

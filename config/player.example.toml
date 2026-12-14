@@ -83,6 +83,11 @@ idle_spin_down_seconds = 120
 
 [service]
 shutdown_policy = "stop_owned" # stop_owned | leave_playing
+# Keep the system log (journal) on the SD card, so messages from before a
+# crash or restart can still be read: journalctl -b -1. false = RAM only
+# (Raspberry Pi OS default). setup and update.sh apply it. See docs/LOGS.md.
+persistent_log = true
+persistent_log_max_mib = 50    # 10..1000; oldest entries are removed first
 
 # Display off and LEDs at minimum after idle_minutes without a key press while
 # nothing plays (also from the POWER menu). Any key, a CD or playback wakes it.

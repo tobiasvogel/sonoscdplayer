@@ -199,6 +199,13 @@ else
   warn 'Case fan: config.txt not changed (see above)'
 fi
 
+# The journal keeps the log on the SD card unless [service] persistent_log = false.
+if log_state="$(python3 -B "$ROOT/tools/journal_config.py" --player-config "$CONFIG_DIR/player.toml" --apply)"; then
+  [[ "$log_state" == changed ]] && info 'System log storage updated ([service] persistent_log)'
+else
+  warn 'System log storage not changed (see above)'
+fi
+
 section 'Restart'
 systemctl daemon-reload
 for unit in sonoscdplayer.target sonoscdplayer-web.service sonoscdplayer-port80.service apds9306d.service; do
