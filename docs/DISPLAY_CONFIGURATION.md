@@ -5,9 +5,10 @@ the same `[display]` table in `player.toml`. Runtime backends currently supporte
 **SSD1327** (128x128 grayscale), **SSD1351** (128x128 RGB565), **SH1107** (128x64
 monochrome, landscape) and **ST7735S** (160x128 RGB565, landscape). SH1107 and
 ST7735S show the same screens (status, menus, notices) in a layout made for
-their size; their firmware boot splash and shutdown screens follow in a later
-version, until then setup leaves those out for them. No automatic hardware
-detection is attempted.
+their size. Shutdown screens exist for all four; the firmware boot splash for
+SSD1327, SSD1351 and SH1107 (the ST7735S needs pauses during its setup and
+its backlight sits on the SPI MISO pin, so it shows the start screen once
+the display service runs). No automatic hardware detection is attempted.
 
 For the tested Waveshare SSD1351 module and enclosure wiring:
 
@@ -222,6 +223,10 @@ After updating this artwork, run the same configuration apply command to rebuild
 installed firmware/shutdown artifacts. A frontend restart alone does not change
 previously compiled firmware or shutdown frames. The new boot image appears on
 the next boot; the apply command does not reboot the Pi.
+
+On the SH1107 (128x64) the screens show a smaller icon above the text; on the
+ST7735S the 128x128 screen is centered on the 160x128 panel
+(`sonoscdplayer/ui/displays/system_screen_frames.py`).
 
 Developers can regenerate the packaged PNGs with `python3 tools/build_logo_screens.py`
 using CairoSVG, or supply a transparent square PNG export of the colored SVG

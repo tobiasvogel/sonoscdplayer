@@ -124,6 +124,43 @@ def screen_text(name, language):
     return text + '…' if progress else text
 
 
+def compose_wide_image(artwork, text, size, *, grayscale=True):
+    """Small icon above, up to two text lines below: for low panels (128x64).
+
+    The icon is the upper part of the 128x128 artwork (above ICON_BOTTOM),
+    scaled down; the text uses the full width.
+    """
+    width, height = size
+    mode = 'L' if grayscale else 'RGB'
+    white = 255 if grayscale else (255, 255, 255)
+    icon = load_artwork(artwork, grayscale=grayscale).crop((0, 0, SCREEN, ICON_BOTTOM))
+    icon = icon.crop(icon.getbbox() or (0, 0, SCREEN, ICON_BOTTOM))
+    icon_height = height * 7 // 16
+    icon = ImageOps.contain(icon, (width, icon_height), method=Image.Resampling.LANCZOS)
+    image = Image.new(mode, size, 0)
+    image.paste(icon, ((width - icon.width) // 2, 1))
+    top = icon_height + 3
+    text_width = width - 4
+    for font_size in (12, 11, 10, 9):
+        # Whole-pixel glyphs: the panel shows 1-bit pixels (see oled_128.font).
+        fnt = ImageFont.truetype(str(TEXT_FONT), font_size, layout_engine=ImageFont.Layout.BASIC)
+        lines = _wrap(text, fnt, text_width)
+        ascent, descent = fnt.getmetrics()
+        line_height = ascent + descent - 1
+        if (len(lines) <= 2 and top + len(lines) * line_height <= height
+                and all(fnt.getlength(line) <= text_width for line in lines)):
+            break
+    else:
+        raise ValueError('system screen text does not fit the display: ' + text)
+    draw = ImageDraw.Draw(image)
+    draw.fontmode = '1'
+    y = top + (height - top - len(lines) * line_height) // 2
+    for line in lines:
+        draw.text(((width - fnt.getlength(line)) // 2, y), line, font=fnt, fill=white)
+        y += line_height
+    return image
+
+
 def screen_image(name, language, artwork=None, *, grayscale=True):
     """Localized system screen; artwork defaults to the standard PNG."""
     if artwork is None:

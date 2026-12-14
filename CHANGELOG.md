@@ -6,6 +6,11 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Start and shutdown screens for SH1107 and ST7735S: shutdown programs
+  (src/native/shutdown/backends/sh1107.c, st7735s.c) and, for the SH1107,
+  the firmware boot splash. The SH1107 shows a smaller icon above the text
+  on 128x64; the ST7735S shows the 128x128 screen centered on 160x128. The
+  ST7735S has no firmware boot splash yet.
 - ST7735S backlight dimming: `contrast` and automatic brightness dim the
   backlight. `[display] backlight_control` = `auto` (default: hardware PWM
   on BCM12/13/18/19, otherwise software PWM), `software_pwm`,
@@ -16,9 +21,9 @@ All notable changes for users of SonosCDPlayer. The version number is in
   display: status, menus, notices and standby, drawn in landscape from the
   same screens as on the 128x128 displays. Choose them in `[display]`
   (`rotation` 90 or 270; ST7735S also `backlight_pin`, usually 9, for which
-  setup writes `dtoverlay=spi0-1cs,no_miso`). Boot splash and shutdown
-  screens for them follow; until then setup leaves them out and disables
-  shutdown programs built for another display. See docs/DISPLAY_CONFIGURATION.md.
+  setup writes `dtoverlay=spi0-1cs,no_miso`). Where a display has no boot
+  splash or shutdown screens, setup leaves them out and disables shutdown
+  programs built for another display. See docs/DISPLAY_CONFIGURATION.md.
 - The system log (journal) is kept on the SD card by default, limited to
   50 MiB, so messages from before a restart or crash can be read
   (`journalctl -b -1`). `[service] persistent_log = false` keeps it in RAM

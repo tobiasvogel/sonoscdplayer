@@ -26,13 +26,16 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', type=Path, required=True)
     parser.add_argument('--output', type=Path)
-    parser.add_argument('--system-screens', action='store_true',
-                        help='print yes or no: boot splash and shutdown screens exist '
-                             'for the configured controller')
+    parser.add_argument('--boot-splash', action='store_true',
+                        help='print yes or no: a firmware boot splash exists for the controller')
+    parser.add_argument('--shutdown-screens', action='store_true',
+                        help='print yes or no: shutdown screen programs exist for the controller')
     args = parser.parse_args(argv)
     config = load_display_pins(args.config)
-    if args.system_screens:
-        print('yes' if backend_for(config.controller).system_screens else 'no')
+    if args.boot_splash or args.shutdown_screens:
+        backend = backend_for(config.controller)
+        print('yes' if (backend.boot_splash if args.boot_splash else backend.shutdown_screens)
+              else 'no')
         return
     if args.output is not None:
         args.output.parent.mkdir(parents=True, exist_ok=True)

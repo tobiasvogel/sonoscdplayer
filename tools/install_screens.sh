@@ -64,12 +64,13 @@ find_assembler() {
 
 [ -f "$PLAYER_CONFIG" ] || { echo "player config not found: $PLAYER_CONFIG" >&2; exit 2; }
 CONTROLLER=$("$PYTHON" "$ROOT/tools/display_config.py" --config "$PLAYER_CONFIG")
-SCREENS_SUPPORTED=$("$PYTHON" "$ROOT/tools/display_config.py" --config "$PLAYER_CONFIG" --system-screens)
+SPLASH_SUPPORTED=$("$PYTHON" "$ROOT/tools/display_config.py" --config "$PLAYER_CONFIG" --boot-splash)
+SHUTDOWN_SUPPORTED=$("$PYTHON" "$ROOT/tools/display_config.py" --config "$PLAYER_CONFIG" --shutdown-screens)
 
 # 1. Firmware boot splash
 SPLASH_BUILD="$ROOT/build/boot-splash"
 splash_arg=""
-if [ "$SCREENS_SUPPORTED" = no ]; then
+if [ "$SPLASH_SUPPORTED" = no ]; then
     # splash_screen= is left out of config.txt below, so an old splash for
     # another display is not drawn.
     echo "no boot splash for $CONTROLLER yet"
@@ -111,7 +112,7 @@ else
 fi
 
 # 3. Shutdown programs (only where installed)
-if [ "$SCREENS_SUPPORTED" = no ]; then
+if [ "$SHUTDOWN_SUPPORTED" = no ]; then
     # Programs built for another display must not draw on this one. Without
     # the execute bit the shutdown unit is skipped and systemd-shutdown does
     # not run the hooks; a later build for a supported display restores them.

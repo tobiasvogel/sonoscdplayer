@@ -73,12 +73,13 @@ def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Pa
     from sonoscdplayer.hardware.displays.pins import DisplayPins
     from sonoscdplayer.hardware.displays.runtime import backend_for
     config = display_config or DisplayPins(controller=backend)
-    spec = backend_for(config.controller)
+    backend_for(config.controller)  # rejects an unregistered controller
     if backend != config.controller:
         raise ValueError('backend does not match display configuration')
-    from tools.build_display_splash import frame_bytes
-    def pack_image(image):
-        return frame_bytes(image, config)
+    from sonoscdplayer.ui.displays.system_screen_frames import (frame_geometry,
+                                                                native_frame_bytes,
+                                                                system_screen_image)
+    width, height, byte_count, pixel_format = frame_geometry(config)
 
     from sonoscdplayer.ui.i18n import available_languages
     languages = available_languages()
@@ -98,10 +99,10 @@ def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Pa
              '#define SONOSCDPLAYER_SHUTDOWN_FRAMES_H',
              '#include <stddef.h>',
              '#include <stdint.h>',
-             '#define SHUTDOWN_FRAME_WIDTH 128u',
-             '#define SHUTDOWN_FRAME_HEIGHT 128u',
-             f'#define SHUTDOWN_FRAME_BYTES {32768 if spec.color else 8192}u',
-             f'#define SHUTDOWN_FRAME_FORMAT "{spec.pixel_format}"',
+             f'#define SHUTDOWN_FRAME_WIDTH {width}u',
+             f'#define SHUTDOWN_FRAME_HEIGHT {height}u',
+             f'#define SHUTDOWN_FRAME_BYTES {byte_count}u',
+             f'#define SHUTDOWN_FRAME_FORMAT "{pixel_format}"',
              f'#define SHUTDOWN_DEFAULT_LANGUAGE "{default}"']
 
     def emit(name, data):
@@ -112,9 +113,11 @@ def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Pa
 
     for lang in languages:
         for name, path in sources.items():
-            emit(f'shutdown_frame_{name}_{identifiers[lang]}', pack_image(
-                system_screen.compose_image(path, frame_text(name, lang),
-                                            grayscale=not spec.color)))
+            data = native_frame_bytes(system_screen_image(name, lang, config, artwork=path),
+                                      config)
+            if len(data) != byte_count:
+                raise ValueError(f'{name} frame has {len(data)} bytes, expected {byte_count}')
+            emit(f'shutdown_frame_{name}_{identifiers[lang]}', data)
     lines += ['struct shutdown_frame_set {',
               '    const char *language;',
               '    const uint8_t *wait, *final, *reboot, *transition;',
@@ -132,7 +135,7 @@ def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Pa
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--backend', choices=['ssd1327', 'ssd1351'], default=None, help='compatibility only; normal builds select from --display-config')
+    parser.add_argument('--backend', choices=['ssd1327', 'ssd1351', 'sh1107', 'st7735s'], default=None, help='compatibility only; normal builds select from --display-config')
     parser.add_argument('--display-config', type=Path)
     parser.add_argument('--wait', type=Path, required=True)
     parser.add_argument('--final', type=Path, required=True)

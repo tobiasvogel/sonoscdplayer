@@ -188,16 +188,21 @@ def start_splash(path, language, *, color=False):
     return load_splash(path, color=color)
 
 
-def semantic_start_frame(semantic_frames, path, language):
-    """Start screen of a semantic display: the text, or a custom PNG fitted on."""
+def semantic_start_frame(semantic_frames, path, language, display_pins):
+    """Start screen of a semantic display, as the boot splash shows it.
+
+    A custom PNG is fitted onto the panel; otherwise the localized start
+    screen laid out for it (ui/displays/system_screen_frames.py).
+    """
     try:
         if Path(path).resolve() != DEFAULT_LOGO.resolve():
             with Image.open(path) as image:
                 image.load()
                 return semantic_frames.image_frame(image)
+        from sonoscdplayer.ui.displays.system_screen_frames import system_screen_image
+        return semantic_frames.image_frame(system_screen_image('start', language, display_pins))
     except (OSError, ValueError):
-        pass
-    return semantic_frames.system_frame('start', language=language)
+        return semantic_frames.system_frame('start', language=language)
 
 
 def drive_waking(state):
@@ -510,7 +515,7 @@ def main(argv=None):
 
         def render_menu():
             return semantic_frames.menu_frame(menu)
-        splash = semantic_start_frame(semantic_frames, args.splash, language)
+        splash = semantic_start_frame(semantic_frames, args.splash, language, display_pins)
     if args.ui_target_rpc and not (args.ui_events_socket and args.ui_modern):
         p.error('--ui-target-rpc requires --ui-modern and --ui-events-socket')
     if args.ui_power_actions and not (args.ui_events_socket and args.ui_modern):

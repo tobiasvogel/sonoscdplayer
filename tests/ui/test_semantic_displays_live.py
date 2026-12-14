@@ -49,8 +49,9 @@ class DisplaySettingsTests(unittest.TestCase):
     def test_both_controllers_are_registered_for_landscape(self):
         self.assertEqual(backend_for('sh1107').layout, 'compact_128x64')
         self.assertEqual(backend_for('st7735s').layout, 'landscape_160x128')
-        self.assertFalse(backend_for('sh1107').system_screens)
-        self.assertTrue(backend_for('ssd1351').system_screens)
+        self.assertTrue(backend_for('sh1107').boot_splash)
+        self.assertFalse(backend_for('st7735s').boot_splash)
+        self.assertTrue(all(spec.shutdown_screens for spec in BACKENDS.values()))
 
     def test_rotation_and_backlight_rules(self):
         for values, message in (

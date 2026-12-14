@@ -24,8 +24,10 @@ class BackendSpec:
     allowed_rotations: tuple = (0, 90, 180, 270)
     # The panel's light is a separate GPIO pin ([display] backlight_pin).
     needs_backlight_pin: bool = False
-    # Firmware boot splash and shutdown screen programs exist for it.
-    system_screens: bool = True
+    # A firmware boot splash can be built for it (tools/build_display_splash.py).
+    boot_splash: bool = True
+    # Shutdown screen programs exist for it (src/native/shutdown/backends).
+    shutdown_screens: bool = True
 
     def create(self, config, *, gpio_warnings=False):
         """Construct a driver without opening display hardware."""
@@ -74,11 +76,12 @@ BACKENDS = {
     # Both are drawn in landscape: rotation 90 or 270 depending on how the
     # module is mounted.
     'sh1107': BackendSpec('sh1107', 'mono1-vlsb', False, _sh1107, rotates=True,
-                          layout='compact_128x64', allowed_rotations=(90, 270),
-                          system_screens=False),
+                          layout='compact_128x64', allowed_rotations=(90, 270)),
     'st7735s': BackendSpec('st7735s', 'rgb565', True, _st7735s, rotates=True,
                            layout='landscape_160x128', allowed_rotations=(90, 270),
-                           needs_backlight_pin=True, system_screens=False),
+                           # The ST7735S needs pauses during its setup and
+                           # its backlight pin is SPI MISO: no splash yet.
+                           needs_backlight_pin=True, boot_splash=False),
 }
 
 

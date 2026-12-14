@@ -82,8 +82,8 @@ class ScreenIntegrationTests(TestCase):
         (self.tools / 'display_config.py').write_text(
             "import pathlib, sys\n"
             "here = pathlib.Path(sys.argv[0]).parent\n"
-            "print((here / 'screens_supported').read_text() if '--system-screens' in sys.argv "
-            "else 'ssd1327')\n")
+            "print((here / 'screens_supported').read_text() "
+            "if {'--boot-splash', '--shutdown-screens'} & set(sys.argv) else 'ssd1327')\n")
         (self.tools / 'build_shutdown_renderer.sh').write_text('echo BUILT >> "$TEST_LOG"\n')
         self.dest = self.base / 'system'
         self.renderer = self.dest / 'usr/local/libexec/sonoscdplayer-shutdown-display'
