@@ -23,7 +23,7 @@ import subprocess
 import threading
 import time
 from urllib.parse import urlsplit
-from sonoscdplayer.audio.table_of_contents import read_toc
+from sonoscdplayer.audio.table_of_contents import decode_toc_from_command_line, read_toc
 from sonoscdplayer.audio.track_server_process import track_stream_path
 from sonoscdplayer.drive.drive_lock import drive_lock
 from sonoscdplayer.audio.pcm_ring_buffer import PCMRing, StreamingConfig, BufferTimeout, BufferClosed, DataExpired, ReaderRemoved
@@ -1059,6 +1059,9 @@ def main():
                    help='serve every track of the CD, one reader at a time')
     p.add_argument('--start-pcm', default=None,
                    help='start buffer of the track (raw PCM in RAM, /run); taken over and removed')
+    p.add_argument('--verified-toc', default=None,
+                   help='TOC the player read and checked right before PLAY (JSON); '
+                        'without it the server reads the TOC from the drive itself')
     a = p.parse_args()
     try:
         track_stream_path(a.track, session_id=a.session_id)
@@ -1069,7 +1072,13 @@ def main():
         if not 16 <= a.max_buffer_mib <= 512:
             p.error('max-buffer-mib must be 16..512')
         cfg = StreamingConfig(max_buffer_mib=a.max_buffer_mib)
-    toc = read_toc(a.device)
+    if a.verified_toc is not None:
+        # The player checked this TOC on the drive just before PLAY; reading
+        # it again would only delay the start (cdparanoia -Q).
+        toc = decode_toc_from_command_line(a.verified_toc)
+        print(f'TOC from the player, checked before PLAY: {len(toc.tracks)} tracks', flush=True)
+    else:
+        toc = read_toc(a.device)
     track = toc.get_track(a.track)
     command = cdparanoia_command(a.device, a.track)
     # Reserve 58,800 PCM bytes WITHIN the configured budget, not on top of it.

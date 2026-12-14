@@ -317,6 +317,19 @@ def process_drive_activity(power, monitor, *, publish_wake=None):
     return _diagnosed_wake(power, monitor, source="activity")
 
 
+def hand_checked_toc_to_next_play(controller, request, monitor):
+    """After the PLAY-boundary check: give the TOC just read to controller.play().
+
+    Only for a new PLAY from STOPPED/ERROR with a DiscMonitor, i.e. exactly
+    when disc_allows_new_play() read the TOC from the drive. The stream
+    server then starts without reading the same TOC again.
+    """
+    checked = (monitor is not None and _is_new_play_request(request)
+               and controller.state.mode in (Mode.STOPPED, Mode.ERROR))
+    controller.toc_checked_for_next_play = (
+        getattr(monitor, 'loaded_toc', None) if checked else None)
+
+
 def disc_allows_new_play(controller, request, monitor):
     """Only explicit new PLAY needs physical TOC revalidation.
 
@@ -628,6 +641,7 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                                      error='disc unavailable, unreadable or unverified; inspect status before PLAY')
                     publisher.publish(controller, power)
                     return reply
+                hand_checked_toc_to_next_play(controller, request, disc_monitor)
                 if (disc_monitor is None and drive_toc is not None
                         and (_is_new_play_request(request)
                              or (isinstance(request, dict) and request.get('command') == 'reset'))):

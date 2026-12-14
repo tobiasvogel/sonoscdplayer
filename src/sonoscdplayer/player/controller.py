@@ -26,6 +26,7 @@ from requests.exceptions import (
     Timeout as RequestsTimeout,
 )
 
+from sonoscdplayer.audio.table_of_contents import encode_toc_for_command_line
 from sonoscdplayer.audio.track_server_process import (forward_server_output, track_stream_url,
                                                       wait_for_reader_start)
 from sonoscdplayer.player.state import Mode
@@ -70,12 +71,15 @@ class TrackServerProcess:
             elif 'READER end written=' in line:
                 self._reader_active = False
 
-    def start(self, track, cover=None, disc=False, *, session_id=None, start_pcm=None):
+    def start(self, track, cover=None, disc=False, *, session_id=None, start_pcm=None,
+              verified_toc=None):
         """Start the server for ``track`` and wait until its reader runs.
 
         With ``disc=True`` it serves all tracks of the CD (DiscServer).
         ``start_pcm`` is a start buffer file of this track; the server takes
         it over, so Sonos can start before the CD reader delivers.
+        ``verified_toc`` is the TOC the player checked on the drive right
+        before this PLAY; the server then does not read it a second time.
         """
         if self.proc is not None:
             raise RuntimeError('server already attached')
@@ -87,7 +91,9 @@ class TrackServerProcess:
                        + (['--cover', str(cover)] if cover else [])
                        + (['--disc'] if disc else [])
                        + (['--session-id', session_id] if session_id is not None else [])
-                       + (['--start-pcm', str(start_pcm)] if start_pcm is not None else []),
+                       + (['--start-pcm', str(start_pcm)] if start_pcm is not None else [])
+                       + (['--verified-toc', encode_toc_for_command_line(verified_toc)]
+                          if verified_toc is not None else []),
                        cwd=self.base, stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, text=True, bufsize=1)
         self.proc = p
@@ -201,6 +207,9 @@ class Controller:
         # Start buffer (player.start_buffer): callable(track) -> file to hand
         # to the stream server, or None. Never blocks; None starts as before.
         self.start_buffer_for = None
+        # Set by the service right after it checked the TOC on the drive for a
+        # new PLAY; play() hands it to the stream server once and clears it.
+        self.toc_checked_for_next_play = None
         self.metadata_snapshot = None  # asynchronously loaded, TOC-qualified display info
         self.album_prefix = DEFAULT_ALBUM_PREFIX  # [sonos] album_prefix, before the album name
         self.use_queue = True        # [sonos] use_queue: play from the queue to show artist/album
@@ -905,6 +914,8 @@ class Controller:
             RuntimeError: a speaker check or the start failed.
         """
         play_entered = time.monotonic()
+        toc_checked_for_this_play, self.toc_checked_for_next_play = (
+            self.toc_checked_for_next_play, None)
         recovering = (self.state.mode == Mode.ERROR and
                       bool(self._joined or self._group_uncertain) and
                       bool(self._recovery_url))
@@ -968,6 +979,8 @@ class Controller:
                     print(f'[player] start buffer not used: {type(exc).__name__}', flush=True)
             if start_pcm is not None:
                 server_options['start_pcm'] = start_pcm
+            if toc_checked_for_this_play is not None:
+                server_options['verified_toc'] = toc_checked_for_this_play
             self.server.start(self.state.selected_track, **server_options)
             pcm_ready = time.monotonic()
             player = self._verify_retained_group(candidate) if retained else self.verify(candidate)

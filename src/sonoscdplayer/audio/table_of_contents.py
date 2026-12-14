@@ -68,6 +68,41 @@ class DiscTOC:
         raise TOCError(f"Track {number} not found")
 
 
+def encode_toc_for_command_line(toc: DiscTOC) -> str:
+    """The TOC as compact JSON, to hand it to another process (see below)."""
+    import json
+    return json.dumps({
+        'leadout_lsn': toc.leadout_lsn,
+        'tracks': [[t.number, t.start_lsn, t.end_lsn_exclusive, t.channels, t.preemphasis]
+                   for t in toc.tracks],
+    }, separators=(',', ':'))
+
+
+def decode_toc_from_command_line(text: str) -> DiscTOC:
+    """The TOC written by ``encode_toc_for_command_line``; same checks as a read TOC.
+
+    Raises:
+        TOCError: the text is not a complete, consistent TOC.
+    """
+    import json
+    try:
+        data = json.loads(text)
+        rows = data['tracks']
+        leadout_lsn = data['leadout_lsn']
+        tracks = tuple(Track(int(number), int(start), int(end), int(channels), bool(preemphasis))
+                       for number, start, end, channels, preemphasis in rows)
+    except (ValueError, TypeError, KeyError) as exc:
+        raise TOCError(f'TOC handed over on the command line is invalid: {exc}') from exc
+    if not tracks or type(leadout_lsn) is not int:
+        raise TOCError('TOC handed over on the command line has no tracks')
+    for index, track in enumerate(tracks):
+        previous_end = tracks[index - 1].end_lsn_exclusive if index else track.start_lsn
+        if (track.number != index + 1 or track.start_lsn < 0 or track.sectors <= 0
+                or track.start_lsn != previous_end or track.channels not in (2, 4)):
+            raise TOCError(f'TOC handed over on the command line is inconsistent at track {track.number}')
+    return DiscTOC(tracks, leadout_lsn)
+
+
 def parse_cdparanoia_query(output: str) -> DiscTOC:
     """Parse cdparanoia -Q text. Reject incomplete or inconsistent track maps."""
     parsed = []

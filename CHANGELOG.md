@@ -6,6 +6,10 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- PLAY starts a little sooner: the stream server takes over the table of
+  contents the player has just checked on the drive instead of reading it
+  a second time (`cdparanoia -Q`). The journal says "TOC from the player,
+  checked before PLAY".
 - Case fan: a fan on a GPIO pin (through a transistor) is switched by the
   Raspberry Pi kernel by the CPU temperature (`gpio-fan` overlay), from boot
   to power-off and independent of the services. `[fan]` in player.toml
