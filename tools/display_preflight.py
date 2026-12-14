@@ -13,6 +13,8 @@ import tomllib
 CANDIDATES = {
     'ssd1351': ('128x128', 'RGB OLED'),
     'ssd1327': ('128x128', 'grayscale OLED'),
+    'sh1107': ('128x64', 'monochrome OLED'),
+    'st7735s': ('160x128', 'color LCD'),
 }
 SPI0 = {7, 8, 9, 10, 11}
 # Keep I2C1 available for the optional ambient-light sensor.
@@ -155,6 +157,22 @@ def preflight_lines(player: dict, interface: dict | None, target: str,
             lines.append(f'  CONFLICT: proposed display {name} uses reserved I2C1 BCM{pin}.')
         for other in pins.get(pin, []):
             lines.append(f'  CONFLICT: proposed display {name} BCM{pin} overlaps {other}.')
+    backlight = candidate.get('backlight_pin', -1)
+    if backlight not in (-1, None):
+        if type(backlight) is not int or not 0 <= backlight <= 27:
+            lines.append('  CONFLICT: proposed display backlight pin is invalid.')
+        else:
+            if backlight in SPI0 - {9}:
+                lines.append(f'  CONFLICT: proposed display backlight uses reserved SPI0 BCM{backlight}.')
+            if backlight in I2C1:
+                lines.append(f'  CONFLICT: proposed display backlight uses reserved I2C1 BCM{backlight}.')
+            if backlight in (dc, reset):
+                lines.append(f'  CONFLICT: proposed display backlight BCM{backlight} is also DC or RESET.')
+            for other in pins.get(backlight, []):
+                lines.append(f'  CONFLICT: proposed display backlight BCM{backlight} overlaps {other}.')
+            if backlight == 9:
+                lines.append('  NOTE: backlight on BCM9 (SPI MISO): setup and update.sh write '
+                             'dtoverlay=spi0-1cs,no_miso; it takes effect after a restart.')
     for pin, owners in sorted(pins.items()):
         if pin in SPI0 - {9} or pin in I2C1:
             bus = 'SPI0' if pin in SPI0 else 'I2C1'

@@ -188,6 +188,18 @@ def start_splash(path, language, *, color=False):
     return load_splash(path, color=color)
 
 
+def semantic_start_frame(semantic_frames, path, language):
+    """Start screen of a semantic display: the text, or a custom PNG fitted on."""
+    try:
+        if Path(path).resolve() != DEFAULT_LOGO.resolve():
+            with Image.open(path) as image:
+                image.load()
+                return semantic_frames.image_frame(image)
+    except (OSError, ValueError):
+        pass
+    return semantic_frames.system_frame('start', language=language)
+
+
 def drive_waking(state):
     """Only a confirmed active drive wake gets the waiting notice."""
     return (
@@ -464,19 +476,41 @@ def main(argv=None):
     args.adopt_boot_splash = display_pins.adopt_boot_splash
     args.preserve_display_on_exit = display_pins.preserve_on_exit
     args.oled_recover_on_error = display_pins.recover_on_error
-    converter = partial(image_to_frame, color=True) if backend.color else image_to_frame
     from sonoscdplayer.ui.progress_clock import ProgressClock
     progress_clock = ProgressClock()
-    render_selected = partial(selected_status_frame, color=backend.color,
-                              use_antialiasing=ui_config.use_antialiasing)
+    if backend.layout == 'square_128':
+        # SSD1327 and SSD1351: the 128x128 Modern Hi-Fi renderers.
+        converter = partial(image_to_frame, color=True) if backend.color else image_to_frame
+        render_selected = partial(selected_status_frame, color=backend.color,
+                                  use_antialiasing=ui_config.use_antialiasing)
 
-    def render_status(state, **kwargs):
-        # Count the playback time on between the player's position reads.
-        return render_selected(progress_clock.apply(state), **kwargs)
-    render_notice = partial(notice_frame, color=backend.color,
-                            use_antialiasing=ui_config.use_antialiasing)
-    def render_menu():
-        return menu.frame(converter, gray=False) if backend.color else menu.frame(converter)
+        def render_status(state, **kwargs):
+            # Count the playback time on between the player's position reads.
+            return render_selected(progress_clock.apply(state), **kwargs)
+        render_notice = partial(notice_frame, color=backend.color,
+                                use_antialiasing=ui_config.use_antialiasing)
+
+        def render_menu():
+            return menu.frame(converter, gray=False) if backend.color else menu.frame(converter)
+        splash = start_splash(args.splash, language, color=backend.color)
+    else:
+        # SH1107, ST7735S: the same screens, drawn from semantic screens for
+        # the panel's size (ui/displays/semantic_frames.py).
+        from sonoscdplayer.ui.displays.semantic_frames import semantic_display_frames
+        semantic_frames = semantic_display_frames(display_pins, backend)
+        converter = semantic_frames.image_frame
+
+        def render_status(state, *, menu=None, language='de', **_square_only_options):
+            return semantic_frames.status_frame(progress_clock.apply(state), menu=menu,
+                                                language=language)
+
+        def render_notice(key, *, severity='info', params=None, language='de'):
+            return semantic_frames.notice_frame(key, severity=severity, params=params,
+                                                language=language)
+
+        def render_menu():
+            return semantic_frames.menu_frame(menu)
+        splash = semantic_start_frame(semantic_frames, args.splash, language)
     if args.ui_target_rpc and not (args.ui_events_socket and args.ui_modern):
         p.error('--ui-target-rpc requires --ui-modern and --ui-events-socket')
     if args.ui_power_actions and not (args.ui_events_socket and args.ui_modern):
@@ -496,7 +530,6 @@ def main(argv=None):
     if not 200 <= args.refresh_ms <= 10000: p.error('refresh-ms must be 200..10000')
     if not 0 <= args.offline_grace_seconds <= 30: p.error('offline grace must be 0..30 seconds')
     driver = backend.create(display_pins, gpio_warnings=gpio_warnings) if args.execute else None
-    splash = start_splash(args.splash, language, color=backend.color)
     ambient=OLEDContrastControl(ambient_config) if args.ambient_auto else None
     last_contrast=args.contrast
     recovery = None

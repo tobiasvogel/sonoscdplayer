@@ -10,10 +10,24 @@ SPEC.loader.exec_module(preflight)
 
 
 class DisplayPreflightTests(unittest.TestCase):
-    def test_only_displays_of_the_display_service_are_checked(self):
-        for key in ('st7735s', 'sh1107'):
-            with self.assertRaisesRegex(ValueError, 'unknown display candidate'):
-                preflight.preflight_lines({}, {}, key)
+    def test_every_display_of_the_display_service_is_checked(self):
+        from sonoscdplayer.hardware.displays.runtime import BACKENDS
+        self.assertEqual(set(preflight.CANDIDATES), set(BACKENDS))
+        with self.assertRaisesRegex(ValueError, 'unknown display candidate'):
+            preflight.preflight_lines({}, {}, 'epaper')
+
+    def test_backlight_pin_of_the_proposed_display(self):
+        interface = {'buttons': {'skip': 16}, 'encoder': {'encoder_a': 6, 'encoder_b': 26,
+                                                          'encoder_sw': 5}}
+        text = '\n'.join(preflight.preflight_lines(
+            {}, interface, 'st7735s', proposed_display={'dc_pin': 22, 'rst_pin': 27,
+                                                        'backlight_pin': 9}))
+        self.assertIn('NOTE: backlight on BCM9', text)
+        self.assertNotIn('CONFLICT', text)
+        text = '\n'.join(preflight.preflight_lines(
+            {}, interface, 'st7735s', proposed_display={'dc_pin': 22, 'rst_pin': 27,
+                                                        'backlight_pin': 16}))
+        self.assertIn('CONFLICT: proposed display backlight BCM16 overlaps buttons.skip', text)
 
     def test_conflict_with_a_button_is_reported(self):
         text = '\n'.join(preflight.preflight_lines(

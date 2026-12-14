@@ -4,7 +4,9 @@
 The firmware sets these pins before Linux starts, from player.toml:
   power LED on (``op,dh``), connection LED off (``op,dl``), and the OLED
   RESET line high (``op,dh``) so that the boot splash can talk to the
-  controller; plus ``splash_screen=`` for the firmware boot splash.
+  controller; plus ``splash_screen=`` for the firmware boot splash, and
+  ``dtoverlay=spi0-1cs,no_miso`` when the display backlight uses BCM9 (SPI
+  MISO, which the display never reads).
 
 The lines live in one marked block at the end of config.txt (under ``[all]``).
 Identical lines found elsewhere are moved into the block; a different setting
@@ -30,6 +32,9 @@ END = '# END sonoscdplayer'
 GPIO_LINE = re.compile(r'^\s*gpio\s*=\s*([0-9,\-\s]+?)\s*=')
 SPLASH_LINE = re.compile(r'^\s*splash_screen\s*=')
 SPLASH_NAME = re.compile(r'^[A-Za-z0-9._-]{1,64}$')
+SPI_OVERLAY_LINE = re.compile(r'^\s*dtoverlay\s*=\s*spi0-')
+# Frees BCM9 (MISO) and BCM7 (CE1) of SPI0 for other use, e.g. a backlight.
+SPI_WITHOUT_MISO = 'dtoverlay=spi0-1cs,no_miso'
 
 
 class ConflictError(ValueError):
@@ -44,6 +49,8 @@ def desired_lines(player_config, splash=None):
     lines = [f'gpio={leds.power_pin}=op,dh',        # power LED on from the start
              f'gpio={leds.connection_pin}=op,dl',   # connection LED off
              f'gpio={display.rst_pin}=op,dh']       # OLED RESET released for the splash
+    if display.backlight_pin == 9:
+        lines.append(SPI_WITHOUT_MISO)              # BCM9 drives the backlight
     if splash is not None:
         if not SPLASH_NAME.fullmatch(splash):
             raise ValueError('invalid splash file name: ' + splash)
@@ -82,7 +89,8 @@ def update(text, lines):
             continue
         match = GPIO_LINE.match(raw)
         touches = ((match and _pins(match.group(1)) & ours)
-                   or (SPLASH_LINE.match(raw) and any(SPLASH_LINE.match(l) for l in lines)))
+                   or (SPLASH_LINE.match(raw) and any(SPLASH_LINE.match(l) for l in lines))
+                   or (SPI_OVERLAY_LINE.match(raw) and SPI_WITHOUT_MISO in lines))
         if touches and not stripped.startswith('#'):
             if stripped not in lines and not (stripped == 'splash_screen=ssd1327.bin' and 'splash_screen=display.bin' in lines):
                 conflicts.append(stripped)

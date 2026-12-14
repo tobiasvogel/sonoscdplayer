@@ -6,6 +6,13 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- SH1107 (128x64 monochrome) and ST7735S (160x128 color) can be the player's
+  display: status, menus, notices and standby, drawn in landscape from the
+  same screens as on the 128x128 displays. Choose them in `[display]`
+  (`rotation` 90 or 270; ST7735S also `backlight_pin`, usually 9, for which
+  setup writes `dtoverlay=spi0-1cs,no_miso`). Boot splash and shutdown
+  screens for them follow; until then setup leaves them out and disables
+  shutdown programs built for another display. See docs/DISPLAY_CONFIGURATION.md.
 - The system log (journal) is kept on the SD card by default, limited to
   50 MiB, so messages from before a restart or crash can be read
   (`journalctl -b -1`). `[service] persistent_log = false` keeps it in RAM

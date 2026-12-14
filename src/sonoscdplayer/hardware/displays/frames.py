@@ -37,7 +37,7 @@ def image_to_frame(image, *, color=False):
 
 
 def frame_to_image(frame):
-    """What a frame shows, as a 128x128 image (L for grayscale, RGB for RGB565).
+    """What a frame shows, as an image (L for grayscale and 1-bit, RGB for RGB565).
 
     The inverse of ``image_to_frame`` up to the panel's color depth; used for
     display snapshots.
@@ -51,6 +51,12 @@ def frame_to_image(frame):
             pixels += bytes(((red * 255 + 15) // 31, (green * 255 + 31) // 63,
                              (blue * 255 + 15) // 31))
         return Image.frombytes('RGB', (frame.width, frame.height), bytes(pixels))
+    if getattr(frame, 'pixel_format', None) == 'mono1-vlsb':
+        # One byte = 8 pixels stacked vertically, lowest bit on top (SH1107).
+        width, height, data = frame.width, frame.height, frame.data
+        pixels = bytes(255 if data[(y // 8) * width + x] & (1 << (y % 8)) else 0
+                       for y in range(height) for x in range(width))
+        return Image.frombytes('L', (width, height), pixels)
     data = bytes(frame.data)
     if len(data) != 128 * 128 // 2:
         raise ValueError('unknown frame format')

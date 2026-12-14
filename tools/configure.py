@@ -610,17 +610,19 @@ def review(current, staged, *, out=print):
 
 DISPLAY_GROUPS = (
     ('Display controller', ('controller',)),
-    ('GPIO wiring (BCM)', ('dc_pin', 'rst_pin')),
+    ('GPIO wiring (BCM)', ('dc_pin', 'rst_pin', 'backlight_pin')),
     ('Rotation and color order', ('rotation', 'color_order')),
     ('SPI clock speed', ('spi_hz',)),
     ('Brightness and ambient light', ('contrast', 'ambient_auto')),
     ('Startup and shutdown behavior', ('adopt_boot_splash', 'preserve_on_exit')),
     ('Display error recovery', ('recover_on_error',)),
 )
-DISPLAY_RANGES = {'dc_pin': (0, 27), 'rst_pin': (0, 27),
+DISPLAY_RANGES = {'dc_pin': (0, 27), 'rst_pin': (0, 27), 'backlight_pin': (-1, 27),
                   'spi_hz': (100000, 8000000), 'contrast': (0, 255)}
 DISPLAY_LABELS = {'controller': 'Controller', 'dc_pin': 'DC pin (BCM)',
-                  'rst_pin': 'RESET pin (BCM)', 'rotation': 'Rotation (degrees)',
+                  'rst_pin': 'RESET pin (BCM)',
+                  'backlight_pin': 'Backlight pin (BCM; -1 = none, ST7735S: usually 9)',
+                  'rotation': 'Rotation (degrees)',
                   'color_order': 'Color order', 'spi_hz': 'SPI clock (Hz)',
                   'contrast': 'Contrast', 'ambient_auto': 'Automatic ambient brightness',
                   'adopt_boot_splash': 'Adopt matching boot splash',
@@ -637,6 +639,27 @@ def display_values(parsed):
         raise ValueError('invalid [display] table')
     config = DisplayPins(**values)
     return {key: getattr(config, key) for key in DisplayPins.__dataclass_fields__}
+
+
+def controller_defaults(controller, staged):
+    """Values a controller needs that ``staged`` lacks: rotation, colors, backlight.
+
+    Rotation and color order the controller cannot use, and a backlight pin
+    it does not have (or needs), are replaced; anything usable is kept.
+    """
+    sys.path.insert(0, str(ROOT / 'src'))
+    from sonoscdplayer.hardware.displays.runtime import backend_for
+    backend = backend_for(controller)
+    changes = {}
+    if staged['rotation'] not in backend.allowed_rotations:
+        changes['rotation'] = backend.allowed_rotations[-1]
+    if not backend.color and staged['color_order'] != 'rgb':
+        changes['color_order'] = 'rgb'
+    if backend.needs_backlight_pin and staged['backlight_pin'] == -1:
+        changes['backlight_pin'] = 9
+    if not backend.needs_backlight_pin and staged['backlight_pin'] != -1:
+        changes['backlight_pin'] = -1
+    return changes
 
 
 def display_choice(label, original, staged, choices, *, read, out):
@@ -673,9 +696,11 @@ def display_preview(parsed, initial, *, interface_path=None, read=input, out=pri
         candidate = dict(staged)
         for key in keys:
             label = DISPLAY_LABELS[key]
-            choices = {'controller': ('ssd1327', 'ssd1351'),
-                       'rotation': (0,) if candidate['controller'] == 'ssd1327' else (0, 90, 180, 270),
-                       'color_order': ('rgb',) if candidate['controller'] == 'ssd1327' else ('rgb', 'bgr')}.get(key)
+            from sonoscdplayer.hardware.displays.runtime import BACKENDS
+            backend = BACKENDS[candidate['controller']]
+            choices = {'controller': tuple(BACKENDS),
+                       'rotation': backend.allowed_rotations,
+                       'color_order': ('rgb', 'bgr') if backend.color else ('rgb',)}.get(key)
             if choices is not None:
                 candidate[key] = display_choice(label, original[key], candidate[key], choices,
                                                 read=read, out=out)
@@ -683,12 +708,14 @@ def display_preview(parsed, initial, *, interface_path=None, read=input, out=pri
                 candidate[key] = ask(label, original[key], candidate[key],
                                      'int' if key in DISPLAY_RANGES else 'bool',
                                      bounds=DISPLAY_RANGES.get(key), read=read, out=out)
-        if candidate['controller'] == 'ssd1327' and selection == '1':
-            if candidate['rotation'] != 0 or candidate['color_order'] != 'rgb':
-                out('SSD1327 requires rotation 0 and RGB; these values will also change.')
+        if selection == '1':
+            needed = controller_defaults(candidate['controller'], candidate)
+            if needed:
+                out(f"{candidate['controller'].upper()} also needs: " + ', '.join(
+                    f'{DISPLAY_LABELS[key]} = {value}' for key, value in needed.items()))
                 if read('Accept these additional changes? [y/N]: ').strip().lower() not in ('y', 'yes'):
                     continue
-                candidate.update(rotation=0, color_order='rgb')
+                candidate.update(needed)
         try:
             staged = display_values({'display': candidate})
         except ValueError as exc:

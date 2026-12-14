@@ -1,7 +1,8 @@
 # Displays
 
-The player uses one display at a time. SSD1327 and SSD1351 are connected to
-the live player, including menus and the boot/shutdown screen builders. Choose
+The player uses one display at a time. SSD1327, SSD1351, SH1107 and ST7735S
+are connected to the live player, including menus; boot and shutdown screens
+exist for SSD1327 and SSD1351 so far. Choose
 the controller through `[display]` in `player.toml`; see
 [Display configuration](DISPLAY_CONFIGURATION.md). Other entries remain
 standalone diagnostics or evaluated hardware as noted below.
@@ -10,8 +11,8 @@ standalone diagnostics or evaluated hardware as noted below.
 |---|---|---|---|---|
 | OLED, 128×128 grayscale | SSD1327 | 128×128 | SPI | In use by the player |
 | Waveshare 1.5" RGB OLED Module, SKU 14747 | SSD1351 | 128×128, color | SPI | Live player, menu, notices and colored startup/shutdown logo confirmed on hardware. See [SSD1351](SSD1351.md) |
-| Waveshare 1.3" OLED Module (C), SKU 18179 | SH1107 | 128×64 (landscape) | SPI, I2C | Driver and diagnostic; SPI confirmed on hardware, I2C pending. See [SH1107](SH1107.md) |
-| Waveshare 1.8" LCD Module, SKU 13892 | ST7735S | 160×128 (landscape), color | SPI | Driver and diagnostic confirmed on hardware (RGB, rotation 270). See [ST7735S](ST7735S.md) |
+| Waveshare 1.3" OLED Module (C), SKU 18179 | SH1107 | 128×64 (landscape) | SPI, I2C | Live player over SPI (to be confirmed on hardware); boot/shutdown screens pending; I2C diagnostic only. See [SH1107](SH1107.md) |
+| Waveshare 1.8" LCD Module, SKU 13892 | ST7735S | 160×128 (landscape), color | SPI | Live player (to be confirmed on hardware); driver confirmed (RGB, rotation 270); backlight on/off only; boot/shutdown screens pending. See [ST7735S](ST7735S.md) |
 | Waveshare 1.54" e-Paper Module (G), SKU 30475 | – | 200×200, four colors | SPI | **Evaluated, not suitable** |
 
 ## Evaluated and not suitable

@@ -1,8 +1,9 @@
-"""Opt-in, frame-only seam for the two display rendering paths.
+"""Frame-only seam between the 128x128 rendering path and semantic displays.
 
-NOT installed in display_service. No controller selection, SPI/GPIO, service
-restart, input handling or configuration writes occur here. In particular,
-constructing this router does not instantiate a hardware display backend.
+display_service uses it (through ui/displays/semantic_frames.py) for every
+display drawn from semantic screens (SH1107, ST7735S). No controller
+selection, SPI/GPIO, service restart, input handling or configuration writes
+occur here. Constructing this router does not open display hardware.
 """
 from __future__ import annotations
 
@@ -64,7 +65,9 @@ class DisplayFrameRouter:
     implement every SSD1327-specific startup or hardware shutdown sequence yet.
     """
 
-    TARGETS = ('ssd1327', 'st7735s')
+    # 'semantic': any display drawn from semantic screens; its bridge
+    # (from_screen/from_player_status) is passed as st_bridge.
+    TARGETS = ('ssd1327', 'st7735s', 'semantic')
 
     def __init__(self, target='ssd1327', *, oled_frame=None, st_bridge=None):
         if target not in self.TARGETS:
@@ -75,8 +78,8 @@ class DisplayFrameRouter:
 
     def system_frame(self, name, *, language='de', elapsed=0):
         """Explicit offline-only start/shutdown preview, not a service action."""
-        if self.target != 'st7735s':
-            raise ValueError('system preview is only available for ST7735S')
+        if self.target == 'ssd1327':
+            raise ValueError('system preview is only available for semantic displays')
         if self._st_bridge is None:
             from sonoscdplayer.ui.displays.st7735s_bridge import ST7735SFrameBridge
             self._st_bridge = ST7735SFrameBridge()

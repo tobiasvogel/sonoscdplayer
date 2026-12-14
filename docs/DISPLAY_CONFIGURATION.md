@@ -2,8 +2,12 @@
 
 The live service, firmware splash builder and native shutdown builders use
 the same `[display]` table in `player.toml`. Runtime backends currently supported:
-**SSD1327** (128x128 grayscale) and **SSD1351** (128x128 RGB565). Other catalogued
-displays remain diagnostic-only. No automatic hardware detection is attempted.
+**SSD1327** (128x128 grayscale), **SSD1351** (128x128 RGB565), **SH1107** (128x64
+monochrome, landscape) and **ST7735S** (160x128 RGB565, landscape). SH1107 and
+ST7735S show the same screens (status, menus, notices) in a layout made for
+their size; their firmware boot splash and shutdown screens follow in a later
+version, until then setup leaves those out for them. No automatic hardware
+detection is attempted.
 
 For the tested Waveshare SSD1351 module and enclosure wiring:
 
@@ -104,6 +108,29 @@ rather than permission to reuse stale bytes. The stable managed boot filename
 is `display.bin`; the boot-config tool migrates the former
 `splash_screen=ssd1327.bin` setting.
 
+For the Waveshare SH1107 (SKU 18179) and ST7735S (SKU 13892) modules:
+
+```toml
+[display]
+controller = "sh1107"       # 128x64, drawn in landscape
+rotation = 270              # 90 or 270, depending on how the module is mounted
+dc_pin = 22
+rst_pin = 27
+```
+
+```toml
+[display]
+controller = "st7735s"      # 160x128, drawn in landscape
+rotation = 270              # 90 or 270
+color_order = "rgb"
+dc_pin = 22
+rst_pin = 27
+backlight_pin = 9           # BL wire on SPI MISO; setup writes dtoverlay=spi0-1cs,no_miso
+```
+
+The ST7735S backlight is switched on and off (standby) but not dimmed yet, so
+`contrast` and `ambient_auto` have no effect on it.
+
 ## Settings
 
 | Setting | Default | Meaning |
@@ -112,8 +139,9 @@ is `display.bin`; the boot-config tool migrates the former
 | `interface` | `spi` | Validated interface |
 | `spi_bus`, `spi_device` | `0`, `0` | SPI0/CE0 |
 | `dc_pin`, `rst_pin` | `25`, `24` | BCM control pins; enclosure uses 22/27 |
-| `rotation` | `0` | SSD1351: 0/90/180/270 |
-| `color_order` | `rgb` | SSD1351: rgb/bgr |
+| `rotation` | `0` | SSD1351: 0/90/180/270; SH1107, ST7735S: 90/270 (landscape) |
+| `color_order` | `rgb` | SSD1351, ST7735S: rgb/bgr |
+| `backlight_pin` | `-1` | ST7735S only: BCM pin of BL (usually 9); -1 for the others |
 | `spi_hz` | `2000000` | 100 kHz..8 MHz |
 | `contrast` | `128` | Common initial brightness scale, 0..255 |
 | `ambient_auto` | `false` | Existing APDS9306 brightness control |

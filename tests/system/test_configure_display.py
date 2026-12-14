@@ -35,7 +35,7 @@ def test_switch_preserves_wiring_and_stages_review():
 
 def test_invalid_pin_combination_keeps_previous_candidate():
     original = wizard.display_values({})
-    answers = iter(['2', '8', '24', '0'])
+    answers = iter(['2', '8', '24', '', '0'])
     output = []
     assert wizard.display_preview({}, original, read=lambda _: next(answers),
                                   out=output.append) == original

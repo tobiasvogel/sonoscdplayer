@@ -16,6 +16,9 @@ class DisplayPins:
     rst_pin: int = 24
     rotation: int = 0
     color_order: str = 'rgb'
+    # Panel light on its own GPIO pin (ST7735S); -1 = none. BCM9 (SPI MISO)
+    # is possible with the spi0-1cs,no_miso overlay, which setup writes.
+    backlight_pin: int = -1
     spi_hz: int = 2_000_000
     contrast: int = 128
     ambient_auto: bool = False
@@ -42,8 +45,18 @@ class DisplayPins:
             raise ValueError('Display rotation must be 0, 90, 180 or 270')
         if self.color_order not in ('rgb', 'bgr'):
             raise ValueError('Display color_order must be rgb or bgr')
-        if not backend.rotates and self.rotation != 0:
-            raise ValueError('Configured backend currently requires rotation 0')
+        if self.rotation not in backend.allowed_rotations:
+            raise ValueError(f'Display rotation for {self.controller} must be '
+                             + ' or '.join(map(str, backend.allowed_rotations)))
+        if type(self.backlight_pin) is not int or not -1 <= self.backlight_pin <= 27:
+            raise ValueError('Display backlight_pin must be -1 or a BCM integer 0..27')
+        if backend.needs_backlight_pin and self.backlight_pin == -1:
+            raise ValueError(f'{self.controller} needs backlight_pin (the BL wire; '
+                             'usually 9 with the no_miso overlay)')
+        if not backend.needs_backlight_pin and self.backlight_pin != -1:
+            raise ValueError(f'{self.controller} has no separate backlight; set backlight_pin = -1')
+        if self.backlight_pin in (7, 8, 10, 11, self.dc_pin, self.rst_pin):
+            raise ValueError('Display backlight_pin must not be an SPI0, DC or RESET pin')
         if not backend.color and self.color_order != 'rgb':
             raise ValueError('Configured grayscale backend does not support BGR')
         if type(self.spi_hz) is not int or not 100_000 <= self.spi_hz <= 8_000_000:

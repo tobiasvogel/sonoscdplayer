@@ -86,17 +86,28 @@ def configure(player_raw, interface_raw, *, sensor, read=input, out=print):
         return value
 
     out('All pin numbers are BCM. Check actual wiring with power disconnected.')
-    controller = ask(pc, 'display', 'controller', display['controller'],
-                     choice('ssd1327', 'ssd1351'))
+    from sonoscdplayer.hardware.displays.runtime import BACKENDS
+    controller = ask(pc, 'display', 'controller', display['controller'], choice(*BACKENDS))
+    backend = BACKENDS[controller]
     out('SPI0/CE0 is fixed by the runtime.')
     for key in ('dc_pin', 'rst_pin'):
         ask(pc, 'display', key, display[key], integer(0, 27))
-    if controller == 'ssd1351':
-        ask(pc, 'display', 'rotation', display['rotation'], lambda raw: int(choice('0', '90', '180', '270')(raw)))
+    if backend.needs_backlight_pin:
+        out('Backlight (BL): BCM9 works with the spi0-1cs,no_miso overlay, which setup writes.')
+        ask(pc, 'display', 'backlight_pin',
+            display['backlight_pin'] if display['backlight_pin'] != -1 else 9, integer(0, 27))
+    elif display['backlight_pin'] != -1:
+        pc['display', 'backlight_pin'] = -1
+    rotations = backend.allowed_rotations
+    if len(rotations) > 1:
+        current_rotation = display['rotation'] if display['rotation'] in rotations else rotations[-1]
+        ask(pc, 'display', 'rotation', current_rotation,
+            lambda raw: int(choice(*map(str, rotations))(raw)))
+    else:
+        pc['display', 'rotation'] = rotations[0]
+    if backend.color:
         ask(pc, 'display', 'color_order', display['color_order'], choice('rgb', 'bgr'))
     else:
-        out('SSD1327 requires rotation 0 and RGB.')
-        pc['display', 'rotation'] = 0
         pc['display', 'color_order'] = 'rgb'
     ask(pc, 'display', 'spi_hz', display['spi_hz'], integer(100000, 8000000))
     leds = player.get('led_outputs', {})
@@ -213,8 +224,10 @@ def show_wiring(player_raw, interface_raw, *, out=print):
     row('Controller', f"{display['controller'].upper()} on SPI{display['spi_bus']}, "
                       f"CE{display['spi_device']}, {display['spi_hz'] / 1e6:g} MHz")
     row('DC / RESET', f"{_pin(display['dc_pin'])} / {_pin(display['rst_pin'])}")
-    if display['controller'] == 'ssd1351':
+    if display['controller'] != 'ssd1327':
         row('Rotation / colours', f"{display['rotation']}° / {display['color_order'].upper()}")
+    if display.get('backlight_pin', -1) != -1:
+        row('Backlight', _pin(display['backlight_pin']))
     row('Automatic brightness', _on(display['ambient_auto']))
     heading('LEDs')
     row('Power LED', _pin(leds.get('power_pin', 12)))

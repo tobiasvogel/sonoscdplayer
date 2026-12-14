@@ -63,11 +63,17 @@ find_assembler() {
 }
 
 [ -f "$PLAYER_CONFIG" ] || { echo "player config not found: $PLAYER_CONFIG" >&2; exit 2; }
+CONTROLLER=$("$PYTHON" "$ROOT/tools/display_config.py" --config "$PLAYER_CONFIG")
+SCREENS_SUPPORTED=$("$PYTHON" "$ROOT/tools/display_config.py" --config "$PLAYER_CONFIG" --system-screens)
 
 # 1. Firmware boot splash
 SPLASH_BUILD="$ROOT/build/boot-splash"
 splash_arg=""
-if assembler=$(find_assembler); then
+if [ "$SCREENS_SUPPORTED" = no ]; then
+    # splash_screen= is left out of config.txt below, so an old splash for
+    # another display is not drawn.
+    echo "no boot splash for $CONTROLLER yet"
+elif assembler=$(find_assembler); then
     run mkdir -p "$SPLASH_BUILD"
     run "$PYTHON" "$ROOT/tools/build_display_splash.py" --display-config "$PLAYER_CONFIG" \
         -o "$SPLASH_BUILD/display.splash"
@@ -105,6 +111,18 @@ else
 fi
 
 # 3. Shutdown programs (only where installed)
+if [ "$SCREENS_SUPPORTED" = no ]; then
+    # Programs built for another display must not draw on this one. Without
+    # the execute bit the shutdown unit is skipped and systemd-shutdown does
+    # not run the hooks; a later build for a supported display restores them.
+    for program in "$DISPLAY_PROGRAM" "$HOOK_DIR"/sonoscdplayer-*; do
+        [ -f "$program" ] || continue
+        run sudo chmod a-x "$program"
+        echo "disabled: $program (no shutdown screens for $CONTROLLER yet)"
+    done
+    echo "Done."
+    exit 0
+fi
 found=0
 if [ -e "$DISPLAY_PROGRAM" ]; then
     found=1

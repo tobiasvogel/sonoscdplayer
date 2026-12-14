@@ -76,6 +76,14 @@ class ScreenIntegrationTests(TestCase):
         shutil.copyfile(self.root / 'tools/install_screens.sh', self.tools / 'install_screens.sh')
         (self.tools / 'setup_preflight.py').write_text("print('ordinary')\n")
         (self.tools / 'boot_config.py').write_text("print('unchanged')\n")
+        # Controller and whether boot/shutdown screens exist for it.
+        self.screens_supported = self.tools / 'screens_supported'
+        self.screens_supported.write_text('yes')
+        (self.tools / 'display_config.py').write_text(
+            "import pathlib, sys\n"
+            "here = pathlib.Path(sys.argv[0]).parent\n"
+            "print((here / 'screens_supported').read_text() if '--system-screens' in sys.argv "
+            "else 'ssd1327')\n")
         (self.tools / 'build_shutdown_renderer.sh').write_text('echo BUILT >> "$TEST_LOG"\n')
         self.dest = self.base / 'system'
         self.renderer = self.dest / 'usr/local/libexec/sonoscdplayer-shutdown-display'
@@ -115,6 +123,15 @@ class ScreenIntegrationTests(TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('unchanged:', result.stdout)
         self.assertFalse(self.log.exists())
+
+    def test_display_without_screens_disables_old_programs(self):
+        self.screens_supported.write_text('no')
+        result = self.run_screen_installer()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        log = self.log.read_text()
+        self.assertNotIn('BUILT', log)
+        self.assertIn(f'SUDO chmod a-x {self.renderer}', log)
+        self.assertIn('no boot splash for ssd1327 yet', result.stdout)
 
     def test_reuse_without_renderer_refused_before_boot_changes(self):
         self.renderer.unlink()

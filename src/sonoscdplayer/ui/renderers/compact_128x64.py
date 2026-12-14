@@ -7,10 +7,12 @@ from __future__ import annotations
 import math
 from PIL import Image, ImageDraw
 
-from sonoscdplayer.ui.menu.marquee import Marquee
+from sonoscdplayer.ui.menu.marquee import MARQUEE_CLOCK, Marquee
 from sonoscdplayer.ui.screens.model import DisplayModel
 from sonoscdplayer.ui.renderers.oled_128 import font
 from sonoscdplayer.ui.screens.semantic_screen import SemanticScreen, ScreenItem, screen_from_display_model
+from sonoscdplayer.ui.renderers.semantic_status_parts import (NOTICE_SYMBOLS, draw_playback_symbol,
+                                                              notice_lines, title_for_status)
 
 SIZE = (128, 64)
 MENU_TOP, MENU_STEP, MENU_HEIGHT, MENU_ROWS = 14, 12, 12, 3
@@ -44,8 +46,10 @@ def menu_window(screen):
 
 class CompactRenderer:
     """Draws the common screens on a monochrome 128x64 display (SH1107)."""
-    def __init__(self, *, font_loader=font):
+    def __init__(self, *, font_loader=font, language='de'):
         self.font_loader = font_loader
+        # Set per frame by the display service (the menu language can change).
+        self.language = language
         self.marquee = Marquee()
 
     def _text(self, canvas, box, value, *, size=10, bold=False,
@@ -62,6 +66,10 @@ class CompactRenderer:
         value = str(value)
         left, top, right, bottom = draw.textbbox((0, 0), value, font=face)
         ink_width = right - left
+        if scroll and elapsed is None:
+            # Live display: each scrolling text keeps its own start time.
+            elapsed = MARQUEE_CLOCK.elapsed((x, y, width, height, size, bold, value),
+                                            overflows=ink_width > width)
         offset = self.marquee.offset(ink_width, width, elapsed) if scroll else 0
         draw.text((-left-offset, max(0, (height-(bottom-top))//2)-top),
                   value, font=face, fill=int(not inverted))
@@ -73,10 +81,15 @@ class CompactRenderer:
         return f'{minutes}:{seconds:02d}'
 
     def render(self, screen: SemanticScreen, *, elapsed=0):
-        """The screen as 1-bit image; ``elapsed`` drives text scrolling."""
+        """The screen as 1-bit image; ``elapsed`` drives text scrolling.
+
+        ``elapsed=None`` (live display) times every scrolling text on the
+        shared marquee clock, so the display loop refreshes fast enough.
+        """
         if not isinstance(screen, SemanticScreen):
             raise TypeError('expected SemanticScreen')
-        if not isinstance(elapsed, (int, float)) or not math.isfinite(elapsed) or elapsed < 0:
+        if elapsed is not None and (not isinstance(elapsed, (int, float))
+                                    or not math.isfinite(elapsed) or elapsed < 0):
             raise ValueError('animation time must be finite and nonnegative')
         canvas = Image.new('1', SIZE)
         draw = ImageDraw.Draw(canvas)
@@ -108,11 +121,10 @@ class CompactRenderer:
         elif screen.kind in ('playback', 'idle'):
             values = {item.key: item.value for item in screen.items}
             state = values.get('playback', 'stopped')
-            state = {'playing': 'PLAY', 'paused': 'PAUSE', 'stopped': 'STOP'}.get(state, state)
-            text((2, 0, 79, 11), 'CD ' + (values.get('track') or '--'), bold=True)
-            text((83, 0, 43, 11), state, bold=True)
+            text((2, 0, 108, 11), 'CD ' + (values.get('track') or '--'), bold=True)
+            draw_playback_symbol(draw, (117, 1, 9), state, 1)
             draw.line((0, 11, 127, 11), fill=1)
-            text((2, 13, 124, 12), values.get('track_title') or values.get('album') or screen.heading,
+            text((2, 13, 124, 12), title_for_status(values, self.language),
                  size=11, bold=True, scroll=True)
             text((2, 26, 124, 10), values.get('artist'), scroll=True)
             text((2, 38, 124, 10), values.get('speaker'), size=9, scroll=True)
@@ -127,8 +139,12 @@ class CompactRenderer:
                 if filled:
                     draw.line((2, 62, 1+filled, 62), fill=1)
         elif screen.kind == 'notice':
-            text((2, 0, 124, 11), screen.heading or screen.severity.upper(), bold=True)
+            text((2, 0, 12, 11), NOTICE_SYMBOLS.get(screen.severity, NOTICE_SYMBOLS['info']), bold=True)
+            text((16, 0, 110, 11), screen.heading, bold=True, scroll=True)
             draw.line((0, 11, 127, 11), fill=1)
-            text((2, 22, 124, 15), screen.message, scroll=True)
-            text((2, 50, 124, 12), screen.footer, size=9)
+            rows = 3 if screen.footer else 4
+            for row, line in enumerate(notice_lines(screen.message, self.font_loader(10, False),
+                                                    124, rows)):
+                text((2, 14 + 12 * row, 124, 12), line)
+            text((2, 52, 124, 12), screen.footer, size=9)
         return canvas
