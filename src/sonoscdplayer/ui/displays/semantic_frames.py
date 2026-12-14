@@ -1,4 +1,4 @@
-"""Display frames for panels drawn from semantic screens (SH1107, ST7735S).
+"""Display frames for panels drawn from semantic screens (SH1107, ST7735S, GC9A01).
 
 The 128x128 displays (SSD1327, SSD1351) have their own Modern Hi-Fi
 renderers in display_service. Every other layout draws the same semantic
@@ -17,6 +17,9 @@ import time
 from PIL import Image, ImageOps
 
 from sonoscdplayer.ui.displays.frame_router import DisplayFrameRouter
+
+# The square inside the visible circle of the round 240x240 panel.
+ROUND_PICTURE_SIDE = 168
 
 
 class SemanticScreenToFrame:
@@ -39,9 +42,16 @@ class SemanticScreenToFrame:
     def from_player_status(self, status, *, elapsed=None):
         from sonoscdplayer.ui.menu.player_adapter import project_status
         from sonoscdplayer.ui.renderers.compact_128x64 import compact_screen_from_model
+        from dataclasses import replace
+        from sonoscdplayer.ui.screens.semantic_screen import ScreenItem
+        model = project_status(status)
         # The model plus elapsed and total time, for the playback view.
-        return self.from_screen(compact_screen_from_model(project_status(status)),
-                                elapsed=elapsed)
+        screen = compact_screen_from_model(model)
+        if getattr(self.renderer, 'shows_cover', False) and model.cover and model.disc_present:
+            # Only the round display has room for the cover.
+            screen = replace(screen, items=screen.items + (
+                ScreenItem('cover', 'cover', value=model.cover),))
+        return self.from_screen(screen, elapsed=elapsed)
 
 
 def renderer_for_layout(layout):
@@ -52,14 +62,21 @@ def renderer_for_layout(layout):
     if layout == 'landscape_160x128':
         from sonoscdplayer.ui.renderers.landscape_160x128 import LandscapeRenderer
         return LandscapeRenderer()
+    if layout == 'round_240':
+        from sonoscdplayer.ui.renderers.round_240 import RoundRenderer
+        return RoundRenderer()
     raise ValueError(f'no semantic renderer for display layout {layout!r}')
 
 
 class SemanticDisplayFrames:
     """Everything the display service shows, for one semantic display."""
 
-    def __init__(self, renderer, pack_image, size, *, clock=time.monotonic):
+    def __init__(self, renderer, pack_image, size, *, clock=time.monotonic,
+                 picture_area=None):
         self.size = size
+        # Where other pictures (e.g. the 128x128 display-switch notice) go;
+        # on the round panel the square inside the circle.
+        self.picture_area = picture_area or size
         self.pack_image = pack_image
         self.screen_to_frame = SemanticScreenToFrame(renderer, pack_image)
         self.router = DisplayFrameRouter('semantic', st_bridge=self.screen_to_frame)
@@ -107,9 +124,13 @@ class SemanticDisplayFrames:
             startup_or_shutdown_screen(name, language=language))
 
     def image_frame(self, image):
-        """Any picture (e.g. a 128x128 system screen) fitted onto the display."""
+        """Any picture (e.g. a 128x128 system screen) fitted onto the display.
+
+        A picture of exactly the display's size is shown unchanged.
+        """
         rgb = image.convert('RGB')
-        fitted = ImageOps.contain(rgb, self.size, method=Image.Resampling.LANCZOS)
+        area = self.size if rgb.size == tuple(self.size) else self.picture_area
+        fitted = ImageOps.contain(rgb, area, method=Image.Resampling.LANCZOS)
         canvas = Image.new('RGB', self.size, 'black')
         canvas.paste(fitted, ((self.size[0] - fitted.width) // 2,
                               (self.size[1] - fitted.height) // 2))
@@ -131,4 +152,9 @@ def semantic_display_frames(display_pins, backend):
         config = st7735s_config(display_pins)
         return SemanticDisplayFrames(renderer, lambda image: image_to_frame(image, config),
                                      config.size)
+    if backend.controller == 'gc9a01':
+        from sonoscdplayer.hardware.displays.gc9a01 import gc9a01_config, image_to_frame
+        config = gc9a01_config(display_pins)
+        return SemanticDisplayFrames(renderer, lambda image: image_to_frame(image, config),
+                                     config.size, picture_area=(ROUND_PICTURE_SIDE,) * 2)
     raise ValueError(f'{backend.controller} is not drawn from semantic screens')

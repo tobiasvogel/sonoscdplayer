@@ -8,8 +8,9 @@ from sonoscdplayer.ui.menu.marquee import MARQUEE_CLOCK, Marquee
 from sonoscdplayer.ui.renderers.oled_128 import font
 from sonoscdplayer.ui.screens.semantic_screen import SemanticScreen
 from sonoscdplayer.ui.renderers import theme as themes
-from sonoscdplayer.ui.renderers.semantic_status_parts import (NOTICE_SYMBOLS, draw_playback_symbol,
-                                                              notice_lines, title_for_status)
+from sonoscdplayer.ui.renderers.semantic_status_parts import (
+    NOTICE_SYMBOLS, draw_playback_symbol, information_rows, is_player_status, notice_lines,
+    title_for_status, volume_level)
 
 SIZE = (160, 128)
 MENU_TOP, MENU_STEP, MENU_HEIGHT, MENU_ROWS = 34, 23, 20, 3
@@ -102,6 +103,28 @@ class LandscapeRenderer:
             if screen.items:
                 focus = next(i for i, item in enumerate(screen.items) if item.focused)
                 text((130, 112, 26, 12), f'{focus+1}/{len(screen.items)}', size=9, fill=t.accent)
+        elif screen.view == 'volume':
+            text((4, 1, 152, 15), screen.items[0].label if screen.items else '',
+                 size=12, bold=True)
+            draw.line((0, 18, 159, 18), fill=t.muted)
+            level = volume_level(screen)
+            text((4, 28, 152, 50), str(level), size=40, bold=True)
+            draw.rectangle((10, 90, 149, 97), fill=t.surface)
+            if level:
+                draw.rectangle((10, 90, 9 + round(140 * level / 100), 97), fill=t.accent)
+        elif screen.kind == 'idle' and not is_player_status(screen):
+            text((4, 1, 152, 15), screen.heading, size=12, bold=True, scroll=True)
+            draw.line((0, 18, 159, 18), fill=t.muted)
+            for row, (label, value) in enumerate(information_rows(screen)[:4]):
+                top = 22 + row * 21
+                if value:
+                    text((4, top, 152, 10), label, size=9, fill=t.secondary)
+                    text((4, top + 10, 152, 11), value, size=10, bold=True, scroll=True)
+                else:
+                    text((4, top, 152, 20), label, size=10, scroll=True)
+            draw.line((0, 108, 159, 108), fill=t.muted)
+            text((4, 112, 152, 12), screen.status or screen.footer, size=9,
+                 fill=t.secondary, scroll=True)
         elif screen.kind in ('playback', 'idle'):
             values = {item.key: item.value for item in screen.items}
             state = values.get('playback', 'stopped')

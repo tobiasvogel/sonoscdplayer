@@ -6,6 +6,8 @@ the panel without Python, so they are built here in the panel's own order:
   SSD1327, SSD1351   the 128x128 system screens (icon and text)
   ST7735S            the same 128x128 screen in color, centered on 160x128
   SH1107             icon left and text right on 128x64 (compose_wide_image)
+  GC9A01             icon and text laid out for the round 240x240 panel
+                     (compose_round_image), inside the visible circle
 """
 from __future__ import annotations
 
@@ -21,6 +23,8 @@ def frame_geometry(display_pins):
         return 128, 64, 1024, 'mono1-vlsb'
     if controller == 'st7735s':
         return 160, 128, 160 * 128 * 2, 'rgb565'
+    if controller == 'gc9a01':
+        return 240, 240, 240 * 240 * 2, 'rgb565'
     color = backend_for(controller).color
     return 128, 128, 32768 if color else 8192, backend_for(controller).pixel_format
 
@@ -49,6 +53,12 @@ def native_frame_bytes(image, display_pins):
         config = st7735s_config(display_pins)
         return bytes(native_bytes(image_to_frame(fit_onto_panel(image, config.size), config),
                                   config))
+    if controller == 'gc9a01':
+        from sonoscdplayer.hardware.displays.gc9a01 import (gc9a01_config, image_to_frame,
+                                                            native_bytes)
+        config = gc9a01_config(display_pins)
+        return bytes(native_bytes(image_to_frame(fit_onto_panel(image, config.size), config),
+                                  config))
     from sonoscdplayer.hardware.displays.frames import image_to_frame
     frame = image_to_frame(image, color=backend_for(controller).color)
     if controller == 'ssd1351':
@@ -67,4 +77,6 @@ def system_screen_image(name, language, display_pins, artwork=None):
     text = system_screens.screen_text(name, language)
     if display_pins.controller == 'sh1107':
         return system_screens.compose_wide_image(artwork, text, (128, 64), grayscale=True)
+    if display_pins.controller == 'gc9a01':
+        return system_screens.compose_round_image(artwork, text)
     return system_screens.compose_image(artwork, text, grayscale=not color)

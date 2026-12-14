@@ -12,6 +12,39 @@ from sonoscdplayer.ui.renderers.oled_128 import wrap_lines
 NOTICE_SYMBOLS = {'info': 'ℹ', 'success': '✓', 'warning': '⚠', 'error': '⚠'}
 
 
+# Views of kind "idle" that show the player status; every other idle view
+# (volume, network status, Wi-Fi setup) is its own screen.
+PLAYER_STATUS_VIEWS = ('', 'idle', 'playback')
+
+
+def is_player_status(screen):
+    """True for the player status (CD, track, title), not volume or network screens."""
+    return screen.kind in ('playback', 'idle') and screen.view in PLAYER_STATUS_VIEWS
+
+
+def information_rows(screen):
+    """``[(label, value or None)]`` of a read-only screen (network status, Wi-Fi setup).
+
+    Wi-Fi setup rows already read "SSID: value"; those come with value None.
+    """
+    rows = []
+    for item in screen.items:
+        if item.value is None or item.label.endswith(item.value):
+            rows.append((item.label, None))
+        else:
+            rows.append((item.label, item.value))
+    return rows
+
+
+def volume_level(screen):
+    """Volume 0..100 of the volume screen."""
+    item = screen.items[0] if screen.items else None
+    level = int(item.value) if item is not None and item.value is not None else 0
+    if not 0 <= level <= 100:
+        raise ValueError('volume must be 0..100')
+    return level
+
+
 def title_for_status(values, language):
     """Track title, else "Track 3" (localized), else "No disc"."""
     if values.get('track_title'):

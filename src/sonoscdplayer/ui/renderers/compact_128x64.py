@@ -11,8 +11,9 @@ from sonoscdplayer.ui.menu.marquee import MARQUEE_CLOCK, Marquee
 from sonoscdplayer.ui.screens.model import DisplayModel
 from sonoscdplayer.ui.renderers.oled_128 import font
 from sonoscdplayer.ui.screens.semantic_screen import SemanticScreen, ScreenItem, screen_from_display_model
-from sonoscdplayer.ui.renderers.semantic_status_parts import (NOTICE_SYMBOLS, draw_playback_symbol,
-                                                              notice_lines, title_for_status)
+from sonoscdplayer.ui.renderers.semantic_status_parts import (
+    NOTICE_SYMBOLS, draw_playback_symbol, information_rows, is_player_status, notice_lines,
+    title_for_status, volume_level)
 
 SIZE = (128, 64)
 MENU_TOP, MENU_STEP, MENU_HEIGHT, MENU_ROWS = 14, 12, 12, 3
@@ -118,6 +119,21 @@ class CompactRenderer:
                 text((99, 52, 28, 11), f'{focus+1}/{len(screen.items)}', size=9)
             text((1, 52, 96, 11), screen.message or screen.status or screen.footer,
                  size=9, scroll=True)
+        elif screen.view == 'volume':
+            text((2, 0, 124, 11), screen.items[0].label if screen.items else '', bold=True)
+            draw.line((0, 11, 127, 11), fill=1)
+            level = volume_level(screen)
+            text((2, 14, 124, 30), str(level), size=26, bold=True)
+            draw.rectangle((1, 50, 126, 56), outline=1)
+            if level:
+                draw.rectangle((2, 51, 1 + round(124 * level / 100), 55), fill=1)
+        elif screen.kind == 'idle' and not is_player_status(screen):
+            text((2, 0, 124, 11), screen.heading, bold=True, scroll=True)
+            draw.line((0, 11, 127, 11), fill=1)
+            for row, (label, value) in enumerate(information_rows(screen)[:4]):
+                line = f'{label}: {value}' if value else label
+                text((2, 13 + 10 * row, 124, 10), line, size=9, scroll=True)
+            text((1, 54, 126, 10), screen.status or screen.footer, size=9, scroll=True)
         elif screen.kind in ('playback', 'idle'):
             values = {item.key: item.value for item in screen.items}
             state = values.get('playback', 'stopped')

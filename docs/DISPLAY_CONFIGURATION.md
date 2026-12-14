@@ -3,12 +3,13 @@
 The live service, firmware splash builder and native shutdown builders use
 the same `[display]` table in `player.toml`. Runtime backends currently supported:
 **SSD1327** (128x128 grayscale), **SSD1351** (128x128 RGB565), **SH1107** (128x64
-monochrome, landscape) and **ST7735S** (160x128 RGB565, landscape). SH1107 and
-ST7735S show the same screens (status, menus, notices) in a layout made for
-their size. Shutdown screens exist for all four; the firmware boot splash for
-SSD1327, SSD1351 and SH1107 (the ST7735S needs pauses during its setup and
-its backlight sits on the SPI MISO pin, so it shows the start screen once
-the display service runs). No automatic hardware detection is attempted.
+monochrome, landscape), **ST7735S** (160x128 RGB565, landscape) and **GC9A01**
+(240x240 RGB565, round). SH1107, ST7735S and GC9A01 show the same screens
+(status, menus, notices) in a layout made for their size and shape. Shutdown
+screens exist for all five; the firmware boot splash for SSD1327, SSD1351 and
+SH1107 (the ST7735S and GC9A01 need pauses during their setup and their
+backlight sits on the SPI MISO pin, so they show the start screen once the
+display service runs). No automatic hardware detection is attempted.
 
 For the tested Waveshare SSD1351 module and enclosure wiring:
 
@@ -129,8 +130,20 @@ rst_pin = 27
 backlight_pin = 9           # BL wire on SPI MISO; setup writes dtoverlay=spi0-1cs,no_miso
 ```
 
-The ST7735S has no contrast control: `contrast` and `ambient_auto` dim its
-backlight instead. `backlight_control` sets how:
+For the Waveshare 1.28" round LCD (SKU 19192):
+
+```toml
+[display]
+controller = "gc9a01"       # 240x240, round
+rotation = 0                # 0, 90, 180 or 270, depending on how the module is mounted
+color_order = "rgb"
+dc_pin = 22
+rst_pin = 27
+backlight_pin = 9           # BL wire on SPI MISO; setup writes dtoverlay=spi0-1cs,no_miso
+```
+
+The ST7735S and GC9A01 have no contrast control: `contrast` and `ambient_auto`
+dim their backlight instead. `backlight_control` sets how:
 
 | `backlight_control` | Dimming | Pins | Note |
 |---|---|---|---|
@@ -153,9 +166,9 @@ standby switches the light off.
 | `interface` | `spi` | Validated interface |
 | `spi_bus`, `spi_device` | `0`, `0` | SPI0/CE0 |
 | `dc_pin`, `rst_pin` | `25`, `24` | BCM control pins; enclosure uses 22/27 |
-| `rotation` | `0` | SSD1351: 0/90/180/270; SH1107, ST7735S: 90/270 (landscape) |
-| `color_order` | `rgb` | SSD1351, ST7735S: rgb/bgr |
-| `backlight_pin` | `-1` | ST7735S only: BCM pin of BL (usually 9); -1 for the others |
+| `rotation` | `0` | SSD1351, GC9A01: 0/90/180/270; SH1107, ST7735S: 90/270 (landscape) |
+| `color_order` | `rgb` | SSD1351, ST7735S, GC9A01: rgb/bgr |
+| `backlight_pin` | `-1` | ST7735S, GC9A01: BCM pin of BL (usually 9); -1 for the others |
 | `backlight_control` | `auto` | auto, software_pwm, hardware_pwm or switch (see above) |
 | `spi_hz` | `2000000` | 100 kHz..8 MHz |
 | `contrast` | `128` | Common initial brightness scale, 0..255 |
@@ -225,8 +238,11 @@ previously compiled firmware or shutdown frames. The new boot image appears on
 the next boot; the apply command does not reboot the Pi.
 
 On the SH1107 (128x64) the screens show a smaller icon above the text; on the
-ST7735S the 128x128 screen is centered on the 160x128 panel
-(`sonoscdplayer/ui/displays/system_screen_frames.py`).
+ST7735S the 128x128 screen is centered on the 160x128 panel; on the round
+GC9A01 icon and text are laid out for the 240x240 circle
+(`sonoscdplayer/ui/displays/system_screen_frames.py`). A custom start image
+for the GC9A01 is shown unchanged if it is 240x240 pixels (keep its content
+inside the circle); other sizes are fitted into the square inside the circle.
 
 Developers can regenerate the packaged PNGs with `python3 tools/build_logo_screens.py`
 using CairoSVG, or supply a transparent square PNG export of the colored SVG

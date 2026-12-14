@@ -6,6 +6,17 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Round 240x240 color display (Waveshare 1.28" LCD, SKU 19192, GC9A01) as
+  the player's display: `controller = "gc9a01"` with `backlight_pin`. Own
+  round layout following the design reference (cover, progress ring,
+  centered menus with a highlighted row, footer band, volume ring, drawn
+  notice symbols), dimmable backlight, shutdown screens laid out for the
+  circle; no firmware boot splash. Preview with
+  `tools/round_display_preview.py`. Driver setup still to be confirmed on
+  the module. See docs/GC9A01.md.
+- SH1107 and ST7735S: the volume overlay and the network status are shown
+  as their own screens; before, they appeared as the player status
+  ("CD --", "No disc").
 - Start and shutdown screens for SH1107 and ST7735S: shutdown programs
   (src/native/shutdown/backends/sh1107.c, st7735s.c) and, for the SH1107,
   the firmware boot splash. The SH1107 shows a smaller icon above the text

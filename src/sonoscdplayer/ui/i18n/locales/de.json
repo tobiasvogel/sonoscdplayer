@@ -65,6 +65,7 @@
   "status.starting": "Wiedergabe startet",
   "status.error": "Player-Fehler",
   "status.stopped": "Wiedergabe gestoppt",
+  "status.stopped_short": "Gestoppt",
   "menu.volume": "Lautstärke",
   "menu.power": "Ein/Aus",
   "menu.poweroff": "Ausschalten",

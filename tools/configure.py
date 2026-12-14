@@ -621,7 +621,7 @@ DISPLAY_RANGES = {'dc_pin': (0, 27), 'rst_pin': (0, 27), 'backlight_pin': (-1, 2
                   'spi_hz': (100000, 8000000), 'contrast': (0, 255)}
 DISPLAY_LABELS = {'controller': 'Controller', 'dc_pin': 'DC pin (BCM)',
                   'rst_pin': 'RESET pin (BCM)',
-                  'backlight_pin': 'Backlight pin (BCM; -1 = none, ST7735S: usually 9)',
+                  'backlight_pin': 'Backlight pin (BCM; -1 = none, ST7735S/GC9A01: usually 9)',
                   'backlight_control': 'Backlight control (auto, switch, software_pwm, hardware_pwm)',
                   'rotation': 'Rotation (degrees)',
                   'color_order': 'Color order', 'spi_hz': 'SPI clock (Hz)',

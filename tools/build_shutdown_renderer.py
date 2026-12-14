@@ -135,7 +135,7 @@ def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Pa
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--backend', choices=['ssd1327', 'ssd1351', 'sh1107', 'st7735s'], default=None, help='compatibility only; normal builds select from --display-config')
+    parser.add_argument('--backend', choices=['ssd1327', 'ssd1351', 'sh1107', 'st7735s', 'gc9a01'], default=None, help='compatibility only; normal builds select from --display-config')
     parser.add_argument('--display-config', type=Path)
     parser.add_argument('--wait', type=Path, required=True)
     parser.add_argument('--final', type=Path, required=True)

@@ -65,6 +65,7 @@
   "status.starting": "Starting playback",
   "status.error": "Player error",
   "status.stopped": "Playback stopped",
+  "status.stopped_short": "Stopped",
   "menu.volume": "Volume",
   "menu.power": "Power",
   "menu.poweroff": "Power off",

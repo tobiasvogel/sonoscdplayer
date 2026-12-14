@@ -7,6 +7,7 @@ Configuration selects a registry entry; no hardware is imported or opened here.
   square_128         the 128x128 Modern Hi-Fi renderers (SSD1327, SSD1351)
   compact_128x64     semantic screens on a monochrome 128x64 panel (SH1107)
   landscape_160x128  semantic screens on a color 160x128 panel (ST7735S)
+  round_240          semantic screens on a round color 240x240 panel (GC9A01)
 """
 from dataclasses import dataclass
 
@@ -70,6 +71,15 @@ def _st7735s(config, *, gpio_warnings):
                           st7735s_config(config), brightness=config.contrast)
 
 
+def _gc9a01(config, *, gpio_warnings):
+    from sonoscdplayer.hardware.displays.backlight import backlight_for
+    from sonoscdplayer.hardware.displays.gc9a01 import GC9A01, gc9a01_config
+    backlight = backlight_for(config.backlight_pin, config.backlight_control,
+                              gpio_warnings=gpio_warnings)
+    return GC9A01(_spi_transport(config, gpio_warnings), backlight, gc9a01_config(config),
+                  brightness=config.contrast)
+
+
 BACKENDS = {
     'ssd1327': BackendSpec('ssd1327', 'gray4-packed', False, _ssd1327, allowed_rotations=(0,)),
     'ssd1351': BackendSpec('ssd1351', 'rgb565', True, _ssd1351, rotates=True),
@@ -82,6 +92,9 @@ BACKENDS = {
                            # The ST7735S needs pauses during its setup and
                            # its backlight pin is SPI MISO: no splash yet.
                            needs_backlight_pin=True, boot_splash=False),
+    # Round panel: rotation turns the picture (for how the module is mounted).
+    'gc9a01': BackendSpec('gc9a01', 'rgb565', True, _gc9a01, rotates=True,
+                          layout='round_240', needs_backlight_pin=True, boot_splash=False),
 }
 
 

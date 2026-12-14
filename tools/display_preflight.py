@@ -15,6 +15,7 @@ CANDIDATES = {
     'ssd1327': ('128x128', 'grayscale OLED'),
     'sh1107': ('128x64', 'monochrome OLED'),
     'st7735s': ('160x128', 'color LCD'),
+    'gc9a01': ('240x240', 'round color LCD'),
 }
 SPI0 = {7, 8, 9, 10, 11}
 # Keep I2C1 available for the optional ambient-light sensor.

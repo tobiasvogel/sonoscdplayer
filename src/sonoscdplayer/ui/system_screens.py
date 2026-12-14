@@ -161,6 +161,45 @@ def compose_wide_image(artwork, text, size, *, grayscale=True):
     return image
 
 
+ROUND_SIDE = 240
+ROUND_ICON_BOX = (112, 96)   # width, height of the icon on the round panel
+ROUND_ICON_TOP = 40
+ROUND_TEXT_TOP = 150
+ROUND_TEXT_WIDTH = 176       # stays inside the circle down to the last text line
+ROUND_TEXT_SIZES = (20, 18, 16, 14)
+
+
+def compose_round_image(artwork, text):
+    """Icon in the middle, up to two text lines below: for the round 240x240 panel.
+
+    The icon is the upper part of the 128x128 artwork, enlarged; the text is
+    drawn at the panel's size (smooth edges, as the panel shows color).
+    """
+    icon = load_artwork(artwork, grayscale=False).crop((0, 0, SCREEN, ICON_BOTTOM))
+    icon = icon.crop(icon.getbbox() or (0, 0, SCREEN, ICON_BOTTOM))
+    icon = ImageOps.contain(icon, ROUND_ICON_BOX, method=Image.Resampling.LANCZOS)
+    image = Image.new('RGB', (ROUND_SIDE, ROUND_SIDE), (0, 0, 0))
+    image.paste(icon, ((ROUND_SIDE - icon.width) // 2,
+                       ROUND_ICON_TOP + (ROUND_ICON_BOX[1] - icon.height) // 2))
+    for font_size in ROUND_TEXT_SIZES:
+        fnt = ImageFont.truetype(str(TEXT_FONT), font_size)
+        lines = _wrap(text, fnt, ROUND_TEXT_WIDTH)
+        ascent, descent = fnt.getmetrics()
+        line_height = ascent + descent
+        if (len(lines) <= MAX_LINES
+                and all(fnt.getlength(line) <= ROUND_TEXT_WIDTH for line in lines)):
+            break
+    else:
+        raise ValueError('system screen text does not fit the display: ' + text)
+    draw = ImageDraw.Draw(image)
+    y = ROUND_TEXT_TOP
+    for line in lines:
+        draw.text(((ROUND_SIDE - fnt.getlength(line)) // 2, y), line, font=fnt,
+                  fill=(255, 255, 255))
+        y += line_height
+    return image
+
+
 def screen_image(name, language, artwork=None, *, grayscale=True):
     """Localized system screen; artwork defaults to the standard PNG."""
     if artwork is None:
