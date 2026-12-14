@@ -60,13 +60,12 @@ def _sh1107(config, *, gpio_warnings):
 
 
 def _st7735s(config, *, gpio_warnings):
-    from sonoscdplayer.hardware.displays.backlight import BacklightConfig, GPIOBacklight
+    from sonoscdplayer.hardware.displays.backlight import backlight_for
     from sonoscdplayer.hardware.displays.st7735s_backend import ST7735SBackend, st7735s_config
-    backlight = GPIOBacklight(BacklightConfig(config.backlight_pin,
-                                              spi_miso_released=config.backlight_pin == 9),
+    backlight = backlight_for(config.backlight_pin, config.backlight_control,
                               gpio_warnings=gpio_warnings)
     return ST7735SBackend(_spi_transport(config, gpio_warnings), backlight,
-                          st7735s_config(config))
+                          st7735s_config(config), brightness=config.contrast)
 
 
 BACKENDS = {

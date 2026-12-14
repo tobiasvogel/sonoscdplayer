@@ -6,6 +6,12 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- ST7735S backlight dimming: `contrast` and automatic brightness dim the
+  backlight. `[display] backlight_control` = `auto` (default: hardware PWM
+  on BCM12/13/18/19, otherwise software PWM), `software_pwm`,
+  `hardware_pwm` (kernel sysfs PWM; setup writes the pwm overlay) or
+  `switch` (on/off only). Usable for later LCD panels as well
+  (hardware/displays/backlight.py).
 - SH1107 (128x64 monochrome) and ST7735S (160x128 color) can be the player's
   display: status, menus, notices and standby, drawn in landscape from the
   same screens as on the 128x128 displays. Choose them in `[display]`

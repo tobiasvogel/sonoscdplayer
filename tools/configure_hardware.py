@@ -96,6 +96,10 @@ def configure(player_raw, interface_raw, *, sensor, read=input, out=print):
         out('Backlight (BL): BCM9 works with the spi0-1cs,no_miso overlay, which setup writes.')
         ask(pc, 'display', 'backlight_pin',
             display['backlight_pin'] if display['backlight_pin'] != -1 else 9, integer(0, 27))
+        out('Backlight control: auto (hardware PWM on BCM12/13/18/19, otherwise software PWM), '
+            'switch (on/off only), software_pwm, hardware_pwm.')
+        ask(pc, 'display', 'backlight_control', display.get('backlight_control', 'auto'),
+            choice('auto', 'switch', 'software_pwm', 'hardware_pwm'))
     elif display['backlight_pin'] != -1:
         pc['display', 'backlight_pin'] = -1
     rotations = backend.allowed_rotations
@@ -227,7 +231,8 @@ def show_wiring(player_raw, interface_raw, *, out=print):
     if display['controller'] != 'ssd1327':
         row('Rotation / colours', f"{display['rotation']}° / {display['color_order'].upper()}")
     if display.get('backlight_pin', -1) != -1:
-        row('Backlight', _pin(display['backlight_pin']))
+        row('Backlight', f"{_pin(display['backlight_pin'])}, "
+                         f"{display.get('backlight_control', 'auto')}")
     row('Automatic brightness', _on(display['ambient_auto']))
     heading('LEDs')
     row('Power LED', _pin(leds.get('power_pin', 12)))

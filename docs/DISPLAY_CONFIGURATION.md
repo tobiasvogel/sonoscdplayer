@@ -128,8 +128,21 @@ rst_pin = 27
 backlight_pin = 9           # BL wire on SPI MISO; setup writes dtoverlay=spi0-1cs,no_miso
 ```
 
-The ST7735S backlight is switched on and off (standby) but not dimmed yet, so
-`contrast` and `ambient_auto` have no effect on it.
+The ST7735S has no contrast control: `contrast` and `ambient_auto` dim its
+backlight instead. `backlight_control` sets how:
+
+| `backlight_control` | Dimming | Pins | Note |
+|---|---|---|---|
+| `auto` (default) | yes | any | hardware PWM on BCM12/13/18/19, otherwise software PWM |
+| `software_pwm` | yes | any free pin, also 9 | timed by software: at low brightness the light may flicker slightly under load |
+| `hardware_pwm` | yes | 12, 13, 18 or 19 | flicker-free; setup writes `dtoverlay=pwm,pin=…` into `config.txt`; restart afterwards |
+| `switch` | no | any | on/off only |
+
+Hardware PWM uses the kernel's `/sys/class/pwm` (PWM channels of the Raspberry
+Pi 4: BCM12 and 18 = channel 0, BCM13 and 19 = channel 1); Raspberry Pi OS lets
+the `gpio` group use it. BCM12 and 13 usually drive the status LEDs, so 18 or
+19 are the practical choices. Brightness 0 is the dimmest readable level;
+standby switches the light off.
 
 ## Settings
 
@@ -142,6 +155,7 @@ The ST7735S backlight is switched on and off (standby) but not dimmed yet, so
 | `rotation` | `0` | SSD1351: 0/90/180/270; SH1107, ST7735S: 90/270 (landscape) |
 | `color_order` | `rgb` | SSD1351, ST7735S: rgb/bgr |
 | `backlight_pin` | `-1` | ST7735S only: BCM pin of BL (usually 9); -1 for the others |
+| `backlight_control` | `auto` | auto, software_pwm, hardware_pwm or switch (see above) |
 | `spi_hz` | `2000000` | 100 kHz..8 MHz |
 | `contrast` | `128` | Common initial brightness scale, 0..255 |
 | `ambient_auto` | `false` | Existing APDS9306 brightness control |

@@ -40,6 +40,8 @@ class RecordingBacklight:
 
     def open(self): self.events.append('open')
     def set(self, on): self.events.append(('set', on))
+    def set_brightness(self, value): self.events.append(('brightness', value))
+    def release_lit(self): self.events.append('release_lit')
     def close(self): self.events.append('close')
 
 
@@ -89,7 +91,8 @@ class BackendTests(unittest.TestCase):
         driver = ST7735SBackend(transport, backlight, ST7735SConfig(rotation=270), sleep=Mock())
         driver.open()
         driver.show(st7735s_frame(Image.new('RGB', (160, 128)), ST7735SConfig(rotation=270)))
-        driver.set_contrast(10)                     # no contrast on an LCD: accepted, no I/O
+        driver.set_contrast(10)                     # an LCD dims its backlight instead
+        self.assertIn(('brightness', 10), backlight.events)
         driver.set_display(False)
         driver.set_display(True)
         self.assertEqual(backlight.events[-2:], [('set', False), ('set', True)])
@@ -97,7 +100,7 @@ class BackendTests(unittest.TestCase):
         transport.events.clear()
         backlight.events.clear()
         driver.close(blank=False)
-        self.assertEqual((transport.events, backlight.events), ([('close',)], []))
+        self.assertEqual((transport.events, backlight.events), ([('close',)], ['release_lit']))
 
 
 class FrameTests(unittest.TestCase):

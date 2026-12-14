@@ -610,7 +610,7 @@ def review(current, staged, *, out=print):
 
 DISPLAY_GROUPS = (
     ('Display controller', ('controller',)),
-    ('GPIO wiring (BCM)', ('dc_pin', 'rst_pin', 'backlight_pin')),
+    ('GPIO wiring (BCM)', ('dc_pin', 'rst_pin', 'backlight_pin', 'backlight_control')),
     ('Rotation and color order', ('rotation', 'color_order')),
     ('SPI clock speed', ('spi_hz',)),
     ('Brightness and ambient light', ('contrast', 'ambient_auto')),
@@ -622,6 +622,7 @@ DISPLAY_RANGES = {'dc_pin': (0, 27), 'rst_pin': (0, 27), 'backlight_pin': (-1, 2
 DISPLAY_LABELS = {'controller': 'Controller', 'dc_pin': 'DC pin (BCM)',
                   'rst_pin': 'RESET pin (BCM)',
                   'backlight_pin': 'Backlight pin (BCM; -1 = none, ST7735S: usually 9)',
+                  'backlight_control': 'Backlight control (auto, switch, software_pwm, hardware_pwm)',
                   'rotation': 'Rotation (degrees)',
                   'color_order': 'Color order', 'spi_hz': 'SPI clock (Hz)',
                   'contrast': 'Contrast', 'ambient_auto': 'Automatic ambient brightness',
@@ -698,7 +699,9 @@ def display_preview(parsed, initial, *, interface_path=None, read=input, out=pri
             label = DISPLAY_LABELS[key]
             from sonoscdplayer.hardware.displays.runtime import BACKENDS
             backend = BACKENDS[candidate['controller']]
+            from sonoscdplayer.hardware.displays.backlight import BACKLIGHT_CONTROLS
             choices = {'controller': tuple(BACKENDS),
+                       'backlight_control': BACKLIGHT_CONTROLS,
                        'rotation': backend.allowed_rotations,
                        'color_order': ('rgb', 'bgr') if backend.color else ('rgb',)}.get(key)
             if choices is not None:

@@ -19,6 +19,10 @@ class DisplayPins:
     # Panel light on its own GPIO pin (ST7735S); -1 = none. BCM9 (SPI MISO)
     # is possible with the spi0-1cs,no_miso overlay, which setup writes.
     backlight_pin: int = -1
+    # How the backlight is driven: auto | switch | software_pwm | hardware_pwm
+    # (see hardware/displays/backlight.py); auto picks hardware PWM where the
+    # pin can do it, otherwise software PWM.
+    backlight_control: str = 'auto'
     spi_hz: int = 2_000_000
     contrast: int = 128
     ambient_auto: bool = False
@@ -57,6 +61,13 @@ class DisplayPins:
             raise ValueError(f'{self.controller} has no separate backlight; set backlight_pin = -1')
         if self.backlight_pin in (7, 8, 10, 11, self.dc_pin, self.rst_pin):
             raise ValueError('Display backlight_pin must not be an SPI0, DC or RESET pin')
+        from sonoscdplayer.hardware.displays.backlight import (BACKLIGHT_CONTROLS,
+                                                               resolve_backlight_control)
+        if self.backlight_control not in BACKLIGHT_CONTROLS:
+            raise ValueError('Display backlight_control must be one of '
+                             + ', '.join(BACKLIGHT_CONTROLS))
+        if self.backlight_pin != -1:
+            resolve_backlight_control(self.backlight_control, self.backlight_pin)
         if not backend.color and self.color_order != 'rgb':
             raise ValueError('Configured grayscale backend does not support BGR')
         if type(self.spi_hz) is not int or not 100_000 <= self.spi_hz <= 8_000_000:

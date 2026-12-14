@@ -33,6 +33,7 @@ GPIO_LINE = re.compile(r'^\s*gpio\s*=\s*([0-9,\-\s]+?)\s*=')
 SPLASH_LINE = re.compile(r'^\s*splash_screen\s*=')
 SPLASH_NAME = re.compile(r'^[A-Za-z0-9._-]{1,64}$')
 SPI_OVERLAY_LINE = re.compile(r'^\s*dtoverlay\s*=\s*spi0-')
+PWM_OVERLAY_LINE = re.compile(r'^\s*dtoverlay\s*=\s*pwm(-2chan)?\b')
 # Frees BCM9 (MISO) and BCM7 (CE1) of SPI0 for other use, e.g. a backlight.
 SPI_WITHOUT_MISO = 'dtoverlay=spi0-1cs,no_miso'
 
@@ -51,6 +52,12 @@ def desired_lines(player_config, splash=None):
              f'gpio={display.rst_pin}=op,dh']       # OLED RESET released for the splash
     if display.backlight_pin == 9:
         lines.append(SPI_WITHOUT_MISO)              # BCM9 drives the backlight
+    if display.backlight_pin != -1:
+        from sonoscdplayer.hardware.displays.backlight import (hardware_pwm_overlay,
+                                                               resolve_backlight_control)
+        if resolve_backlight_control(display.backlight_control,
+                                     display.backlight_pin) == 'hardware_pwm':
+            lines.append(hardware_pwm_overlay(display.backlight_pin))  # dimmed backlight
     if splash is not None:
         if not SPLASH_NAME.fullmatch(splash):
             raise ValueError('invalid splash file name: ' + splash)
@@ -90,7 +97,8 @@ def update(text, lines):
         match = GPIO_LINE.match(raw)
         touches = ((match and _pins(match.group(1)) & ours)
                    or (SPLASH_LINE.match(raw) and any(SPLASH_LINE.match(l) for l in lines))
-                   or (SPI_OVERLAY_LINE.match(raw) and SPI_WITHOUT_MISO in lines))
+                   or (SPI_OVERLAY_LINE.match(raw) and SPI_WITHOUT_MISO in lines)
+                   or (PWM_OVERLAY_LINE.match(raw) and any(PWM_OVERLAY_LINE.match(l) for l in lines)))
         if touches and not stripped.startswith('#'):
             if stripped not in lines and not (stripped == 'splash_screen=ssd1327.bin' and 'splash_screen=display.bin' in lines):
                 conflicts.append(stripped)
