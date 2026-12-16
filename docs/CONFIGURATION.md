@@ -87,6 +87,8 @@ continue = false
 
 ## CD information on Sonos
 
+The player reads CD-TEXT in the background once the CD is ready; it does not wait for it. If PLAY comes first, reading stops (the drive is needed for the music) and the names come from MusicBrainz or the cache for now. The player reads the CD-TEXT later, once it has been stopped for a few seconds (not while the drive sleeps), and then looks the CD up again: CD-TEXT wins over other names, the new names show from the next track on.
+
 When the player knows the CD (CD-TEXT or MusicBrainz), Sonos shows the track title, the artist, the album and the cover instead of "SonosCDPlayer Track 3". The album name gets a prefix so the CD stands out in the Sonos app; set it in `player.toml`:
 
 ```toml

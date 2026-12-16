@@ -16,6 +16,8 @@ CANDIDATES = {
     'sh1107': ('128x64', 'monochrome OLED'),
     'st7735s': ('160x128', 'color LCD'),
     'gc9a01': ('240x240', 'round color LCD'),
+    'hd44780_16x2': ('16x2', 'character LCD on I2C'),
+    'hd44780_20x4': ('20x4', 'character LCD on I2C'),
 }
 SPI0 = {7, 8, 9, 10, 11}
 # Keep I2C1 available for the optional ambient-light sensor.
@@ -144,11 +146,25 @@ def preflight_lines(player: dict, interface: dict | None, target: str,
     reset = candidate.get('rst_pin', 24)
     pins, unknown = _mapped_pins(player, interface)
     lines = [f'\nDisplay pin check: {target} ({size}, {kind})',
-             f'  Current configured controller: {display.get("controller", "ssd1327")}',
-             f'  Proposed DC/RESET: BCM{dc}/BCM{reset} (configuration, not detection)']
-    if dc == reset:
+             f'  Current configured controller: {display.get("controller", "ssd1327")}']
+    if target.startswith('hd44780_'):
+        address = candidate.get('i2c_address', 0x27)
+        bus = candidate.get('i2c_bus', 1)
+        lines.append(f'  Proposed I2C{bus} address: '
+                     + (f'0x{address:02X}' if type(address) is int else repr(address))
+                     + ' (SDA BCM2, SCL BCM3; shared with the light sensor at 0x52)')
+        if type(address) is not int or not 0x03 <= address <= 0x77:
+            lines.append('  CONFLICT: proposed I2C address is invalid.')
+        elif address == 0x52:
+            lines.append('  CONFLICT: proposed I2C address 0x52 is the light sensor (APDS9306).')
+        dc = reset = None
+    else:
+        lines.append(f'  Proposed DC/RESET: BCM{dc}/BCM{reset} (configuration, not detection)')
+    if dc is None:
+        pass
+    elif dc == reset:
         lines.append(f'  CONFLICT: proposed display DC/RESET both use BCM{dc}.')
-    for name, pin in (('DC', dc), ('RESET', reset)):
+    for name, pin in (('DC', dc), ('RESET', reset)) if dc is not None else ():
         if type(pin) is not int or not 0 <= pin <= 27:
             lines.append(f'  CONFLICT: proposed display {name} pin is invalid.')
             continue

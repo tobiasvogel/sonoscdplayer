@@ -212,7 +212,7 @@ class StartBuffer:
 
 def wanted_buffer(controller, power, disc_monitor, seconds):
     """(BufferKey, sectors) to fill now, or None if the player is not idle."""
-    from sonoscdplayer.drive.disc_monitor import locally_idle_for_disc_io
+    from sonoscdplayer.drive.disc_monitor import cdtext_busy, locally_idle_for_disc_io
     from sonoscdplayer.player.state import Mode
     status = controller.disc_status
     toc = controller.display_toc
@@ -220,7 +220,7 @@ def wanted_buffer(controller, power, disc_monitor, seconds):
     if (controller.state.mode != Mode.STOPPED or toc is None or track is None
             or status is None or status.mode.value != 'READY'
             or not locally_idle_for_disc_io(controller)
-            or (disc_monitor is not None and disc_monitor.cdtext_pending)):
+            or (disc_monitor is not None and cdtext_busy(disc_monitor))):
         return None
     policy = getattr(power, 'idle_policy', None) if power is not None else None
     if policy is not None and (policy.spun_down or policy.wake_in_progress

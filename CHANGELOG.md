@@ -6,6 +6,17 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- CD-TEXT interrupted by PLAY is read later: once the player has been
+  stopped and idle for 5 s (never waking a sleeping drive), the player
+  reads it and looks the CD up again, so the CD-TEXT names replace the
+  ones found without it. EJECT still drops the read.
+- Character LCDs 16x2 and 20x4 (HD44780 on a PCF8574 I2C backpack) as the
+  player's display: `controller = "hd44780_16x2"` or `"hd44780_20x4"` with
+  `i2c_address` (usually 0x27 or 0x3F). Player status, menus, volume and
+  notices as text; umlauts and symbols from the LCD's own character memory;
+  shutdown texts; no boot splash. `[display] interface` now follows the
+  controller (`spi`, or `i2c` for the character LCDs). Preview with
+  `tools/character_display_preview.py`. See docs/HD44780.md.
 - Round 240x240 color display (Waveshare 1.28" LCD, SKU 19192, GC9A01) as
   the player's display: `controller = "gc9a01"` with `backlight_pin`. Own
   round layout following the design reference (cover, progress ring,

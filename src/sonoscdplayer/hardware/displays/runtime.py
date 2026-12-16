@@ -8,6 +8,8 @@ Configuration selects a registry entry; no hardware is imported or opened here.
   compact_128x64     semantic screens on a monochrome 128x64 panel (SH1107)
   landscape_160x128  semantic screens on a color 160x128 panel (ST7735S)
   round_240          semantic screens on a round color 240x240 panel (GC9A01)
+  character_16x2     semantic screens as text on a 16x2 character LCD (HD44780)
+  character_20x4     semantic screens as text on a 20x4 character LCD (HD44780)
 """
 from dataclasses import dataclass
 
@@ -29,6 +31,8 @@ class BackendSpec:
     boot_splash: bool = True
     # Shutdown screen programs exist for it (src/native/shutdown/backends).
     shutdown_screens: bool = True
+    # How it is connected: spi (SPI0/CE0 with DC and RESET) or i2c.
+    interface: str = 'spi'
 
     def create(self, config, *, gpio_warnings=False):
         """Construct a driver without opening display hardware."""
@@ -80,6 +84,14 @@ def _gc9a01(config, *, gpio_warnings):
                   brightness=config.contrast)
 
 
+def _hd44780(size):
+    def create(config, *, gpio_warnings):
+        from sonoscdplayer.hardware.displays.hd44780 import HD44780, I2CDevice, hd44780_config
+        lcd = hd44780_config(config, size)
+        return HD44780(I2CDevice(lcd.bus, lcd.address), lcd, backlight_on=config.contrast > 0)
+    return create
+
+
 BACKENDS = {
     'ssd1327': BackendSpec('ssd1327', 'gray4-packed', False, _ssd1327, allowed_rotations=(0,)),
     'ssd1351': BackendSpec('ssd1351', 'rgb565', True, _ssd1351, rotates=True),
@@ -95,6 +107,13 @@ BACKENDS = {
     # Round panel: rotation turns the picture (for how the module is mounted).
     'gc9a01': BackendSpec('gc9a01', 'rgb565', True, _gc9a01, rotates=True,
                           layout='round_240', needs_backlight_pin=True, boot_splash=False),
+    # Character LCDs on a PCF8574 I2C backpack: text only, no boot splash.
+    'hd44780_16x2': BackendSpec('hd44780_16x2', 'hd44780-text', False, _hd44780('16x2'),
+                                layout='character_16x2', allowed_rotations=(0,),
+                                boot_splash=False, interface='i2c'),
+    'hd44780_20x4': BackendSpec('hd44780_20x4', 'hd44780-text', False, _hd44780('20x4'),
+                                layout='character_20x4', allowed_rotations=(0,),
+                                boot_splash=False, interface='i2c'),
 }
 
 

@@ -24,6 +24,12 @@ from sonoscdplayer.drive.drive_lock import drive_lock
 from sonoscdplayer.drive.usb_identity import usb_identity, recovered_device
 from sonoscdplayer.player.state import Mode
 
+# CD-TEXT interrupted by PLAY is read again after the player has been
+# stopped and idle this long (a quick PLAY after STOP does not start it).
+CDTEXT_RETRY_IDLE_SECONDS = 5.0
+# Attempts that did not get the drive (lock held, e.g. by the start buffer).
+CDTEXT_RETRY_ATTEMPTS = 3
+
 
 def locally_idle_for_disc_io(controller) -> bool:
     """Local media access does not require a resolved remote group."""
@@ -32,6 +38,12 @@ def locally_idle_for_disc_io(controller) -> bool:
             and controller.player is None
             and not controller.server.alive()
             and not controller.server.reader_active())
+
+
+def cdtext_busy(disc_monitor) -> bool:
+    """A CD-TEXT read (first, or later after PLAY) is using or waiting for the drive."""
+    return (getattr(disc_monitor, 'cdtext_pending', False) is True
+            or getattr(disc_monitor, 'cdtext_retry_pending', False) is True)
 
 
 def idle_for_disc_io(controller) -> bool:
@@ -81,6 +93,15 @@ class DiscMonitor:
         self._cdtext_proc = None
         self._cdtext_cancel = threading.Event()
         self._cdtext_hangs = set()      # TOCs on which cd-info timed out
+        # PLAY came before CD-TEXT was read: read it later, once the player
+        # is stopped and idle again (retry_deferred_cdtext). While that later
+        # read runs, the titles already shown stay; a result with CD-TEXT is
+        # handed out once (take_late_cdtext).
+        self.cdtext_deferred_toc = None
+        self.cdtext_retry_pending = False
+        self._cdtext_retry_attempts = 0
+        self._cdtext_idle_since = None
+        self._late_cdtext = None
         # TOC of another CD found by a wake verification (see wake_validation).
         self.changed_disc = None
         self._rescan = False
@@ -246,10 +267,18 @@ class DiscMonitor:
                 return True
             return True
 
+    @property
+    def cdtext_busy(self):
+        """A CD-TEXT read (first or later) is using or waiting for the drive."""
+        return self.cdtext_pending or self.cdtext_retry_pending
+
     def start_cdtext(self, disc):
         """Read CD-TEXT of ``disc`` in the background; READY does not wait for it."""
         self.cancel_cdtext(result=None)
         self.loaded_cdtext = None
+        self.cdtext_deferred_toc = None
+        self._cdtext_retry_attempts = 0
+        self._late_cdtext = None
         if self.read_cdtext is None:
             return
         if _toc_key(disc) in self._cdtext_hangs:
@@ -261,28 +290,94 @@ class DiscMonitor:
                                                name='cdtext', daemon=True)
         self._cdtext_thread.start()
 
-    def cancel_cdtext(self, *, result=('failed', {}, {}, 'skipped: PLAY or EJECT came first')):
-        """Stop a running CD-TEXT read (PLAY or EJECT needs the drive now)."""
+    def cancel_cdtext(self, *, result=('failed', {}, {}, 'skipped: PLAY or EJECT came first'),
+                      read_later=False):
+        """Stop a running CD-TEXT read (PLAY or EJECT needs the drive now).
+
+        ``read_later`` (PLAY): read CD-TEXT of this disc again once the player
+        is stopped and idle (retry_deferred_cdtext).
+        """
         thread = self._cdtext_thread
         if thread is None or not thread.is_alive():
             return
+        retrying = self.cdtext_retry_pending
         self._cdtext_cancel.set()
         proc = self._cdtext_proc
         if proc is not None and proc.poll() is None:
             proc.kill()
         thread.join(timeout=5)
-        if result is not None:
-            self.loaded_cdtext = result
-        self.cdtext_pending = False
-        print('[disc] CD-TEXT read cancelled', flush=True)
+        if retrying:
+            # A later read keeps what is known; PLAY again defers it again.
+            self.cdtext_retry_pending = False
+            if read_later and self.cdtext_deferred_toc is not None:
+                self._cdtext_retry_attempts = max(0, self._cdtext_retry_attempts - 1)
+            else:
+                self.cdtext_deferred_toc = None
+        else:
+            if result is not None:
+                self.loaded_cdtext = result
+            self.cdtext_pending = False
+            self.cdtext_deferred_toc = self.loaded_toc if read_later else None
+        self._cdtext_idle_since = None
+        print('[disc] CD-TEXT read cancelled'
+              + ('; read again once stopped' if read_later else ''), flush=True)
 
-    def _cdtext_job(self, disc, cancel):
+    def retry_deferred_cdtext(self, controller, power=None, *, now=None):
+        """Read CD-TEXT that PLAY interrupted, once the player is stopped and idle.
+
+        Only for the same disc, only after CDTEXT_RETRY_IDLE_SECONDS of a
+        stopped, ready, idle player, never waking a spun-down drive. A read
+        that could not get the drive is tried at most CDTEXT_RETRY_ATTEMPTS
+        times. Returns whether a read started.
+        """
+        if (self.cdtext_deferred_toc is None or self.cdtext_busy
+                or self.read_cdtext is None):
+            return False
+        if self.cdtext_deferred_toc != self.loaded_toc:
+            self.cdtext_deferred_toc = None         # another disc: its own read ran
+            return False
+        status = controller.disc_status
+        policy = getattr(power, 'idle_policy', None) if power is not None else None
+        idle = (controller.state.mode == Mode.STOPPED
+                and status is not None and status.mode == DiscMode.READY
+                and locally_idle_for_disc_io(controller)
+                and not (policy is not None and (policy.spun_down or policy.wake_in_progress
+                                                 or policy.wake_fault_latched)))
+        now = time.monotonic() if now is None else now
+        if not idle:
+            self._cdtext_idle_since = None
+            return False
+        if self._cdtext_idle_since is None:
+            self._cdtext_idle_since = now
+        if now - self._cdtext_idle_since < CDTEXT_RETRY_IDLE_SECONDS:
+            return False
+        if self._cdtext_retry_attempts >= CDTEXT_RETRY_ATTEMPTS:
+            self.cdtext_deferred_toc = None
+            return False
+        self._cdtext_retry_attempts += 1
+        self._cdtext_cancel = threading.Event()
+        self.cdtext_retry_pending = True
+        print('[disc] reading CD-TEXT now (PLAY came first before)', flush=True)
+        self._cdtext_thread = threading.Thread(
+            target=self._cdtext_job, args=(self.loaded_toc, self._cdtext_cancel),
+            kwargs={'later': True}, name='cdtext-later', daemon=True)
+        self._cdtext_thread.start()
+        return True
+
+    def take_late_cdtext(self):
+        """(TOC, CD-TEXT) of a later read that found CD-TEXT, handed out once."""
+        late, self._late_cdtext = self._late_cdtext, None
+        return late
+
+    def _cdtext_job(self, disc, cancel, *, later=False):
         value = None
+        ran = False
         try:
             deadline = time.monotonic() + 5
             while not cancel.is_set():
                 with self.lock(self.device, blocking=False) as acquired:
                     if acquired:
+                        ran = True
                         value = self._call_cdtext_reader(cancel)
                         break
                 if time.monotonic() >= deadline:
@@ -294,6 +389,16 @@ class DiscMonitor:
             return
         if isinstance(value, tuple) and value and value[-1] == 'cd-info timed out':
             self._cdtext_hangs.add(_toc_key(disc))
+        if later:
+            self.cdtext_retry_pending = False
+            self._cdtext_idle_since = None
+            if ran:
+                self.cdtext_deferred_toc = None   # read once; no further attempts
+            if (ran and isinstance(value, tuple) and value and value[0] == 'available'
+                    and disc == self.loaded_toc):
+                self.loaded_cdtext = value
+                self._late_cdtext = (disc, value)
+            return
         self.loaded_cdtext = value
         self.cdtext_pending = False
 

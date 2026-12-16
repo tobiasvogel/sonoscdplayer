@@ -163,7 +163,10 @@ class BootConfigTests(unittest.TestCase):
         self.assertEqual(controller_defaults('st7735s', staged), {'rotation': 270, 'backlight_pin': 9})
         self.assertEqual(controller_defaults('sh1107', staged), {'rotation': 270, 'color_order': 'rgb'})
         self.assertEqual(controller_defaults('gc9a01', staged), {'backlight_pin': 9})
-        self.assertEqual(set(BACKENDS), {'ssd1327', 'ssd1351', 'sh1107', 'st7735s', 'gc9a01'})
+        self.assertEqual(controller_defaults('hd44780_16x2', {**staged, 'interface': 'spi'}),
+                         {'interface': 'i2c', 'color_order': 'rgb'})
+        self.assertEqual(set(BACKENDS), {'ssd1327', 'ssd1351', 'sh1107', 'st7735s', 'gc9a01',
+                                         'hd44780_16x2', 'hd44780_20x4'})
 
 
 if __name__ == '__main__':

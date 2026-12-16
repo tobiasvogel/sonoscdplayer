@@ -3,13 +3,16 @@
 The live service, firmware splash builder and native shutdown builders use
 the same `[display]` table in `player.toml`. Runtime backends currently supported:
 **SSD1327** (128x128 grayscale), **SSD1351** (128x128 RGB565), **SH1107** (128x64
-monochrome, landscape), **ST7735S** (160x128 RGB565, landscape) and **GC9A01**
-(240x240 RGB565, round). SH1107, ST7735S and GC9A01 show the same screens
-(status, menus, notices) in a layout made for their size and shape. Shutdown
-screens exist for all five; the firmware boot splash for SSD1327, SSD1351 and
-SH1107 (the ST7735S and GC9A01 need pauses during their setup and their
-backlight sits on the SPI MISO pin, so they show the start screen once the
-display service runs). No automatic hardware detection is attempted.
+monochrome, landscape), **ST7735S** (160x128 RGB565, landscape), **GC9A01**
+(240x240 RGB565, round) and the character LCDs **HD44780** 16x2 and 20x4 (on
+a PCF8574 I2C backpack: `hd44780_16x2`, `hd44780_20x4`). SH1107, ST7735S,
+GC9A01 and the character LCDs show the same screens (status, menus, notices)
+in a layout made for their size and shape; the character LCDs as text.
+Shutdown screens exist for all; the firmware boot splash for SSD1327, SSD1351
+and SH1107 (the ST7735S and GC9A01 need pauses during their setup and their
+backlight sits on the SPI MISO pin; the character LCDs are on I2C; all of
+them show the start screen once the display service runs). No automatic
+hardware detection is attempted.
 
 For the tested Waveshare SSD1351 module and enclosure wiring:
 
@@ -142,6 +145,19 @@ rst_pin = 27
 backlight_pin = 9           # BL wire on SPI MISO; setup writes dtoverlay=spi0-1cs,no_miso
 ```
 
+For a character LCD on a PCF8574 I2C backpack (SDA to BCM2, SCL to BCM3,
+3.3 V; I2C must be on: setup asks, or `sudo raspi-config nonint do_i2c 0`):
+
+```toml
+[display]
+controller = "hd44780_20x4" # or hd44780_16x2
+interface = "i2c"           # may be left out: follows the controller
+i2c_address = 0x27          # 0x27 (PCF8574) or 0x3F (PCF8574A); i2cdetect -y 1 shows it
+```
+
+The LCD's contrast is the potentiometer on the backpack; `contrast = 0`
+switches the light off, any other value on. See [HD44780](HD44780.md).
+
 The ST7735S and GC9A01 have no contrast control: `contrast` and `ambient_auto`
 dim their backlight instead. `backlight_control` sets how:
 
@@ -163,7 +179,7 @@ standby switches the light off.
 | Setting | Default | Meaning |
 |---|---|---|
 | `controller` | `ssd1327` | Registered runtime backend |
-| `interface` | `spi` | Validated interface |
+| `interface` | follows the controller | `spi`; `i2c` for the character LCDs |
 | `spi_bus`, `spi_device` | `0`, `0` | SPI0/CE0 |
 | `dc_pin`, `rst_pin` | `25`, `24` | BCM control pins; enclosure uses 22/27 |
 | `rotation` | `0` | SSD1351, GC9A01: 0/90/180/270; SH1107, ST7735S: 90/270 (landscape) |
@@ -175,7 +191,8 @@ standby switches the light off.
 | `ambient_auto` | `false` | Existing APDS9306 brightness control |
 | `adopt_boot_splash` | `false` | Adopt matching firmware initialization/RAM |
 | `preserve_on_exit` | `false` | Preserve frame during coordinated handover |
-| `recover_on_error` | `false` | One reinitialization after a reported SPI error |
+| `recover_on_error` | `false` | One reinitialization after a reported SPI (or I2C) error |
+| `i2c_bus`, `i2c_address` | `1`, `0x27` | Character LCDs: bus and address of the PCF8574 backpack |
 
 For SSD1351, 0..255 maps to C7 levels 0..15. This gives sixteen brightness
 steps; zero is minimum current, not display-off. Ambient control uses the same
@@ -243,6 +260,8 @@ GC9A01 icon and text are laid out for the 240x240 circle
 (`sonoscdplayer/ui/displays/system_screen_frames.py`). A custom start image
 for the GC9A01 is shown unchanged if it is 240x240 pixels (keep its content
 inside the circle); other sizes are fitted into the square inside the circle.
+The character LCDs show the texts alone, centered (a custom start image
+cannot be shown there).
 
 Developers can regenerate the packaged PNGs with `python3 tools/build_logo_screens.py`
 using CairoSVG, or supply a transparent square PNG export of the colored SVG

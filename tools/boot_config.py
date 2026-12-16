@@ -3,8 +3,8 @@
 
 The firmware sets these pins before Linux starts, from player.toml:
   power LED on (``op,dh``), connection LED off (``op,dl``), and the OLED
-  RESET line high (``op,dh``) so that the boot splash can talk to the
-  controller; plus ``splash_screen=`` for the firmware boot splash, and
+  RESET line high (``op,dh``, SPI displays only) so that the boot splash
+  can talk to the controller; plus ``splash_screen=`` for the firmware boot splash, and
   ``dtoverlay=spi0-1cs,no_miso`` when the display backlight uses BCM9 (SPI
   MISO, which the display never reads).
 
@@ -48,8 +48,9 @@ def desired_lines(player_config, splash=None):
     leds = load_config(str(player_config))
     display = load_display_pins(player_config)
     lines = [f'gpio={leds.power_pin}=op,dh',        # power LED on from the start
-             f'gpio={leds.connection_pin}=op,dl',   # connection LED off
-             f'gpio={display.rst_pin}=op,dh']       # OLED RESET released for the splash
+             f'gpio={leds.connection_pin}=op,dl']   # connection LED off
+    if display.interface == 'spi':
+        lines.append(f'gpio={display.rst_pin}=op,dh')  # OLED RESET released for the splash
     if display.backlight_pin == 9:
         lines.append(SPI_WITHOUT_MISO)              # BCM9 drives the backlight
     if display.backlight_pin != -1:

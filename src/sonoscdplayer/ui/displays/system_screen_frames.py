@@ -8,6 +8,8 @@ the panel without Python, so they are built here in the panel's own order:
   SH1107             icon left and text right on 128x64 (compose_wide_image)
   GC9A01             icon and text laid out for the round 240x240 panel
                      (compose_round_image), inside the visible circle
+  HD44780            the text alone, centered (character_system_frame_bytes);
+                     the frame starts with the LCD's own characters (CGRAM)
 """
 from __future__ import annotations
 
@@ -16,9 +18,35 @@ from PIL import Image, ImageOps
 from sonoscdplayer.hardware.displays.runtime import backend_for
 
 
+def _character_size(display_pins):
+    from sonoscdplayer.hardware.displays.hd44780 import SIZES
+    return SIZES[backend_for(display_pins.controller).layout.removeprefix('character_')]
+
+
+def character_system_frame_bytes(name, language, display_pins):
+    """The shutdown text ``name`` for a character LCD: CGRAM, then the rows' codes."""
+    from sonoscdplayer.hardware.displays.hd44780 import custom_character_bytes, encode_row
+    from sonoscdplayer.ui import system_screens
+    from sonoscdplayer.ui.displays.semantic_frames import renderer_for_layout
+    from sonoscdplayer.ui.screens.semantic_screen import SemanticScreen
+    renderer = renderer_for_layout(backend_for(display_pins.controller).layout)
+    renderer.language = language
+    screen = SemanticScreen('notice', message=system_screens.screen_text(name, language),
+                            severity='info', view='system')
+    frame = renderer.render(screen, elapsed=0)
+    return custom_character_bytes() + b''.join(encode_row(line) for line in frame.lines)
+
+
 def frame_geometry(display_pins):
-    """(width, height, byte count, pixel format) of one native frame."""
+    """(width, height, byte count, pixel format) of one native frame.
+
+    For a character LCD: columns, rows, CGRAM plus one byte per cell.
+    """
     controller = display_pins.controller
+    if backend_for(controller).layout.startswith('character_'):
+        from sonoscdplayer.hardware.displays.hd44780 import custom_character_bytes
+        columns, rows = _character_size(display_pins)
+        return columns, rows, len(custom_character_bytes()) + columns * rows, 'hd44780-text'
     if controller == 'sh1107':
         return 128, 64, 1024, 'mono1-vlsb'
     if controller == 'st7735s':

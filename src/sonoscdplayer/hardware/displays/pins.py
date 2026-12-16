@@ -9,7 +9,8 @@ from sonoscdplayer.hardware.displays.runtime import backend_for
 class DisplayPins:
     """Controller, bus, DC and RESET pins of the display (``[display]`` in player.toml)."""
     controller: str = 'ssd1327'
-    interface: str = 'spi'
+    # spi or i2c; empty = how the controller is connected (see runtime.BACKENDS).
+    interface: str = ''
     spi_bus: int = 0
     spi_device: int = 0
     dc_pin: int = 25
@@ -29,11 +30,22 @@ class DisplayPins:
     adopt_boot_splash: bool = False
     preserve_on_exit: bool = False
     recover_on_error: bool = False
+    # Character LCDs (hd44780_*): I2C bus and address of the PCF8574 backpack.
+    # Usually 0x27 (PCF8574) or 0x3F (PCF8574A); `i2cdetect -y 1` shows it.
+    i2c_bus: int = 1
+    i2c_address: int = 0x27
 
     def __post_init__(self):
         backend = backend_for(self.controller)
-        if type(self.interface) is not str or self.interface != 'spi':
-            raise ValueError('Unsupported display interface (configured OLED requires spi)')
+        if self.interface == '':
+            object.__setattr__(self, 'interface', backend.interface)
+        if type(self.interface) is not str or self.interface != backend.interface:
+            raise ValueError(f'Unsupported display interface for {self.controller} '
+                             f'(it needs interface = "{backend.interface}")')
+        if type(self.i2c_bus) is not int or not 0 <= self.i2c_bus <= 9:
+            raise ValueError('Display i2c_bus must be 0..9')
+        if type(self.i2c_address) is not int or not 0x03 <= self.i2c_address <= 0x77:
+            raise ValueError('Display i2c_address must be 0x03..0x77 (usually 0x27 or 0x3F)')
         if type(self.spi_bus) is not int or self.spi_bus != 0:
             raise ValueError('Only SPI0 is supported')
         if type(self.spi_device) is not int or self.spi_device != 0:

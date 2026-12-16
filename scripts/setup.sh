@@ -170,7 +170,7 @@ if [[ -t 0 && "$missing" == yes ]]; then
 fi
 ask_yes_no PACKAGES_OPT 'Install operating-system packages?'
 ask_yes_no SPI 'Enable SPI interface (display)?'
-ask_yes_no I2C 'Enable I2C interface (light sensor)?'
+ask_yes_no I2C 'Enable I2C interface (light sensor, character LCD)?'
 ask_yes_no CONFIG 'Create missing configuration files?'
 ask_yes_no SENSOR 'Build and install the APDS9306 light sensor service?'
 ask_yes_no SERVICES 'Install the player services (systemd units and polkit rules)?'
@@ -219,7 +219,7 @@ printf '  %-44s %s\n' 'Software source' "$ROOT" 'Program installation' "$INSTALL
   'Service account' "$SERVICE_USER" 'Python environment' "$VENV"
 show_choice 'Operating-system packages' "$PACKAGES_OPT"
 show_choice 'SPI interface (display)' "$SPI"
-show_choice 'I2C interface (light sensor)' "$I2C"
+show_choice 'I2C interface (light sensor, character LCD)' "$I2C"
 if [[ "$(hostname)" == "$DEVICE_NAME" ]]; then
   printf '  %-44s %s\n' 'Host name' "$DEVICE_NAME (unchanged)"
 else

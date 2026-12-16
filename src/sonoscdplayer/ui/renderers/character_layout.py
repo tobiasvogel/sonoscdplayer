@@ -20,13 +20,22 @@ _REPLACEMENTS = {"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae",
                  "⌫": "<", "␣": "_", "…": "...", "–": "-", "—": "-"}
 
 
-def portable_text(value: str) -> str:
-    """Map Unicode to visible ASCII, never transmit control characters."""
+NO_EXTRA_GLYPHS = frozenset()
+
+
+def portable_text(value: str, glyphs: frozenset = NO_EXTRA_GLYPHS) -> str:
+    """Map Unicode to visible ASCII, never transmit control characters.
+
+    ``glyphs`` are characters the display can show itself (for example
+    umlauts a driver puts into its own character memory); they are kept.
+    """
     if not isinstance(value, str):
         raise TypeError("expected text")
     out = []
     for char in value:
-        if char in _REPLACEMENTS:
+        if char in glyphs:
+            out.append(char)
+        elif char in _REPLACEMENTS:
             out.append(_REPLACEMENTS[char])
         elif char in "\n\r\t" or unicodedata.category(char).startswith("C"):
             out.append(" ")
@@ -39,9 +48,10 @@ def portable_text(value: str) -> str:
     return "".join(out)
 
 
-def _fit(text: str, width: int, *, offset: int = 0) -> str:
+def _fit(text: str, width: int, *, offset: int = 0,
+         glyphs: frozenset = NO_EXTRA_GLYPHS) -> str:
     """Render a horizontal window. Offset is a cell offset, not elapsed time."""
-    value = portable_text(text)
+    value = portable_text(text, glyphs)
     if type(offset) is not int or offset < 0:
         raise ValueError("offset must be a nonnegative integer")
     if len(value) <= width:
@@ -51,11 +61,12 @@ def _fit(text: str, width: int, *, offset: int = 0) -> str:
     return value[start:start + width].ljust(width)
 
 
-def _page_lines(message: str, width: int) -> list[str]:
+def _page_lines(message: str, width: int,
+                glyphs: frozenset = NO_EXTRA_GLYPHS) -> list[str]:
     """Word-aware wrap, preserving deliberate newlines and long tokens."""
     result = []
     for raw in message.split("\n"):
-        raw = portable_text(raw)
+        raw = portable_text(raw, glyphs)
         if not raw:
             result.append("")
             continue
@@ -81,35 +92,37 @@ def _page_lines(message: str, width: int) -> list[str]:
     return result or [""]
 
 
-def _menu_line(item: ScreenItem, width: int, *, offset: int) -> str:
+def _menu_line(item: ScreenItem, width: int, *, offset: int,
+               glyphs: frozenset = NO_EXTRA_GLYPHS) -> str:
     # Distinct markers preserve independent focus and checkbox selection.
     # '>*' = focused and selected, '> ' = focused only, ' *' = selected.
     prefix = (">" if item.focused else " ") + ("*" if item.selected else " ")
     label = item.label if item.value is None else f"{item.label}: {item.value}"
     if not item.enabled:
         prefix = ("!" if item.focused else "-") + prefix[1]
-    return prefix + _fit(label, width - 2, offset=offset)
+    return prefix + _fit(label, width - 2, offset=offset, glyphs=glyphs)
 
 
 def _menu_rows(screen: SemanticScreen, width: int, height: int,
-               *, offset: int) -> tuple[str, ...]:
+               *, offset: int, glyphs: frozenset = NO_EXTRA_GLYPHS) -> tuple[str, ...]:
     items = screen.items
     if not items:
-        return tuple([_fit(screen.heading, width)] + [" " * width] * (height - 1))
+        return tuple([_fit(screen.heading, width, glyphs=glyphs)]
+                     + [" " * width] * (height - 1))
     # 16x2: both rows are actionable; 20x4: title + three actionable rows.
     heading_rows = 1 if height >= 3 and screen.heading else 0
     capacity = height - heading_rows
     focus = next((i for i, item in enumerate(items) if item.focused), 0)
     start = max(0, min(focus - capacity + 1, len(items) - capacity))
     visible = items[start:start + capacity]
-    lines = [_fit(screen.heading, width)] if heading_rows else []
-    lines += [_menu_line(item, width, offset=offset if item.focused else 0)
+    lines = [_fit(screen.heading, width, glyphs=glyphs)] if heading_rows else []
+    lines += [_menu_line(item, width, offset=offset if item.focused else 0, glyphs=glyphs)
               for item in visible]
     return tuple((lines + [" " * width] * height)[:height])
 
 
 def _info_rows(screen: SemanticScreen, width: int, height: int, *,
-               page: int, offset: int) -> tuple[str, ...]:
+               page: int, offset: int, glyphs: frozenset = NO_EXTRA_GLYPHS) -> tuple[str, ...]:
     fields = [f"{item.label}: {item.value}" if item.value is not None else item.label
               for item in screen.items]
     if not fields:
@@ -118,7 +131,8 @@ def _info_rows(screen: SemanticScreen, width: int, height: int, *,
     if type(page) is not int or page < 0:
         raise ValueError("page must be nonnegative")
     start = min(page * height, max(0, len(fields) - 1))
-    lines = [_fit(value, width, offset=offset) for value in fields[start:start + height]]
+    lines = [_fit(value, width, offset=offset, glyphs=glyphs)
+             for value in fields[start:start + height]]
     return tuple((lines + [" " * width] * height)[:height])
 
 
@@ -136,19 +150,20 @@ def _shows_notice(screen: SemanticScreen) -> bool:
 
 
 def _notice_rows(screen: SemanticScreen, width: int, height: int, *,
-                 page: int) -> tuple[str, ...]:
-    lines = _page_lines(_notice_text(screen), width)
+                 page: int, glyphs: frozenset = NO_EXTRA_GLYPHS) -> tuple[str, ...]:
+    lines = _page_lines(_notice_text(screen), width, glyphs)
     if type(page) is not int or page < 0:
         raise ValueError("page must be nonnegative")
     start = min(page * height, max(0, len(lines) - height))
     visible = lines[start:start + height]
-    return tuple(([_fit(line, width) for line in visible]
+    return tuple(([_fit(line, width, glyphs=glyphs) for line in visible]
                   + [" " * width] * height)[:height])
 
 
 
 def character_page_count(screen: SemanticScreen,
-                         capabilities: DisplayCapabilities) -> int:
+                         capabilities: DisplayCapabilities,
+                         glyphs: frozenset = NO_EXTRA_GLYPHS) -> int:
     """Count non-menu pages for a caller-driven, read-only carousel.
 
     Menu pages are driven by the controller's focus, not a second navigation
@@ -160,7 +175,7 @@ def character_page_count(screen: SemanticScreen,
     if not isinstance(capabilities, DisplayCapabilities) or capabilities.kind != "character":
         raise ValueError("character capabilities required")
     if _shows_notice(screen):
-        lines = _page_lines(_notice_text(screen), capabilities.columns)
+        lines = _page_lines(_notice_text(screen), capabilities.columns, glyphs)
     elif screen.kind == "menu":
         return 1
     else:
@@ -169,7 +184,8 @@ def character_page_count(screen: SemanticScreen,
 
 def render_character_screen(screen: SemanticScreen,
                             capabilities: DisplayCapabilities,
-                            *, page: int = 0, scroll_offset: int = 0) -> CharacterFrame:
+                            *, page: int = 0, scroll_offset: int = 0,
+                            glyphs: frozenset = NO_EXTRA_GLYPHS) -> CharacterFrame:
     """Convert an immutable screen to a validated, exact-size character frame.
 
     page is for read-only notice and metadata pagination. Menu focus is owned
@@ -187,11 +203,12 @@ def render_character_screen(screen: SemanticScreen,
     if type(page) is not int or page < 0:
         raise ValueError("page must be nonnegative")
     if _shows_notice(screen):
-        rows = _notice_rows(screen, width, height, page=page)
+        rows = _notice_rows(screen, width, height, page=page, glyphs=glyphs)
     elif screen.kind == "menu":
-        rows = _menu_rows(screen, width, height, offset=scroll_offset)
+        rows = _menu_rows(screen, width, height, offset=scroll_offset, glyphs=glyphs)
     else:
-        rows = _info_rows(screen, width, height, page=page, offset=scroll_offset)
+        rows = _info_rows(screen, width, height, page=page, offset=scroll_offset,
+                          glyphs=glyphs)
     frame = CharacterFrame(rows)
     validate_frame(capabilities, frame)
     return frame

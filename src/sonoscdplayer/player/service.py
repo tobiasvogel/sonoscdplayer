@@ -33,7 +33,7 @@ import tomllib
 
 from sonoscdplayer.audio.table_of_contents import read_toc
 from sonoscdplayer.drive.disc_startup import inspect_initial_disc
-from sonoscdplayer.drive.disc_monitor import DiscMonitor, locally_idle_for_disc_io
+from sonoscdplayer.drive.disc_monitor import DiscMonitor, cdtext_busy, locally_idle_for_disc_io
 from sonoscdplayer.metadata.worker import MetadataWorker, matching_policy_from_config
 from sonoscdplayer.metadata.worker import describe as describe_metadata
 from sonoscdplayer.metadata.local_metadata import read_cdtext
@@ -520,7 +520,7 @@ def _start_power_if_ready(power, controller, disc_monitor):
     status = controller.disc_status
     if (status is None or status.mode.value != 'READY' or
             not locally_idle_for_disc_io(controller) or
-            (disc_monitor is not None and disc_monitor.cdtext_pending)):
+            (disc_monitor is not None and cdtext_busy(disc_monitor))):
         return False
     with drive_lock(power.device, blocking=False) as acquired:
         if not acquired:
@@ -873,10 +873,13 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                     reply = response(controller, ok=False, error='maintenance in progress')
                     publisher.publish(controller, power)
                 else:
-                    if (disc_monitor is not None and getattr(disc_monitor, 'cdtext_pending', False)
+                    if (disc_monitor is not None and cdtext_busy(disc_monitor)
                             and isinstance(command, str)
                             and command.strip().lower() in PLAY_COMMANDS | {'eject'}):
-                        disc_monitor.cancel_cdtext()     # the drive is needed now
+                        # The drive is needed now; after PLAY, CD-TEXT is read
+                        # once the player is stopped again (not after EJECT).
+                        disc_monitor.cancel_cdtext(
+                            read_later=command.strip().lower() in PLAY_COMMANDS)
                     reply = unrecorded(request)
                 if (reply.get('ok') is False and isinstance(command, str)
                         and command.strip().lower() in PLAY_COMMANDS):
@@ -948,6 +951,10 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                             print(f'[disc] {controller.disc_status.mode.value}', flush=True)
                     except (OSError, RuntimeError, ValueError) as exc:
                         print(f'[disc] monitor deferred: {type(exc).__name__}: {exc}', flush=True)
+                if (disc_monitor is not None and not idle_drive_poll_blocked
+                        and hasattr(disc_monitor, 'retry_deferred_cdtext')):
+                    # CD-TEXT that PLAY interrupted, now that the player is idle.
+                    disc_monitor.retry_deferred_cdtext(controller, power, now=now)
                 if power is not None:
                     _start_power_if_ready(power, controller, disc_monitor)
                 if power is not None and (controller.disc_status is None or
@@ -966,6 +973,11 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                     current_toc, current_text = _current_disc(disc_monitor, drive_toc, drive_cdtext)
                     if metadata_worker.observe(current_toc, current_text):
                         controller.metadata_snapshot = None
+                    late = (disc_monitor.take_late_cdtext()
+                            if hasattr(disc_monitor, 'take_late_cdtext') else None)
+                    if late is not None:
+                        # The titles shown so far stay until the new lookup is done.
+                        metadata_worker.late_cdtext(*late)
                     if metadata_worker.poll(current_toc):
                         controller.metadata_snapshot = metadata_worker.snapshot
                         print(describe_metadata(controller.metadata_snapshot), flush=True)

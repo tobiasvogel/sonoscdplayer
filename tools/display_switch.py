@@ -145,6 +145,9 @@ def switch(player: Path, new_raw: bytes, *, confirm, busy=idle_reason,
         raise
     mark_pending(marker, out=out)
     out('New display configuration saved; boot and shutdown screens rebuilt.')
+    if new.interface == 'i2c' and not Path(f'/dev/i2c-{new.i2c_bus}').exists():
+        out(f'The new display uses I2C, which is off (/dev/i2c-{new.i2c_bus} is missing). '
+            'Turn it on before the shutdown: sudo raspi-config nonint do_i2c 0')
     out('Next: sudo poweroff (or Shut down in the menu); when the old display shows '
         '"Display change", wait for the shutdown, disconnect power, connect the new '
         'display, power on.')

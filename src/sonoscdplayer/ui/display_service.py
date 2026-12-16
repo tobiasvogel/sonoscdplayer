@@ -192,8 +192,11 @@ def semantic_start_frame(semantic_frames, path, language, display_pins):
     """Start screen of a semantic display, as the boot splash shows it.
 
     A custom PNG is fitted onto the panel; otherwise the localized start
-    screen laid out for it (ui/displays/system_screen_frames.py).
+    screen laid out for it (ui/displays/system_screen_frames.py). A
+    character LCD shows the start text.
     """
+    if getattr(semantic_frames, 'text_only', False):
+        return semantic_frames.system_frame('start', language=language)
     try:
         if Path(path).resolve() != DEFAULT_LOGO.resolve():
             with Image.open(path) as image:
@@ -297,6 +300,12 @@ MARQUEE_FRAME_SECONDS = 0.1
 
 # While a menu is open the loop runs this often, so turns and presses show at once.
 MENU_FRAME_SECONDS = 0.05
+
+
+def frame_content(frame):
+    """What a frame shows, comparable: pixel bytes, or the text rows of a character LCD."""
+    lines = getattr(frame, 'lines', None)
+    return lines if lines is not None else bytes(frame.data)
 
 
 def frame_delay(refresh_seconds):
@@ -499,11 +508,14 @@ def main(argv=None):
             return menu.frame(converter, gray=False) if backend.color else menu.frame(converter)
         splash = start_splash(args.splash, language, color=backend.color)
     else:
-        # SH1107, ST7735S: the same screens, drawn from semantic screens for
-        # the panel's size (ui/displays/semantic_frames.py).
+        # SH1107, ST7735S, GC9A01 and the character LCDs: the same screens,
+        # drawn from semantic screens for the display (ui/displays/semantic_frames.py).
         from sonoscdplayer.ui.displays.semantic_frames import semantic_display_frames
         semantic_frames = semantic_display_frames(display_pins, backend)
         converter = semantic_frames.image_frame
+        if getattr(semantic_frames, 'text_only', False):
+            # The only picture shown at exit is the display-switch instruction.
+            converter = lambda _image: semantic_frames.display_switch_frame(language)  # noqa: E731
 
         def render_status(state, *, menu=None, language='de', **_square_only_options):
             return semantic_frames.status_frame(progress_clock.apply(state), menu=menu,
@@ -701,9 +713,9 @@ def main(argv=None):
                                    if hold.last_state is not None else render_menu())
                         except (ValueError, TypeError, KeyError):
                             quick=render_menu()
-                        if bytes(quick.data)!=previous:
+                        if frame_content(quick)!=previous:
                             write_frame(quick)
-                            previous=bytes(quick.data)
+                            previous=frame_content(quick)
                 if ambient is not None:
                     new_contrast=ambient.tick(time.monotonic()*1000)
                     if new_contrast != last_contrast:
@@ -762,7 +774,7 @@ def main(argv=None):
                         label={'screen':'status_unavailable','error':type(exc).__name__,'hardware':args.execute}
                 dark = standby.follow(state if label.get('screen') == 'status' else None,
                                       keep_on=display_must_stay_on(menu))
-                current=bytes(frame.data)
+                current=frame_content(frame)
                 if dark != panel_dark:
                     if not dark:
                         # Draw the current picture first, then switch on.

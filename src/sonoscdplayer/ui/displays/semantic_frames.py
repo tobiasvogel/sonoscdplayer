@@ -1,4 +1,7 @@
-"""Display frames for panels drawn from semantic screens (SH1107, ST7735S, GC9A01).
+"""Display frames for displays drawn from semantic screens.
+
+SH1107, ST7735S and GC9A01 get pictures; the character LCDs (HD44780) get
+text rows (CharacterDisplayFrames).
 
 The 128x128 displays (SSD1327, SSD1351) have their own Modern Hi-Fi
 renderers in display_service. Every other layout draws the same semantic
@@ -65,6 +68,11 @@ def renderer_for_layout(layout):
     if layout == 'round_240':
         from sonoscdplayer.ui.renderers.round_240 import RoundRenderer
         return RoundRenderer()
+    if layout in ('character_16x2', 'character_20x4'):
+        from sonoscdplayer.hardware.displays.hd44780 import DISPLAY_GLYPHS, SIZES
+        from sonoscdplayer.ui.renderers.character_lcd import CharacterRenderer
+        columns, rows = SIZES[layout.removeprefix('character_')]
+        return CharacterRenderer(columns, rows, glyphs=DISPLAY_GLYPHS)
     raise ValueError(f'no semantic renderer for display layout {layout!r}')
 
 
@@ -137,9 +145,36 @@ class SemanticDisplayFrames:
         return self.pack_image(canvas)
 
 
+class CharacterDisplayFrames(SemanticDisplayFrames):
+    """Text frames for a character LCD: the same screens, no pictures."""
+
+    # The display service shows texts instead of pictures (start, display switch).
+    text_only = True
+
+    def __init__(self, renderer, *, clock=time.monotonic):
+        super().__init__(renderer, lambda frame: frame, (renderer.columns, renderer.rows),
+                         clock=clock)
+
+    def image_frame(self, image):
+        """A picture cannot be shown: keep the current text (or the start text)."""
+        return self.last_frame or self.system_frame('start')
+
+    def display_switch_frame(self, language='de'):
+        """The display-switch instruction as text (after a switch, at shutdown)."""
+        from sonoscdplayer.ui.i18n import Translator
+        from sonoscdplayer.ui.screens.semantic_screen import SemanticScreen
+        tr = Translator(language).tr
+        message = tr('system.display_switch.title') + '\n' + tr('system.display_switch.text')
+        return self.screen_to_frame.from_screen(
+            SemanticScreen('notice', message=message, severity='info', view='system'),
+            elapsed=0)
+
+
 def semantic_display_frames(display_pins, backend):
     """SemanticDisplayFrames for the configured controller (``[display]``)."""
     renderer = renderer_for_layout(backend.layout)
+    if backend.layout.startswith('character_'):
+        return CharacterDisplayFrames(renderer)
     if backend.controller == 'sh1107':
         from sonoscdplayer.hardware.displays.sh1107 import image_to_frame
         from sonoscdplayer.hardware.displays.sh1107_backend import sh1107_config

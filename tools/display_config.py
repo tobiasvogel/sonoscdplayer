@@ -19,6 +19,8 @@ def render_header(config):
             f'#define SONOSCDPLAYER_OLED_RST_PIN {config.rst_pin}u\n'
             f'#define SONOSCDPLAYER_DISPLAY_SPI_HZ {config.spi_hz}u\n'
             f'#define SONOSCDPLAYER_DISPLAY_CONTROLLER "{config.controller}"\n'
+            f'#define SONOSCDPLAYER_DISPLAY_I2C_BUS {config.i2c_bus}u\n'
+            f'#define SONOSCDPLAYER_DISPLAY_I2C_ADDRESS 0x{config.i2c_address:02x}u\n'
             '#endif\n')
 
 

@@ -40,8 +40,12 @@ def frame_to_image(frame):
     """What a frame shows, as an image (L for grayscale and 1-bit, RGB for RGB565).
 
     The inverse of ``image_to_frame`` up to the panel's color depth; used for
-    display snapshots.
+    display snapshots. A character LCD's text frame becomes a picture of the LCD.
     """
+    from sonoscdplayer.ui.displays.backend import CharacterFrame
+    if isinstance(frame, CharacterFrame):
+        from sonoscdplayer.ui.renderers.character_lcd import character_frame_image
+        return character_frame_image(frame)
     if getattr(frame, 'pixel_format', None) == 'rgb565':
         data = frame.data
         pixels = bytearray()

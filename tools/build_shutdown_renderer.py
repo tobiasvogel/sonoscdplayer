@@ -76,7 +76,8 @@ def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Pa
     backend_for(config.controller)  # rejects an unregistered controller
     if backend != config.controller:
         raise ValueError('backend does not match display configuration')
-    from sonoscdplayer.ui.displays.system_screen_frames import (frame_geometry,
+    from sonoscdplayer.ui.displays.system_screen_frames import (character_system_frame_bytes,
+                                                                frame_geometry,
                                                                 native_frame_bytes,
                                                                 system_screen_image)
     width, height, byte_count, pixel_format = frame_geometry(config)
@@ -113,8 +114,12 @@ def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Pa
 
     for lang in languages:
         for name, path in sources.items():
-            data = native_frame_bytes(system_screen_image(name, lang, config, artwork=path),
-                                      config)
+            if pixel_format == 'hd44780-text':
+                # Character LCD: the text alone (the artwork cannot be shown).
+                data = character_system_frame_bytes(name, lang, config)
+            else:
+                data = native_frame_bytes(system_screen_image(name, lang, config, artwork=path),
+                                          config)
             if len(data) != byte_count:
                 raise ValueError(f'{name} frame has {len(data)} bytes, expected {byte_count}')
             emit(f'shutdown_frame_{name}_{identifiers[lang]}', data)
@@ -135,7 +140,8 @@ def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Pa
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--backend', choices=['ssd1327', 'ssd1351', 'sh1107', 'st7735s', 'gc9a01'], default=None, help='compatibility only; normal builds select from --display-config')
+    parser.add_argument('--backend', choices=['ssd1327', 'ssd1351', 'sh1107', 'st7735s', 'gc9a01',
+                                              'hd44780_16x2', 'hd44780_20x4'], default=None, help='compatibility only; normal builds select from --display-config')
     parser.add_argument('--display-config', type=Path)
     parser.add_argument('--wait', type=Path, required=True)
     parser.add_argument('--final', type=Path, required=True)

@@ -375,6 +375,21 @@ class MetadataWorker(LibraryTransferWorkflow, LibraryMaintenanceWorkflow, Librar
         self._submit(toc)
         return True
 
+    def late_cdtext(self, toc, cdtext):
+        """CD-TEXT read after PLAY had interrupted the first read (same disc).
+
+        Looks the disc up again with it (CD-TEXT wins over cache and online
+        names); the current result stays until the new one is there.
+        Returns whether a new lookup started.
+        """
+        if (toc is None or toc != self._last_toc or not isinstance(cdtext, tuple)
+                or not cdtext or cdtext[0] != 'available' or self._reset_job is not None):
+            return False
+        self._last_cdtext = cdtext
+        print('[metadata] CD-TEXT read later; looking the disc up again', flush=True)
+        self._submit(toc)       # queued after any running lookup; that result is dropped
+        return True
+
     def _submit(self, toc):
         self._pending_toc = toc
         self._pending = self._executor.submit(self._run, toc, self._last_cdtext)

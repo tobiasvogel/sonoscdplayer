@@ -99,8 +99,10 @@ idle_minutes = 15         # 1..240
 # For the revised button PCB, set DC=22 and RESET=27 locally.
 # Controller and output behavior are shared by runtime, boot and shutdown builds.
 [display]
-controller = "ssd1327"   # ssd1327 | ssd1351; one choice for all output paths
-interface = "spi"
+# ssd1327 | ssd1351 | sh1107 | st7735s | gc9a01 | hd44780_16x2 | hd44780_20x4;
+# one choice for all output paths (docs/DISPLAY_CONFIGURATION.md)
+controller = "ssd1327"
+interface = "spi"         # spi; i2c for the character LCDs (hd44780_*)
 spi_bus = 0
 spi_device = 0
 # Retain the actual wiring; omitted pins default to BCM25/24.
@@ -114,6 +116,10 @@ ambient_auto = true
 adopt_boot_splash = false # true only after firmware assets match this config
 preserve_on_exit = false
 recover_on_error = false
+# Character LCDs only: bus and address of the PCF8574 I2C backpack
+# (usually 0x27, or 0x3F for a PCF8574A; `i2cdetect -y 1` shows it).
+# i2c_bus = 1
+# i2c_address = 0x27
 
 [gpio]
 # Show RPi.GPIO library warnings such as "This channel is already in use".

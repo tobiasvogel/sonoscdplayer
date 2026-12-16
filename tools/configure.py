@@ -496,8 +496,11 @@ def ask(label: str, current: object, suggestion: object, kind: str,
             if kind == 'optional_int' and value.lower() == 'off':
                 return None
             low, high = bounds or LIMITS
+            # Whole numbers, or hexadecimal like 0x27 (I2C addresses).
             if re.fullmatch(r'\d+', value) and low <= int(value) <= high:
                 return int(value)
+            if re.fullmatch(r'0[xX][0-9a-fA-F]+', value) and low <= int(value, 16) <= high:
+                return int(value, 16)
             out(f'Enter a whole number from {low} to {high}'
                 + (' or off.' if kind == 'optional_int' else '.'))
         elif kind == 'language':
@@ -616,13 +619,17 @@ DISPLAY_GROUPS = (
     ('Brightness and ambient light', ('contrast', 'ambient_auto')),
     ('Startup and shutdown behavior', ('adopt_boot_splash', 'preserve_on_exit')),
     ('Display error recovery', ('recover_on_error',)),
+    ('I2C address (character LCDs)', ('i2c_bus', 'i2c_address')),
 )
 DISPLAY_RANGES = {'dc_pin': (0, 27), 'rst_pin': (0, 27), 'backlight_pin': (-1, 27),
+                  'i2c_bus': (0, 9), 'i2c_address': (0x03, 0x77),
                   'spi_hz': (100000, 8000000), 'contrast': (0, 255)}
 DISPLAY_LABELS = {'controller': 'Controller', 'dc_pin': 'DC pin (BCM)',
                   'rst_pin': 'RESET pin (BCM)',
                   'backlight_pin': 'Backlight pin (BCM; -1 = none, ST7735S/GC9A01: usually 9)',
                   'backlight_control': 'Backlight control (auto, switch, software_pwm, hardware_pwm)',
+                  'i2c_bus': 'I2C bus (usually 1)',
+                  'i2c_address': 'I2C address (e.g. 0x27 or 0x3F; i2cdetect -y 1 shows it)',
                   'rotation': 'Rotation (degrees)',
                   'color_order': 'Color order', 'spi_hz': 'SPI clock (Hz)',
                   'contrast': 'Contrast', 'ambient_auto': 'Automatic ambient brightness',
@@ -652,6 +659,8 @@ def controller_defaults(controller, staged):
     from sonoscdplayer.hardware.displays.runtime import backend_for
     backend = backend_for(controller)
     changes = {}
+    if 'interface' in staged and staged['interface'] != backend.interface:
+        changes['interface'] = backend.interface
     if staged['rotation'] not in backend.allowed_rotations:
         changes['rotation'] = backend.allowed_rotations[-1]
     if not backend.color and staged['color_order'] != 'rgb':
