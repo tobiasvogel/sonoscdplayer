@@ -1,0 +1,1734 @@
+{
+  "format": "solidcraft/96",
+  "name": "sc-export-7azcwdkj",
+  "units": "mm",
+  "params": [
+    {
+      "name": "d1",
+      "expr": "20",
+      "unit": "mm",
+      "model": true
+    },
+    {
+      "name": "d2",
+      "expr": "40",
+      "unit": "mm",
+      "model": true
+    },
+    {
+      "name": "d4",
+      "expr": "12",
+      "unit": "mm",
+      "model": true
+    },
+    {
+      "name": "d5",
+      "expr": "6",
+      "unit": "mm",
+      "model": true
+    },
+    {
+      "name": "d27",
+      "expr": "5",
+      "unit": "mm",
+      "model": true
+    },
+    {
+      "name": "d28",
+      "expr": "5",
+      "unit": "mm",
+      "model": true
+    },
+    {
+      "name": "d29",
+      "expr": "1.5",
+      "unit": "mm",
+      "model": true
+    },
+    {
+      "name": "d30",
+      "expr": "1.5",
+      "unit": "mm",
+      "model": true
+    }
+  ],
+  "features": [
+    {
+      "id": 1,
+      "name": "Sketch1",
+      "suppressed": false,
+      "type": "sketch",
+      "plane": {
+        "type": "origin",
+        "name": "XY"
+      },
+      "sketch": {
+        "points": [
+          {
+            "id": "origin",
+            "pos": [0.0, 0.0],
+            "fixed": true
+          },
+          {
+            "id": "p1",
+            "pos": [-20.0, -10.0],
+            "fixed": false
+          },
+          {
+            "id": "p2",
+            "pos": [20.0, -10.0],
+            "fixed": false
+          },
+          {
+            "id": "p3",
+            "pos": [20.0, 10.0],
+            "fixed": false
+          },
+          {
+            "id": "p4",
+            "pos": [-20.0, 10.0],
+            "fixed": false
+          },
+          {
+            "id": "p5",
+            "pos": [0.0, 0.0],
+            "fixed": false
+          }
+        ],
+        "curves": [
+          {
+            "id": "l1",
+            "type": "line",
+            "a": 1,
+            "b": 2,
+            "construction": false
+          },
+          {
+            "id": "l2",
+            "type": "line",
+            "a": 2,
+            "b": 3,
+            "construction": false
+          },
+          {
+            "id": "l3",
+            "type": "line",
+            "a": 3,
+            "b": 4,
+            "construction": false
+          },
+          {
+            "id": "l4",
+            "type": "line",
+            "a": 4,
+            "b": 1,
+            "construction": false
+          },
+          {
+            "id": "l5",
+            "type": "line",
+            "a": 1,
+            "b": 3,
+            "construction": true
+          },
+          {
+            "id": "l6",
+            "type": "line",
+            "a": 2,
+            "b": 4,
+            "construction": true
+          }
+        ],
+        "constraints": [
+          {
+            "id": "k1",
+            "type": "horizontal",
+            "l": 0
+          },
+          {
+            "id": "k2",
+            "type": "horizontal",
+            "l": 2
+          },
+          {
+            "id": "k3",
+            "type": "vertical",
+            "l": 1
+          },
+          {
+            "id": "k4",
+            "type": "vertical",
+            "l": 3
+          },
+          {
+            "id": "k5",
+            "type": "midpoint",
+            "p": 5,
+            "l": 4
+          },
+          {
+            "id": "k6",
+            "type": "coincident",
+            "p": 0,
+            "q": 5
+          },
+          {
+            "id": "k7",
+            "type": "length",
+            "l": 1,
+            "value": 20.0,
+            "param": "d1"
+          },
+          {
+            "id": "k8",
+            "type": "length",
+            "l": 0,
+            "value": 40.0,
+            "param": "d2"
+          }
+        ],
+        "counters": {
+          "k": 8,
+          "l": 6,
+          "p": 5
+        }
+      }
+    },
+    {
+      "id": 2,
+      "name": "Extrude1",
+      "suppressed": false,
+      "body_names": [
+        "Cable Tie Loop"
+      ],
+      "requested_body_names": [
+        "Cable Tie Loop"
+      ],
+      "param_names": [
+        "d3"
+      ],
+      "type": "extrude",
+      "sketch": 1,
+      "profiles": {
+        "type": "curves",
+        "loops": [
+          [
+            "l1",
+            "l2",
+            "l3",
+            "l4"
+          ]
+        ],
+        "sides": [
+          [
+            {
+              "curve": "l1",
+              "side": "left"
+            },
+            {
+              "curve": "l2",
+              "side": "left"
+            },
+            {
+              "curve": "l3",
+              "side": "left"
+            },
+            {
+              "curve": "l4",
+              "side": "left"
+            }
+          ]
+        ]
+      },
+      "extent": {
+        "distance": "10",
+        "convention": "total_distance",
+        "direction": "positive"
+      },
+      "operation": "new_body"
+    },
+    {
+      "id": 3,
+      "name": "Sketch2",
+      "suppressed": false,
+      "type": "sketch",
+      "plane": {
+        "type": "face",
+        "plane": {
+          "origin": [0.0, 0.0, 10.0],
+          "x_dir": [1.0, 0.0, 0.0],
+          "y_dir": [0.0, 1.0, 0.0]
+        },
+        "at": [-4.7586019320347575, 2.0272002535772913, 10.0],
+        "name": "F2:top",
+        "anchor": {
+          "target": {
+            "body": "Cable Tie Loop",
+            "origin_feature": 2,
+            "name": "F2:cap:high:ed6121d9bed14d3fd103f347231990d103349f33b7874ad292d3c4d3539266c3",
+            "point": [0.0, 0.0, 10.0],
+            "certificate": {
+              "kind": "extrude_cap",
+              "sketch": 1,
+              "high": true,
+              "outer": [
+                "l1",
+                "l2",
+                "l3",
+                "l4"
+              ],
+              "holes": []
+            }
+          },
+          "component": 0,
+          "path": [],
+          "author_path": [],
+          "coordinates": [0.0, 0.0],
+          "x_axis": [1.0, 0.0]
+        }
+      },
+      "sketch": {
+        "points": [
+          {
+            "id": "origin",
+            "pos": [0.0, 0.0],
+            "fixed": true
+          },
+          {
+            "id": "p1",
+            "pos": [-20.0, 10.0],
+            "fixed": true,
+            "link": "j1"
+          },
+          {
+            "id": "p2",
+            "pos": [-20.0, -10.0],
+            "fixed": true,
+            "link": "j1"
+          },
+          {
+            "id": "p3",
+            "pos": [20.0, -10.0],
+            "fixed": true,
+            "link": "j1"
+          },
+          {
+            "id": "p4",
+            "pos": [20.0, 10.0],
+            "fixed": true,
+            "link": "j1"
+          },
+          {
+            "id": "p5",
+            "pos": [-3.000000000000924, -6.0],
+            "fixed": false
+          },
+          {
+            "id": "p6",
+            "pos": [2.999999999999076, -6.0],
+            "fixed": false
+          },
+          {
+            "id": "p7",
+            "pos": [2.999999999999076, 6.0],
+            "fixed": false
+          },
+          {
+            "id": "p8",
+            "pos": [-3.000000000000924, 6.0],
+            "fixed": false
+          },
+          {
+            "id": "p13",
+            "pos": [-9.3047733896078e-13, 6.0],
+            "fixed": false
+          },
+          {
+            "id": "p14",
+            "pos": [-9.33555709087068e-13, 10.0],
+            "fixed": false
+          },
+          {
+            "id": "p15",
+            "pos": [-9.304773389525081e-13, -6.0],
+            "fixed": false
+          },
+          {
+            "id": "p16",
+            "pos": [-9.335557090754875e-13, -10.0],
+            "fixed": false
+          },
+          {
+            "id": "p17",
+            "pos": [-3.0000000000003086, -2.4368781065657255e-31],
+            "fixed": false
+          },
+          {
+            "id": "p18",
+            "pos": [-20.0, 0.0],
+            "fixed": false
+          },
+          {
+            "id": "p19",
+            "pos": [2.999999999999692, -2.436906658221481e-31],
+            "fixed": false
+          },
+          {
+            "id": "p20",
+            "pos": [20.0, 0.0],
+            "fixed": false
+          }
+        ],
+        "curves": [
+          {
+            "id": "l1",
+            "type": "line",
+            "a": 1,
+            "b": 2,
+            "construction": false,
+            "link": "j1"
+          },
+          {
+            "id": "l2",
+            "type": "line",
+            "a": 2,
+            "b": 3,
+            "construction": false,
+            "link": "j1"
+          },
+          {
+            "id": "l3",
+            "type": "line",
+            "a": 4,
+            "b": 1,
+            "construction": false,
+            "link": "j1"
+          },
+          {
+            "id": "l4",
+            "type": "line",
+            "a": 3,
+            "b": 4,
+            "construction": false,
+            "link": "j1"
+          },
+          {
+            "id": "l5",
+            "type": "line",
+            "a": 5,
+            "b": 6,
+            "construction": false
+          },
+          {
+            "id": "l6",
+            "type": "line",
+            "a": 6,
+            "b": 7,
+            "construction": false
+          },
+          {
+            "id": "l7",
+            "type": "line",
+            "a": 7,
+            "b": 8,
+            "construction": false
+          },
+          {
+            "id": "l8",
+            "type": "line",
+            "a": 8,
+            "b": 5,
+            "construction": false
+          },
+          {
+            "id": "l13",
+            "type": "line",
+            "a": 9,
+            "b": 10,
+            "construction": true
+          },
+          {
+            "id": "l14",
+            "type": "line",
+            "a": 11,
+            "b": 12,
+            "construction": true
+          },
+          {
+            "id": "l15",
+            "type": "line",
+            "a": 13,
+            "b": 14,
+            "construction": true
+          },
+          {
+            "id": "l16",
+            "type": "line",
+            "a": 15,
+            "b": 16,
+            "construction": true
+          }
+        ],
+        "constraints": [
+          {
+            "id": "k1",
+            "type": "horizontal",
+            "l": 4
+          },
+          {
+            "id": "k2",
+            "type": "horizontal",
+            "l": 6
+          },
+          {
+            "id": "k3",
+            "type": "vertical",
+            "l": 5
+          },
+          {
+            "id": "k4",
+            "type": "vertical",
+            "l": 7
+          },
+          {
+            "id": "k5",
+            "type": "length",
+            "l": 5,
+            "value": 12.0,
+            "param": "d4"
+          },
+          {
+            "id": "k6",
+            "type": "length",
+            "l": 4,
+            "value": 6.0,
+            "param": "d5"
+          },
+          {
+            "id": "k13",
+            "type": "midpoint",
+            "p": 9,
+            "l": 6
+          },
+          {
+            "id": "k14",
+            "type": "point_on_curve",
+            "p": 10,
+            "c": 2
+          },
+          {
+            "id": "k15",
+            "type": "vertical",
+            "l": 8
+          },
+          {
+            "id": "k16",
+            "type": "midpoint",
+            "p": 11,
+            "l": 4
+          },
+          {
+            "id": "k17",
+            "type": "point_on_curve",
+            "p": 12,
+            "c": 1
+          },
+          {
+            "id": "k18",
+            "type": "vertical",
+            "l": 9
+          },
+          {
+            "id": "k19",
+            "type": "equal",
+            "a": 8,
+            "b": 9
+          },
+          {
+            "id": "k20",
+            "type": "midpoint",
+            "p": 13,
+            "l": 7
+          },
+          {
+            "id": "k21",
+            "type": "midpoint",
+            "p": 14,
+            "l": 0
+          },
+          {
+            "id": "k22",
+            "type": "horizontal",
+            "l": 10
+          },
+          {
+            "id": "k23",
+            "type": "midpoint",
+            "p": 15,
+            "l": 5
+          },
+          {
+            "id": "k24",
+            "type": "midpoint",
+            "p": 16,
+            "l": 3
+          },
+          {
+            "id": "k25",
+            "type": "horizontal",
+            "l": 11
+          },
+          {
+            "id": "k26",
+            "type": "equal",
+            "a": 11,
+            "b": 10
+          }
+        ],
+        "links": [
+          {
+            "id": "j1",
+            "kind": "project",
+            "source": {
+              "type": "face",
+              "body": "Cable Tie Loop",
+              "at": [-6.666666666666667, -3.3333333333333335, 10.0]
+            },
+            "face_name": "F2:cap:high:ed6121d9bed14d3fd103f347231990d103349f33b7874ad292d3c4d3539266c3",
+            "curve_edges": [
+              "F2:side:l4|F2:top",
+              "F2:side:l1|F2:top",
+              "F2:side:l3|F2:top",
+              "F2:side:l2|F2:top"
+            ],
+            "auto_face": true
+          }
+        ],
+        "counters": {
+          "j": 1,
+          "k": 26,
+          "l": 16,
+          "p": 20
+        }
+      }
+    },
+    {
+      "id": 4,
+      "name": "Extrude2",
+      "suppressed": false,
+      "param_names": [
+        "d6"
+      ],
+      "type": "extrude",
+      "sketch": 3,
+      "profiles": {
+        "type": "curves",
+        "loops": [
+          [
+            "l5",
+            "l6",
+            "l7",
+            "l8"
+          ]
+        ],
+        "sides": [
+          [
+            {
+              "curve": "l5",
+              "side": "left"
+            },
+            {
+              "curve": "l6",
+              "side": "left"
+            },
+            {
+              "curve": "l7",
+              "side": "left"
+            },
+            {
+              "curve": "l8",
+              "side": "left"
+            }
+          ]
+        ]
+      },
+      "extent": {
+        "distance": "4",
+        "convention": "total_distance",
+        "direction": "positive"
+      },
+      "operation": "join",
+      "targets": [
+        "Cable Tie Loop"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Chamfer1",
+      "suppressed": false,
+      "param_names": [
+        "d7",
+        "d8"
+      ],
+      "edge_refs": [
+        {
+          "dir": [1.0, 0.0, 0.0],
+          "min": [-20.0, -10.0, 0.0],
+          "max": [20.0, 10.0, 14.0]
+        },
+        {
+          "dir": [-1.0, 0.0, 0.0],
+          "min": [-20.0, -10.0, 0.0],
+          "max": [20.0, 10.0, 14.0]
+        }
+      ],
+      "edge_names": [
+        "F2:top|F4:side:l5",
+        "F2:top|F4:side:l7"
+      ],
+      "type": "chamfer",
+      "edges": [
+        [-9.241496456979803e-13, -6.0, 10.0],
+        [-9.241496456979803e-13, 6.0, 10.0]
+      ],
+      "distance": "2.50 mm",
+      "distance2": "4.00 mm",
+      "body": "Cable Tie Loop",
+      "measure": "as_before"
+    },
+    {
+      "id": 6,
+      "name": "Fillet1",
+      "suppressed": false,
+      "param_names": [
+        "d9"
+      ],
+      "edge_refs": [
+        {
+          "dir": [1.0, 0.0, 0.0],
+          "min": [-20.0, -10.0, 0.0],
+          "max": [20.0, 10.0, 14.0]
+        },
+        {
+          "dir": [-1.0, 0.0, 0.0],
+          "min": [-20.0, -10.0, 0.0],
+          "max": [20.0, 10.0, 14.0]
+        }
+      ],
+      "edge_names": [
+        "F4:top|F5:blend(F2:top|F4:side:l5)",
+        "F4:top|F5:blend(F2:top|F4:side:l7)"
+      ],
+      "type": "fillet",
+      "edges": [
+        [-9.237055564881302e-13, -5.999999999999999, 13.999999999999998],
+        [-9.241496456979803e-13, 5.999999999999997, 13.999999999999998]
+      ],
+      "radius": "6",
+      "body": "Cable Tie Loop",
+      "turn": "swept",
+      "overflow": "roll_past"
+    },
+    {
+      "id": 7,
+      "name": "Fillet2",
+      "suppressed": false,
+      "param_names": [
+        "d10"
+      ],
+      "edge_refs": [
+        {
+          "dir": [1.0, 0.0, 0.0],
+          "min": [-20.0, -10.0, 0.0],
+          "max": [20.0, 10.0, 14.0]
+        },
+        {
+          "dir": [-1.0, 0.0, 0.0],
+          "min": [-20.0, -10.0, 0.0],
+          "max": [20.0, 10.0, 14.0]
+        }
+      ],
+      "edge_names": [
+        "F2:top|F5:blend(F2:top|F4:side:l5)",
+        "F2:top|F5:blend(F2:top|F4:side:l7)"
+      ],
+      "type": "fillet",
+      "edges": [
+        [-9.241496456979803e-13, -8.499999999999998, 9.999999999999996],
+        [-9.241496456979803e-13, 8.499999999999998, 9.999999999999996]
+      ],
+      "radius": "2.5",
+      "body": "Cable Tie Loop",
+      "turn": "swept",
+      "overflow": "roll_past"
+    },
+    {
+      "id": 8,
+      "name": "Torus1",
+      "suppressed": false,
+      "body_names": [
+        "Body2"
+      ],
+      "requested_body_names": [
+        "Body2"
+      ],
+      "param_names": [
+        "d11",
+        "d12"
+      ],
+      "type": "torus",
+      "center": [0.0, 0.0, 0.0],
+      "major": "25 mm",
+      "minor": "3 mm",
+      "operation": "new_body"
+    },
+    {
+      "id": 9,
+      "name": "Move1",
+      "suppressed": false,
+      "param_names": [
+        "d13",
+        "d14",
+        "d15",
+        "d16"
+      ],
+      "type": "move",
+      "bodies": [
+        "Body2"
+      ],
+      "translate": [
+        "0 mm",
+        "0",
+        "33.5 mm"
+      ],
+      "rotate_axis": [1.0, 0.0, 0.0],
+      "origin": [
+        "0 mm",
+        "0 mm",
+        "0 mm"
+      ],
+      "angle": "90 deg"
+    },
+    {
+      "id": 10,
+      "name": "Scale1",
+      "suppressed": false,
+      "param_names": [
+        "d17",
+        "d18",
+        "d19",
+        "d20"
+      ],
+      "type": "scale",
+      "bodies": [
+        "Body2"
+      ],
+      "origin": [0.0, 0.0, 0.0],
+      "about": {
+        "type": "centre"
+      },
+      "factor": "1",
+      "factors": [
+        "1",
+        "1.75",
+        "0.75"
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Move2",
+      "suppressed": false,
+      "param_names": [
+        "d21",
+        "d22",
+        "d23"
+      ],
+      "type": "move",
+      "bodies": [
+        "Body2"
+      ],
+      "translate": [
+        "0 mm",
+        "0 mm",
+        "-5 mm"
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Combine1",
+      "suppressed": false,
+      "type": "combine",
+      "target": "Cable Tie Loop",
+      "tools": [
+        "Body2"
+      ],
+      "operation": "cut",
+      "keep_tools": false
+    },
+    {
+      "id": 13,
+      "name": "Fillet3",
+      "suppressed": false,
+      "param_names": [
+        "d24"
+      ],
+      "edge_refs": [
+        {
+          "dir": [0.0, 0.0, 0.0],
+          "min": [-20.0, -10.0, 0.0],
+          "max": [20.0, 10.0, 14.0]
+        },
+        {
+          "dir": [0.0, 0.0, 0.0],
+          "min": [-20.0, -10.0, 0.0],
+          "max": [20.0, 10.0, 14.0]
+        },
+        {
+          "dir": [0.0, 0.0, 0.0],
+          "min": [-20.0, -10.0, 0.0],
+          "max": [20.0, 10.0, 14.0]
+        },
+        {
+          "dir": [0.0, 0.0, 0.0],
+          "min": [-20.0, -10.0, 0.0],
+          "max": [20.0, 10.0, 14.0]
+        }
+      ],
+      "edge_names": [
+        "F2:top|F8:face:0~4",
+        "F2:top|F8:face:0~3",
+        "F2:top|F8:face:0~2",
+        "F2:top|F8:face:0~1"
+      ],
+      "type": "fillet",
+      "edges": [
+        [9.403581856666412, 4.644601730784132, 10.000000000000064],
+        [9.403581857910034, -4.644601729979041, 10.000000000000064],
+        [-9.403580977170208, 4.644598458345128, 10.000000000000005],
+        [-9.40358097739433, -4.644598458200065, 10.0]
+      ],
+      "radius": "4",
+      "body": "Cable Tie Loop",
+      "turn": "swept",
+      "overflow": "roll_past"
+    },
+    {
+      "id": 14,
+      "name": "Fillet4",
+      "suppressed": false,
+      "param_names": [
+        "d25"
+      ],
+      "edge_refs": [
+        {
+          "dir": [0.0, 0.0, 0.0],
+          "min": [-20.0, -10.0, 0.0],
+          "max": [20.0, 10.0, 14.0]
+        },
+        {
+          "dir": [0.0, 1.0, 0.0],
+          "min": [-20.0, -10.0, 0.0],
+          "max": [20.0, 10.0, 14.0]
+        },
+        {
+          "dir": [0.0, 0.0, 0.0],
+          "min": [-20.0, -10.0, 0.0],
+          "max": [20.0, 10.0, 14.0]
+        },
+        {
+          "dir": [0.0, 1.0, 0.0],
+          "min": [-20.0, -10.0, 0.0],
+          "max": [20.0, 10.0, 14.0]
+        },
+        {
+          "dir": [0.0, 0.0, 0.0],
+          "min": [-20.0, -10.0, 0.0],
+          "max": [20.0, 10.0, 14.0]
+        },
+        {
+          "dir": [0.0, -1.0, 0.0],
+          "min": [-20.0, -10.0, 0.0],
+          "max": [20.0, 10.0, 14.0]
+        },
+        {
+          "dir": [0.0, 0.0, 0.0],
+          "min": [-20.0, -10.0, 0.0],
+          "max": [20.0, 10.0, 14.0]
+        },
+        {
+          "dir": [0.0, -1.0, 0.0],
+          "min": [-20.0, -10.0, 0.0],
+          "max": [20.0, 10.0, 14.0]
+        }
+      ],
+      "edge_names": [
+        "F13:blend(F2:top|F8:face:0~1)#[F4:side:l6]#2|F4:side:l6",
+        "F2:top|F4:side:l6~2",
+        "F13:blend(F2:top|F8:face:0~1)#[F4:side:l6]#1|F4:side:l6",
+        "F2:top|F4:side:l6~1",
+        "F13:blend(F2:top|F8:face:0~1)#[F4:side:l8]#2|F4:side:l8",
+        "F2:top|F4:side:l8~2",
+        "F13:blend(F2:top|F8:face:0~1)#[F4:side:l8]#1|F4:side:l8",
+        "F2:top|F4:side:l8~1"
+      ],
+      "type": "fillet",
+      "edges": [
+        [2.9999999999990763, 6.025375478280583, 9.722780095659711],
+        [2.9999999999990763, 8.689853124400079, 10.0],
+        [2.9999999999990754, -6.02537530046264, 9.722780785394468],
+        [2.999999999999076, -8.689853124400084, 10.0],
+        [-3.0000000000009237, 6.025375300462297, 9.722780785394377],
+        [-3.0000000000009237, 8.689853124399999, 10.0],
+        [-3.000000000000924, -6.025375478280482, 9.72278009565974],
+        [-3.0000000000009237, -8.689853124399999, 10.0]
+      ],
+      "radius": "1",
+      "body": "Cable Tie Loop",
+      "turn": "swept",
+      "overflow": "roll_past"
+    },
+    {
+      "id": 17,
+      "name": "Sketch3",
+      "suppressed": false,
+      "type": "sketch",
+      "plane": {
+        "type": "face",
+        "plane": {
+          "origin": [0.0, 0.0, -0.0],
+          "x_dir": [1.0, 0.0, 0.0],
+          "y_dir": [0.0, -1.0, 0.0]
+        },
+        "at": [6.666666666666667, -3.3333333333333335, 0.0],
+        "name": "F2:start",
+        "anchor": {
+          "target": {
+            "body": "Cable Tie Loop",
+            "origin_feature": 2,
+            "name": "F2:cap:low:ed6121d9bed14d3fd103f347231990d103349f33b7874ad292d3c4d3539266c3",
+            "point": [0.0, 0.0, 0.0],
+            "certificate": {
+              "kind": "extrude_cap",
+              "sketch": 1,
+              "high": false,
+              "outer": [
+                "l1",
+                "l2",
+                "l3",
+                "l4"
+              ],
+              "holes": []
+            }
+          },
+          "component": 0,
+          "path": [],
+          "author_path": [],
+          "coordinates": [0.0, 0.0],
+          "x_axis": [1.0, 0.0]
+        }
+      },
+      "sketch": {
+        "points": [
+          {
+            "id": "origin",
+            "pos": [0.0, 0.0],
+            "fixed": true
+          },
+          {
+            "id": "p1",
+            "pos": [-20.0, -10.0],
+            "fixed": true,
+            "link": "j1"
+          },
+          {
+            "id": "p2",
+            "pos": [-20.0, 10.0],
+            "fixed": true,
+            "link": "j1"
+          },
+          {
+            "id": "p3",
+            "pos": [20.0, 10.0],
+            "fixed": true,
+            "link": "j1"
+          },
+          {
+            "id": "p4",
+            "pos": [20.0, -10.0],
+            "fixed": true,
+            "link": "j1"
+          }
+        ],
+        "curves": [
+          {
+            "id": "l1",
+            "type": "line",
+            "a": 1,
+            "b": 2,
+            "construction": false,
+            "link": "j1"
+          },
+          {
+            "id": "l2",
+            "type": "line",
+            "a": 2,
+            "b": 3,
+            "construction": false,
+            "link": "j1"
+          },
+          {
+            "id": "l3",
+            "type": "line",
+            "a": 4,
+            "b": 1,
+            "construction": false,
+            "link": "j1"
+          },
+          {
+            "id": "l4",
+            "type": "line",
+            "a": 3,
+            "b": 4,
+            "construction": false,
+            "link": "j1"
+          }
+        ],
+        "constraints": [],
+        "links": [
+          {
+            "id": "j1",
+            "kind": "project",
+            "source": {
+              "type": "face",
+              "body": "Cable Tie Loop",
+              "at": [-6.666666666666667, 3.3333333333333335, 0.0]
+            },
+            "face_name": "F2:cap:low:ed6121d9bed14d3fd103f347231990d103349f33b7874ad292d3c4d3539266c3",
+            "curve_edges": [
+              "F2:side:l4|F2:start",
+              "F2:side:l1|F2:start",
+              "F2:side:l3|F2:start",
+              "F2:side:l2|F2:start"
+            ],
+            "auto_face": true
+          }
+        ],
+        "counters": {
+          "j": 1,
+          "l": 4,
+          "p": 4
+        }
+      }
+    },
+    {
+      "id": 18,
+      "name": "Extrude3",
+      "suppressed": false,
+      "param_names": [
+        "d26"
+      ],
+      "type": "extrude",
+      "sketch": 17,
+      "profiles": {
+        "type": "linked_faces",
+        "links": [
+          "j1"
+        ]
+      },
+      "extent": {
+        "distance": "-7.40 mm",
+        "convention": "total_distance",
+        "direction": "positive"
+      },
+      "operation": "cut"
+    },
+    {
+      "id": 19,
+      "name": "Sketch4",
+      "suppressed": false,
+      "type": "sketch",
+      "plane": {
+        "type": "face",
+        "plane": {
+          "origin": [-0.0, -0.0, 7.3999999999999995],
+          "x_dir": [1.0, 0.0, 0.0],
+          "y_dir": [0.0, -1.0, 0.0]
+        },
+        "at": [13.252764232789161, -1.7976977496631719, 7.400000000000006],
+        "name": "F18:bottom",
+        "anchor": {
+          "target": {
+            "body": "Cable Tie Loop",
+            "origin_feature": 18,
+            "name": "F18:bottom",
+            "point": [24.59674775249769, 24.59674775249769, 7.3999999999999995],
+            "certificate": {
+              "kind": "lineage"
+            }
+          },
+          "component": 0,
+          "path": [],
+          "author_path": [],
+          "coordinates": [0.0, 0.0],
+          "x_axis": [1.0, 0.0]
+        }
+      },
+      "sketch": {
+        "points": [
+          {
+            "id": "origin",
+            "pos": [0.0, 0.0],
+            "fixed": true
+          },
+          {
+            "id": "p1",
+            "pos": [-20.0, 10.0],
+            "fixed": true,
+            "link": "j1"
+          },
+          {
+            "id": "p2",
+            "pos": [-20.0, -10.0],
+            "fixed": true,
+            "link": "j1"
+          },
+          {
+            "id": "p3",
+            "pos": [20.0, 10.0],
+            "fixed": true,
+            "link": "j1"
+          },
+          {
+            "id": "p4",
+            "pos": [20.0, -10.0],
+            "fixed": true,
+            "link": "j1"
+          },
+          {
+            "id": "p5",
+            "pos": [15.0, 10.0],
+            "fixed": false
+          },
+          {
+            "id": "p6",
+            "pos": [15.0, -10.0],
+            "fixed": false
+          },
+          {
+            "id": "p7",
+            "pos": [-15.0, 10.0],
+            "fixed": false
+          },
+          {
+            "id": "p8",
+            "pos": [-15.0, -10.0],
+            "fixed": false
+          },
+          {
+            "id": "p9",
+            "pos": [15.0, 8.5],
+            "fixed": false
+          },
+          {
+            "id": "p10",
+            "pos": [-15.0, 8.5],
+            "fixed": false
+          },
+          {
+            "id": "p11",
+            "pos": [15.0, -8.5],
+            "fixed": false
+          },
+          {
+            "id": "p12",
+            "pos": [-15.0, -8.5],
+            "fixed": false
+          },
+          {
+            "id": "c1.center",
+            "pos": [6.499999999998038, -1.7369990412755159e-12],
+            "fixed": false
+          },
+          {
+            "id": "c2.center",
+            "pos": [-6.500000000007573, 1.4107397656968382e-12],
+            "fixed": false
+          },
+          {
+            "id": "l9.start",
+            "pos": [6.499999999996676, 8.50000000000004],
+            "fixed": false
+          },
+          {
+            "id": "l9.end",
+            "pos": [-6.500000000008933, 8.499999999997954],
+            "fixed": false
+          },
+          {
+            "id": "l10.start",
+            "pos": [6.4999999999930616, -8.50000000000706],
+            "fixed": false
+          },
+          {
+            "id": "l10.end",
+            "pos": [-6.5000000000166755, -8.500000000000584],
+            "fixed": false
+          }
+        ],
+        "curves": [
+          {
+            "id": "l1",
+            "type": "line",
+            "a": 1,
+            "b": 2,
+            "construction": false,
+            "link": "j1"
+          },
+          {
+            "id": "l2",
+            "type": "line",
+            "a": 3,
+            "b": 1,
+            "construction": false,
+            "link": "j1"
+          },
+          {
+            "id": "l3",
+            "type": "line",
+            "a": 2,
+            "b": 4,
+            "construction": false,
+            "link": "j1"
+          },
+          {
+            "id": "l4",
+            "type": "line",
+            "a": 4,
+            "b": 3,
+            "construction": false,
+            "link": "j1"
+          },
+          {
+            "id": "l5",
+            "type": "line",
+            "a": 5,
+            "b": 6,
+            "construction": true
+          },
+          {
+            "id": "l6",
+            "type": "line",
+            "a": 7,
+            "b": 8,
+            "construction": true
+          },
+          {
+            "id": "l7",
+            "type": "line",
+            "a": 9,
+            "b": 10,
+            "construction": true
+          },
+          {
+            "id": "l8",
+            "type": "line",
+            "a": 11,
+            "b": 12,
+            "construction": true
+          },
+          {
+            "id": "c1",
+            "type": "circle",
+            "c": 13,
+            "r": 8.500000000001783,
+            "construction": false
+          },
+          {
+            "id": "c2",
+            "type": "circle",
+            "c": 14,
+            "r": 8.499999999996538,
+            "construction": false
+          },
+          {
+            "id": "l9",
+            "type": "line",
+            "a": 15,
+            "b": 16,
+            "construction": false
+          },
+          {
+            "id": "l10",
+            "type": "line",
+            "a": 17,
+            "b": 18,
+            "construction": false
+          }
+        ],
+        "constraints": [
+          {
+            "id": "k1",
+            "type": "point_on_curve",
+            "p": 5,
+            "c": 1
+          },
+          {
+            "id": "k2",
+            "type": "point_on_curve",
+            "p": 6,
+            "c": 2
+          },
+          {
+            "id": "k3",
+            "type": "vertical",
+            "l": 4
+          },
+          {
+            "id": "k4",
+            "type": "point_on_curve",
+            "p": 7,
+            "c": 1
+          },
+          {
+            "id": "k5",
+            "type": "point_on_curve",
+            "p": 8,
+            "c": 2
+          },
+          {
+            "id": "k6",
+            "type": "vertical",
+            "l": 5
+          },
+          {
+            "id": "k7",
+            "type": "point_line_distance",
+            "p": 5,
+            "l": 3,
+            "value": 5.0,
+            "param": "d27",
+            "text": [0.5489365544084883, -2.6000000000000014]
+          },
+          {
+            "id": "k8",
+            "type": "point_line_distance",
+            "p": 7,
+            "l": 0,
+            "value": 5.0,
+            "param": "d28",
+            "text": [-0.15564723432597916, 3.0]
+          },
+          {
+            "id": "k9",
+            "type": "point_on_curve",
+            "p": 9,
+            "c": 4
+          },
+          {
+            "id": "k10",
+            "type": "point_on_curve",
+            "p": 10,
+            "c": 5
+          },
+          {
+            "id": "k11",
+            "type": "horizontal",
+            "l": 6
+          },
+          {
+            "id": "k12",
+            "type": "point_on_curve",
+            "p": 11,
+            "c": 4
+          },
+          {
+            "id": "k13",
+            "type": "point_on_curve",
+            "p": 12,
+            "c": 5
+          },
+          {
+            "id": "k14",
+            "type": "horizontal",
+            "l": 7
+          },
+          {
+            "id": "k15",
+            "type": "point_line_distance",
+            "p": 9,
+            "l": 1,
+            "value": 1.5,
+            "param": "d29",
+            "text": [-0.0040974908409712185, -36.400000000000006]
+          },
+          {
+            "id": "k16",
+            "type": "point_line_distance",
+            "p": 11,
+            "l": 2,
+            "value": 1.5,
+            "param": "d30",
+            "text": [0.594412981564604, 36.3]
+          },
+          {
+            "id": "k17",
+            "type": "tangent",
+            "a": 9,
+            "b": 6
+          },
+          {
+            "id": "k18",
+            "type": "tangent",
+            "a": 9,
+            "b": 5
+          },
+          {
+            "id": "k19",
+            "type": "tangent",
+            "a": 9,
+            "b": 7
+          },
+          {
+            "id": "k20",
+            "type": "tangent",
+            "a": 8,
+            "b": 7
+          },
+          {
+            "id": "k21",
+            "type": "tangent",
+            "a": 8,
+            "b": 4
+          },
+          {
+            "id": "k22",
+            "type": "tangent",
+            "a": 8,
+            "b": 6
+          },
+          {
+            "id": "k24",
+            "type": "point_on_curve",
+            "p": 16,
+            "c": 9
+          },
+          {
+            "id": "k25",
+            "type": "tangent",
+            "a": 10,
+            "b": 9
+          },
+          {
+            "id": "k26",
+            "type": "point_on_curve",
+            "p": 15,
+            "c": 8
+          },
+          {
+            "id": "k27",
+            "type": "tangent",
+            "a": 10,
+            "b": 8
+          },
+          {
+            "id": "k28",
+            "type": "point_on_curve",
+            "p": 17,
+            "c": 8
+          },
+          {
+            "id": "k29",
+            "type": "tangent",
+            "a": 11,
+            "b": 8
+          },
+          {
+            "id": "k30",
+            "type": "point_on_curve",
+            "p": 18,
+            "c": 9
+          },
+          {
+            "id": "k31",
+            "type": "tangent",
+            "a": 11,
+            "b": 9
+          }
+        ],
+        "links": [
+          {
+            "id": "j1",
+            "kind": "project",
+            "source": {
+              "type": "face",
+              "body": "Cable Tie Loop",
+              "at": [6.666666666666667, -3.3333333333333335, 7.400000000000001]
+            },
+            "face_name": "F18:bottom",
+            "curve_edges": [
+              "F18:bottom|F2:side:l4",
+              "F18:bottom|F2:side:l1",
+              "F18:bottom|F2:side:l3",
+              "F18:bottom|F2:side:l2"
+            ],
+            "auto_face": true
+          }
+        ],
+        "counters": {
+          "c": 2,
+          "j": 1,
+          "k": 31,
+          "l": 10,
+          "p": 12
+        }
+      }
+    },
+    {
+      "id": 20,
+      "name": "Extrude4",
+      "suppressed": false,
+      "body_names": [
+        "Cutout"
+      ],
+      "requested_body_names": [
+        "Cutout"
+      ],
+      "param_names": [
+        "d31"
+      ],
+      "type": "extrude",
+      "sketch": 19,
+      "profiles": {
+        "type": "curves",
+        "loops": [
+          [
+            "c1",
+            "c2"
+          ],
+          [
+            "c1",
+            "c2",
+            "c2",
+            "c2"
+          ],
+          [
+            "c1",
+            "c2",
+            "c1",
+            "c1"
+          ],
+          [
+            "c1",
+            "c2",
+            "l10"
+          ],
+          [
+            "c1",
+            "l9",
+            "c2"
+          ]
+        ],
+        "sides": [
+          [
+            {
+              "curve": "c1",
+              "side": "inside"
+            },
+            {
+              "curve": "c2",
+              "side": "inside"
+            }
+          ],
+          [
+            {
+              "curve": "c1",
+              "side": "outside"
+            },
+            {
+              "curve": "c2",
+              "side": "inside"
+            }
+          ],
+          [
+            {
+              "curve": "c1",
+              "side": "inside"
+            },
+            {
+              "curve": "c2",
+              "side": "outside"
+            }
+          ],
+          [
+            {
+              "curve": "c1",
+              "side": "outside"
+            },
+            {
+              "curve": "c2",
+              "side": "outside"
+            },
+            {
+              "curve": "l10",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c1",
+              "side": "outside"
+            },
+            {
+              "curve": "c2",
+              "side": "outside"
+            },
+            {
+              "curve": "l9",
+              "side": "left"
+            }
+          ]
+        ]
+      },
+      "extent": {
+        "distance": "2.7",
+        "convention": "total_distance",
+        "direction": "negative"
+      },
+      "operation": "new_body"
+    },
+    {
+      "id": 21,
+      "name": "Scale2",
+      "suppressed": false,
+      "param_names": [
+        "d32"
+      ],
+      "type": "scale",
+      "bodies": [
+        "Cable Tie Loop",
+        "Cutout"
+      ],
+      "origin": [0.0, 0.0, 0.0],
+      "about": {
+        "type": "centre"
+      },
+      "factor": "0.66"
+    }
+  ],
+  "next_id": 22,
+  "reserved_body_names": [
+    "Body1",
+    "Body2",
+    "Body3"
+  ],
+  "next_component_color_index": 0,
+  "visibility": {
+    "hidden_bodies": [
+      "Body2"
+    ],
+    "hidden_occurrences": [],
+    "hidden_origin": [],
+    "hidden_sketches": [],
+    "shown_sketches": []
+  }
+}

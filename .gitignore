@@ -29,3 +29,5 @@ build/
 *.kicad_prl
 .~*.sc.lock
 *.sc.bak
+*.json.bak
+/3d-model/SonosCDPlayer-3D-Parts.json
