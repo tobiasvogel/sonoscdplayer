@@ -157,3 +157,32 @@ def test_hardware_review_asks_for_the_fan_pin():
                        read=lambda p: '-1' if p.startswith('fan.pin') else '',
                        out=lambda _: None)
     assert tomllib.loads(off)['fan']['enabled'] is False
+
+
+def old_player_without_temperatures():
+    """A player.toml from before the fan: [fan] with only enabled (as setup left it)."""
+    start = PLAYER.index('[fan]')
+    end = PLAYER.index('\n[', start + 1)
+    return PLAYER[:start] + '[fan]\nenabled = false\n' + PLAYER[end:]
+
+
+def test_turning_on_writes_missing_temperatures_and_keeps_own_ones(tmp_path):
+    player = tmp_path / 'player.toml'
+    player.write_text(old_player_without_temperatures(), encoding='utf-8')
+    interface = tmp_path / 'interface.toml'
+    interface.write_text(INTERFACE, encoding='utf-8')
+    assert updater.set_fan(player, 23, interface=interface, now=0)
+    assert tomllib.loads(player.read_text())['fan'] == {
+        'enabled': True, 'pin': 23, 'on_celsius': 55, 'off_celsius': 45}
+    own = player.read_text().replace('on_celsius = 55', 'on_celsius = 60')
+    player.write_text(own, encoding='utf-8')
+    assert updater.set_fan(player, 4, interface=interface, now=1)
+    assert tomllib.loads(player.read_text())['fan']['on_celsius'] == 60
+
+
+def test_hardware_review_writes_missing_temperatures():
+    player, _ = configure(old_player_without_temperatures(), INTERFACE, sensor=False,
+                          read=lambda p: '23' if p.startswith('fan.pin') else '',
+                          out=lambda _: None)
+    fan = tomllib.loads(player)['fan']
+    assert (fan['on_celsius'], fan['off_celsius']) == (55, 45)

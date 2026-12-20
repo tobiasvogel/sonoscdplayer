@@ -127,8 +127,11 @@ def configure(player_raw, interface_raw, *, sensor, read=input, out=print):
         if fan.get('enabled'):
             pc['fan', 'enabled'] = False
     else:
+        from sonoscdplayer.hardware.fan import missing_temperature_values
         pc['fan', 'enabled'] = True
         pc['fan', 'pin'] = pin
+        for key, value in missing_temperature_values(fan).items():
+            pc[key] = value
     if not sensor:
         out('No sensor selected: automatic display and LED brightness disabled.')
         pc['display', 'ambient_auto'] = False

@@ -185,7 +185,7 @@ def set_fan(player, pin, *, interface=None, now=None):
     from tools.configure import replace_values
     from tools.display_preflight import read_interface
     from tools.fan_config import pin_problems
-    from sonoscdplayer.hardware.fan import fan_config
+    from sonoscdplayer.hardware.fan import fan_config, missing_temperature_values
     from sonoscdplayer.system.config_paths import interface_config
     player = Path(player)
     raw = player.read_text(encoding='utf-8')
@@ -195,7 +195,8 @@ def set_fan(player, pin, *, interface=None, now=None):
             return False
         values = {('fan', 'enabled'): False}
     else:
-        values = {('fan', 'enabled'): True, ('fan', 'pin'): pin}
+        values = {('fan', 'enabled'): True, ('fan', 'pin'): pin,
+                  **missing_temperature_values(current)}
     proposed = tomllib.loads(replace_values(raw, values))
     fan_config(proposed)
     parsed, _ = read_interface(Path(interface) if interface else interface_config())

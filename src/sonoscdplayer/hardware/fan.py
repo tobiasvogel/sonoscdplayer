@@ -13,6 +13,16 @@ DEFAULT_ON = 55
 DEFAULT_OFF = 45
 
 
+def missing_temperature_values(section):
+    """``{(fan, key): default}`` for the switching temperatures a [fan] section lacks.
+
+    Turning the fan on writes them, so player.toml shows the values in use
+    (configurations from before the fan existed have no such lines).
+    """
+    defaults = {'on_celsius': DEFAULT_ON, 'off_celsius': DEFAULT_OFF}
+    return {('fan', key): value for key, value in defaults.items() if key not in section}
+
+
 @dataclass(frozen=True)
 class FanConfig:
     enabled: bool = False
