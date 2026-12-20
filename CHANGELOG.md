@@ -6,6 +6,10 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Display switch (`configure.py --apply --display-switch`): no longer stops
+  with "unknown configuration change". The switch now compares with the
+  present `[display]` values including defaults, so settings missing from
+  an older player.toml (such as `backlight_pin`) can be set.
 - Case fan: turning it on (setup hardware review or `update.sh --fan PIN`)
   also writes `on_celsius` and `off_celsius` with their defaults (55 / 45)
   if player.toml has no such lines, as in configurations from before the

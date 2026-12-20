@@ -1011,13 +1011,15 @@ def main(argv=None) -> int:
             print('Note: the language saved on the device in ui.json takes precedence over ui.toml. '
                   'Use the device language menu to change an existing saved selection.')
         display_changed = any(section == 'display' for section, _ in changes)
+        if display_changed:
+            # The present [display] values (with runtime defaults) are the basis
+            # the display changes are compared with, for the switch and the preview.
+            current.update({('display', key): value for key, value in display_values(parsed).items()})
         if display_changed and args.display_switch:
             return apply_display_switch(args.config, interface_path, raw, parsed, changes,
                                         current, ui_current, ui_path=ui_path, ui_raw=ui_raw)
-        if display_changed:
-            if args.apply:
-                raise ValueError('Display changes require --display-switch; nothing changed.')
-            current.update({('display', key): value for key, value in display_values(parsed).items()})
+        if display_changed and args.apply:
+            raise ValueError('Display changes require --display-switch; nothing changed.')
         target_config, updated, target_reference, target_services = plan_update(
             changes, current, ui_current, player_path=args.config, ui_path=ui_path,
             raw=raw, ui_raw=ui_raw)

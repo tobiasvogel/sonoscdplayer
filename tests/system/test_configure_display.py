@@ -63,3 +63,31 @@ def test_main_never_writes_display_preview(tmp_path, apply):
           patch.object(wizard, 'load_swap', side_effect=AssertionError('must not swap'))):
         assert wizard.main(args) == int(apply)
     assert player.read_text() == original
+
+
+def test_display_switch_accepts_keys_missing_from_player_toml(tmp_path):
+    """The switch compares with the present [display] values, defaults included.
+
+    An older player.toml has no backlight_pin; switching to a display that
+    needs one used to stop with "unknown configuration change".
+    """
+    player = tmp_path / 'player.toml'
+    player.write_text('[streaming]\nmax_buffer_mib = 16\n\n[display]\ncontroller = "ssd1351"\n'
+                      'rotation = 90\n', encoding='utf-8')
+    interface = tmp_path / 'interface.toml'
+    interface.write_text((ROOT / 'config/interface.example.toml').read_text(), encoding='utf-8')
+    changes = {('display', 'controller'): 'gc9a01', ('display', 'backlight_pin'): 9}
+    seen = {}
+
+    def switch(path, updated, **_):
+        seen['display'] = tomllib.loads(updated.decode('utf-8'))['display']
+        return 0
+    with (patch.object(wizard.sys.stdin, 'isatty', return_value=True),
+          patch.object(wizard.os, 'geteuid', return_value=0),
+          patch.object(wizard, 'interactive_choices', return_value=changes),
+          patch('tools.display_switch.switch', side_effect=switch)):
+        assert wizard.main(['--config', str(player), '--interface-config', str(interface),
+                            '--apply', '--display-switch']) == 0
+    assert seen['display']['controller'] == 'gc9a01'
+    assert seen['display']['backlight_pin'] == 9
+    assert seen['display']['rotation'] == 90
