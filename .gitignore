@@ -30,4 +30,3 @@ build/
 .~*.sc.lock
 *.sc.bak
 *.json.bak
-/3d-model/SonosCDPlayer-3D-Parts.json
