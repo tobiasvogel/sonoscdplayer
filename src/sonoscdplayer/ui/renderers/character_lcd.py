@@ -97,6 +97,8 @@ class CharacterRenderer:
             rows = centered
         elif screen.view == 'volume':
             rows = self._volume(screen)
+        elif screen.view == 'about':
+            rows = self._label_above_value(screen, elapsed, live)
         elif is_player_status(screen):
             rows = self._player(screen, None if live else elapsed)
         else:
@@ -129,6 +131,31 @@ class CharacterRenderer:
                 top = (self.rows - len(lines)) // 2
                 return [''] * top + [line.center(self.columns) for line in lines]
         return None
+
+    def _label_above_value(self, screen, elapsed, live):
+        """Read-only pairs with the label above its value (About).
+
+        "Label: value" does not fit a character row; 16x2 shows one pair,
+        20x4 two, and the next ones follow every PAGE_SECONDS.
+        """
+        pairs = [(self._text(item.label), self._text(item.value)) for item in screen.items]
+        if not pairs:
+            return [self._text(screen.heading)]
+        per_screen = max(1, self.rows // 2)
+        screens = -(-len(pairs) // per_screen)
+        if live and screens > 1:
+            MARQUEE_CLOCK.elapsed(('character-about', screen.heading, screen.status),
+                                  overflows=True)
+        start = (int(elapsed // PAGE_SECONDS) % screens) * per_screen
+        rows = []
+        for row, (label, value) in enumerate(pairs[start:start + per_screen]):
+            rows.append(label[:self.columns])
+            width = self.columns - 1
+            moving = (MARQUEE_CLOCK.elapsed(('character-about', row, value),
+                                            overflows=len(value) > width)
+                      if live else elapsed)
+            rows.append(' ' + scrolling_window(value, width, moving))
+        return rows
 
     def _has_long_text(self, screen):
         return any(len(self._text(item.label)) > self.columns - 2 for item in screen.items)

@@ -116,6 +116,7 @@
     document.querySelectorAll('.subpanel').forEach(section => section.classList.toggle('active', section.id === panel));
     showPage('settings');
     if (panel === 'library') openLibrary();
+    if (panel === 'system') loadAbout();
   }
   // WEB-05b/05c: playback and display language use separate revisions.
   let settingsBusy = false;
@@ -1085,6 +1086,87 @@
     dialog.classList.add('open');
     $('#modal-cancel').focus();
   });
+
+  // About: support details (read on the device), copy as text, log download.
+  let aboutText = '';
+  async function loadAbout() {
+    const box = $('#about-sections');
+    const copy = $('#about-copy');
+    copy.disabled = true;
+    box.replaceChildren(Object.assign(document.createElement('p'),
+      {className: 'help', textContent: tr('web.about.loading')}));
+    try {
+      const data = await request('/api/about');
+      if (!Array.isArray(data.sections) || typeof data.text !== 'string') throw new Error('invalid');
+      const parts = [];
+      for (const section of data.sections) {
+        const heading = document.createElement('h3');
+        heading.textContent = String(section.heading || '');
+        parts.push(heading);
+        for (const row of Array.isArray(section.rows) ? section.rows : []) {
+          const line = document.createElement('div');
+          line.className = 'about-row';
+          for (const cell of [row[0], row[1]]) {
+            const span = document.createElement('span');
+            span.textContent = String(cell ?? '—');
+            line.append(span);
+          }
+          parts.push(line);
+        }
+      }
+      box.replaceChildren(...parts);
+      aboutText = data.text;
+      $('#about-text').value = aboutText;
+      $('#about-log-hint').textContent = tr('web.about.log_hint', {lines: data.log_lines || 500});
+      copy.disabled = false;
+    } catch (error) {
+      box.replaceChildren(Object.assign(document.createElement('p'),
+        {className: 'help', textContent: error.message || tr('web.api.about_unavailable')}));
+    }
+  }
+  async function copyAbout() {
+    const area = $('#about-text');
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(aboutText);
+      } else {
+        // Plain http (sonoscdplayer.local): the clipboard API is not offered there.
+        area.hidden = false;
+        area.focus();
+        area.select();
+        if (!document.execCommand('copy')) throw new Error('copy refused');
+      }
+      toast(tr('web.about.copied'));
+    } catch (_) {
+      area.hidden = false;
+      area.focus();
+      area.select();
+      toast(tr('web.about.copy_failed'));
+    }
+  }
+  async function downloadLog(event) {
+    event.preventDefault();
+    try {
+      const response = await fetch('/api/about/log', {cache: 'no-store'});
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || tr('web.api.log_unavailable'));
+      }
+      const match = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') || '');
+      const url = URL.createObjectURL(await response.blob());
+      const link = Object.assign(document.createElement('a'),
+        {href: url, download: match ? match[1] : 'sonoscdplayer-log.txt'});
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      toast(error.message);
+    }
+  }
+  $('#about-refresh').addEventListener('click', loadAbout);
+  $('#about-copy').addEventListener('click', copyAbout);
+  $('#about-log').addEventListener('click', downloadLog);
 
   // WEB-04a: server-side, paginated, read-only CD library. Never render HTML from metadata.
   let libraryBusy = false;

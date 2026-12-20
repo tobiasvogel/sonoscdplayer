@@ -6,6 +6,13 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Settings, About, in the web client and the device menu: support details
+  (version and Git state, Raspberry Pi model, OS and kernel, temperature,
+  under-voltage, memory, SD card, clock, IP addresses, Wi-Fi signal,
+  MusicBrainz reachable, CD drive and USB ID, inserted CD, player state,
+  main settings and pins). The web client copies them as text and
+  downloads the last 500 log lines of the services (speaker IDs replaced).
+  No speaker names, Wi-Fi names or user names. See docs/LOGS.md.
 - Display switch (`configure.py --apply --display-switch`): no longer stops
   with "unknown configuration change". The switch now compares with the
   present `[display]` values including defaults, so settings missing from

@@ -198,6 +198,43 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
                     discard_archive(preferences.path.parent, upload_id)
             return self._json(*reply)
 
+        def _about(self):
+            # Support details, localized here so the copied text matches the page.
+            from sonoscdplayer.system import support_info
+            from sonoscdplayer.ui.i18n import Translator
+            from .i18n import active_language
+            try:
+                status = player.request({'command': 'status'}, timeout=3)
+            except (PlayerUnavailable, ValueError):
+                status = None
+            try:
+                facts = support_info.collect(status=status)
+                tr = Translator(active_language(preferences.path.parent)).tr
+                sections = support_info.about_sections(facts, tr)
+                text = support_info.about_text(facts, tr)
+            except (OSError, ValueError, KeyError):
+                return self._json(503, {'ok': False, 'error': 'web.api.about_unavailable'})
+            return self._json(200, {
+                'ok': True, 'log_lines': support_info.LOG_LINES, 'text': text,
+                'sections': [{'heading': heading, 'rows': [list(row) for row in rows]}
+                             for heading, rows in sections]})
+
+        def _about_log(self):
+            from sonoscdplayer.system import support_info
+            log = support_info.service_log()
+            if log is None:
+                return self._json(503, {'ok': False, 'error': 'web.api.log_unavailable'})
+            data = log.encode('utf-8')
+            name = time.strftime('sonoscdplayer-log-%Y-%m-%d-%H%M.txt')
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/plain; charset=utf-8')
+            self.send_header('Content-Disposition', f'attachment; filename="{name}"')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
         def _display_backup(self, action):
             # Restoring rebuilds the screens and powers off: never during playback.
             if action == 'restore':
@@ -250,6 +287,10 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
                 return self._library_export()
             if path == '/api/display-backup':
                 return self._json(200, display_backup.snapshot())
+            if path == '/api/about':
+                return self._about()
+            if path == '/api/about/log':
+                return self._about_log()
             if path == '/api/status':
                 try:
                     reply = public_status(player.request({'command': 'status'}, timeout=3))

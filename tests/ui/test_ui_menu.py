@@ -329,7 +329,7 @@ class SpeakerScanCacheTests(unittest.TestCase):
 
     def test_settings_back_is_the_last_entry(self):
         menu = InteractiveMenu(discover=Discover(TWO))
-        self.open_settings_item(menu, 3, now=0)
+        self.open_settings_item(menu, 4, now=0)
         self.assertEqual((menu.section, menu.menu_focus), ('main', 2))
 
 

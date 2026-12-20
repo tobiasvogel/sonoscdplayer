@@ -17,7 +17,8 @@ from sonoscdplayer.ui.screens.semantic_screen import SemanticScreen, ScreenItem
 _REPLACEMENTS = {"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae",
                  "Ö": "Oe", "Ü": "Ue", "ß": "ss", "€": "EUR",
                  "→": ">", "←": "<", "✓": "*", "✕": "x",
-                 "⌫": "<", "␣": "_", "…": "...", "–": "-", "—": "-"}
+                 "⌫": "<", "␣": "_", "…": "...", "–": "-", "—": "-",
+                 "·": "-", "°": ""}
 
 
 NO_EXTRA_GLYPHS = frozenset()

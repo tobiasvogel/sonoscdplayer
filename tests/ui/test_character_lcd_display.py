@@ -279,3 +279,22 @@ class ShutdownFrameTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class AboutTests(unittest.TestCase):
+    def test_label_above_value_and_turning(self):
+        from sonoscdplayer.ui.screens.semantic_views import about_screen
+        facts = {'system': {'model': 'Raspberry Pi 4 Model B Rev 1.5', 'temperature': 51.6,
+                            'throttled': 0},
+                 'network': {'addresses': [('eth0', '10.0.0.20')]},
+                 'software': {'version': '0.10.0', 'commit': 'abc1234',
+                              'services': {'sonoscdplayer-player.service': 'active'}},
+                 'drive': {'name': 'ASUS SDRW-08U1MT'}}
+        lcd = CharacterRenderer(16, 2, glyphs=DISPLAY_GLYPHS, language='en')
+        screen = about_screen(facts, 0, language='en')
+        self.assertEqual(lcd.render(screen, elapsed=0).lines,
+                         ('Version         ', ' 0.10.0 (abc1234'))
+        self.assertEqual(lcd.render(screen, elapsed=3).lines[0].rstrip(), 'IP addresses')
+        big = CharacterRenderer(20, 4, glyphs=DISPLAY_GLYPHS, language='en')
+        page2 = big.render(about_screen(facts, 1, language='en'), elapsed=0).lines
+        self.assertEqual(page2[3].rstrip(), ' 52 C - ok')

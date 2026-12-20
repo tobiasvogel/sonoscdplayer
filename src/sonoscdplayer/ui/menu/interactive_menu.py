@@ -29,6 +29,10 @@ from sonoscdplayer.ui.menu.network_status import NetworkStatus, read_network_sta
 # success notice stays visible this long.
 ACCEPTED_NOTICE_SECONDS = 1.0
 SCAN_RESULT_SECONDS = 2.0
+# Settings > About is read again this often while it is shown.
+ABOUT_REFRESH_SECONDS = 10.0
+# Rows of the short selection on the display (support_info.display_rows).
+ABOUT_DISPLAY_ROWS = 6
 # Speakers are discovered once when the OLED service starts and cached; only an
 # empty or failed result is retried in the background. "Find speakers" in the
 # settings menu forces a new discovery.
@@ -49,7 +53,7 @@ class InteractiveMenu:
     the player go through the given callbacks (``target_rpc``,
     ``power_action``, ``disc_reset``, ...).
     """
-    def __init__(self, *, discover=discover_targets, refresh_seconds=15.0, language='de', target_rpc=None, group_target_rpc=None, power_action=None, network_reader=read_network_status, current_target=None, on_language_change=None, network_setup=None, text_extra_characters=DEFAULT_EXTRA_CHARACTERS, disc_reset=None, use_antialiasing=False, standby_action=None):
+    def __init__(self, *, discover=discover_targets, refresh_seconds=15.0, language='de', target_rpc=None, group_target_rpc=None, power_action=None, network_reader=read_network_status, current_target=None, on_language_change=None, network_setup=None, text_extra_characters=DEFAULT_EXTRA_CHARACTERS, disc_reset=None, use_antialiasing=False, standby_action=None, about_reader=None):
         self.use_antialiasing = use_antialiasing
         self.state = MultiSelection()
         self.language = Translator(language).language
@@ -127,6 +131,13 @@ class InteractiveMenu:
         self._targets_return = 'closed'
         self._navigation_renderer = NavigationRenderer(use_antialiasing=self.use_antialiasing)
         self._network_reader = network_reader
+        # Settings > About: support details, read in the background.
+        self._about_reader = about_reader
+        self.about_facts = None
+        self.about_page = 0
+        self._about_pending = None
+        self._about_worker = None
+        self._next_about_refresh = 0.0
         self.network_snapshot = NetworkStatus()
         self._network_pending = None
         self._network_worker = None
@@ -155,12 +166,50 @@ class InteractiveMenu:
             target=work, name='ui-network-status', daemon=True)
         self._network_worker.start()
 
+    def _open_about(self, now):
+        self.section = 'about'
+        self.about_page = 0
+        self._next_about_refresh = 0.0
+        self._start_about_read(now)
+
+    def _start_about_read(self, now):
+        if self._about_worker is not None and self._about_worker.is_alive():
+            return
+        self._next_about_refresh = now + ABOUT_REFRESH_SECONDS
+        reader = self._about_reader
+
+        def work():
+            try:
+                if reader is None:
+                    from sonoscdplayer.system import support_info
+                    # No internet check here: it would make the page wait.
+                    facts = support_info.collect(internet=False)
+                else:
+                    facts = reader()
+            except Exception:
+                facts = None
+            with self._lock:
+                self._about_pending = facts if isinstance(facts, dict) else {}
+        self._about_worker = threading.Thread(target=work, name='ui-about', daemon=True)
+        self._about_worker.start()
+
     def _navigation_event(self, name, event, now):
         """Resolve a focused menu key before executing its existing action.
 
         The catalog owns presentation order; the controller alone owns effects.
         Unknown keys are rejected, never interpreted as a fallback/back action.
         """
+        if self.section == 'about':
+            if name == 'encoder' and event in ('left', 'right'):
+                from sonoscdplayer.ui.screens.semantic_views import ABOUT_ROWS_PER_PAGE
+                pages = max(1, -(-ABOUT_DISPLAY_ROWS // ABOUT_ROWS_PER_PAGE))
+                self.about_page = (self.about_page + (1 if event == 'right' else -1)) % pages
+                return True
+            if (name, event) == ('encoder_sw', 'pressed'):
+                self.section = 'settings'
+                self.menu_focus = NAVIGATION_PAGES['settings'][1].index('menu.about')
+                return True
+            return False
         if name == 'encoder' and event in ('left', 'right'):
             page = NAVIGATION_PAGES.get(self.section)
             choices = page[1] if page is not None else None
@@ -222,6 +271,8 @@ class InteractiveMenu:
             elif action == 'menu.reset_disc':
                 self.section = 'reset_disc'
                 self.menu_focus = 0                     # "Back" preselected
+            elif action == 'menu.about':
+                self._open_about(now)
             elif action == 'menu.back':
                 self.section = 'main'
                 self.menu_focus = NAVIGATION_PAGES['main'][1].index('menu.settings')
@@ -501,6 +552,8 @@ class InteractiveMenu:
         self.active = True
         if self.section == 'network_status':
             self._next_network_refresh = 0.0
+        if self.section == 'about':
+            self._next_about_refresh = 0.0
         return True
 
     def _start_discovery(self, now):
@@ -573,6 +626,8 @@ class InteractiveMenu:
             self._power_result = None
             network_result = self._network_pending
             self._network_pending = None
+            about_result = self._about_pending
+            self._about_pending = None
             reset_result = self._disc_reset_result
             self._disc_reset_result = None
         if reset_result is not None:
@@ -593,6 +648,12 @@ class InteractiveMenu:
             self.power_notice = 'status.power_failed'
             self.shutdown_screen = None
             changed = True
+        if about_result is not None:
+            self.about_facts = about_result
+            changed = True
+        if (self.active and self.section == 'about' and not self.power_menu
+                and self._notice_previous_active is None and now >= self._next_about_refresh):
+            self._start_about_read(now)
         if network_result is not None:
             self.network_snapshot = network_result
             changed = True
@@ -882,6 +943,9 @@ class InteractiveMenu:
         if self.section == 'network_status':
             return views.network_status_screen(self.network_snapshot,
                                                language=self.language)
+        if self.section == 'about':
+            return views.about_screen(self.about_facts, self.about_page,
+                                      language=self.language)
         if self.section == 'targets':
             screen = views.speaker_selection_screen(self.state, language=self.language,
                                                     searching=self.searching())

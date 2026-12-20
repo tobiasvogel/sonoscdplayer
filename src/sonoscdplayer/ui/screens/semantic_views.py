@@ -117,6 +117,33 @@ def network_status_screen(snapshot, *, language: str = "de") -> SemanticScreen:
         status=tr("network.readonly"), footer=tr("footer.select"))
 
 
+ABOUT_ROWS_PER_PAGE = 3
+
+
+def about_screen(facts, page: int = 0, *, language: str = "de") -> SemanticScreen:
+    """Settings > About: the short support selection, three rows per page.
+
+    ``facts`` from support_info.collect(); None while it is being read.
+    """
+    from sonoscdplayer.system.support_info import display_rows
+    tr = Translator(language).tr
+    if not facts:
+        rows = [(tr("about.version"), "…")]
+    else:
+        try:
+            rows = display_rows(facts, tr)
+        except (KeyError, TypeError, ValueError):
+            rows = [(tr("about.version"), "—")]
+    pages = max(1, -(-len(rows) // ABOUT_ROWS_PER_PAGE))
+    page = page % pages
+    visible = rows[page * ABOUT_ROWS_PER_PAGE:(page + 1) * ABOUT_ROWS_PER_PAGE]
+    return SemanticScreen(
+        "idle", heading=tr("about.title"), view="about",
+        items=tuple(ScreenItem(f"about.{index}", label, value=value)
+                    for index, (label, value) in enumerate(visible)),
+        status=tr("about.page", page=page + 1, pages=pages), footer=tr("footer.turn_press"))
+
+
 def volume_screen(level: int, *, language: str = "de") -> SemanticScreen:
     """Short volume overlay."""
     if type(level) is not int or not 0 <= level <= 100:

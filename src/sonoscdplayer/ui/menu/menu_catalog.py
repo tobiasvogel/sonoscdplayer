@@ -9,7 +9,7 @@ from types import MappingProxyType
 
 MAIN_ITEMS = ("menu.targets", "menu.network", "menu.settings", "menu.back")
 NETWORK_ITEMS = ("network.status", "network.setup", "menu.back")
-SETTINGS_ITEMS = ("menu.language", "menu.rescan", "menu.reset_disc", "menu.back")
+SETTINGS_ITEMS = ("menu.language", "menu.rescan", "menu.reset_disc", "menu.about", "menu.back")
 # Confirmation before forgetting the inserted CD's stored metadata.
 # "Back" comes first so a hasty press changes nothing.
 RESET_DISC_ITEMS = ("menu.back", "menu.reset_disc_confirm")

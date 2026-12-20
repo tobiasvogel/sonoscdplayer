@@ -3,6 +3,29 @@
 All SonosCDPlayer services write their messages to the systemd journal;
 there are no separate log files.
 
+## Support details (Settings, About)
+
+When asking for help, start with the device's own summary:
+
+- **Web client, Settings, About:** version and Git state, Raspberry Pi model,
+  operating system and kernel, CPU temperature, power supply (under-voltage),
+  memory, SD card, clock synchronization, IP addresses, Wi-Fi signal, whether
+  MusicBrainz is reachable, the CD drive (name, firmware, device, USB ID),
+  the inserted CD, the player's state and last error, the main settings and
+  the pins in use. **Copy for support** puts all of it as text on the
+  clipboard; **Download log** saves the last 500 lines of the SonosCDPlayer
+  services.
+- **Device menu, Settings, About:** a short selection (version, IP address,
+  model, drive, temperature and power supply, services); turn the encoder
+  for the second page, press to go back.
+
+Left out on purpose, because these details are passed on: names and IDs of
+Sonos speakers, the household, Wi-Fi names, user names and home paths. The
+log download replaces speaker and household IDs and home paths, but speaker
+names can still appear in it: look through it before passing it on. The web
+service reads the journal through the `systemd-journal` group
+(`SupplementaryGroups` in its unit).
+
 ## Reading the log
 
 ```bash

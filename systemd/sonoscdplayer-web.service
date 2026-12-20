@@ -7,6 +7,8 @@ PartOf=sonoscdplayer.target
 [Service]
 Type=simple
 User=@SONOSCDPLAYER_USER@
+# Settings, About: "Download log" reads the journal of the SonosCDPlayer units.
+SupplementaryGroups=systemd-journal
 WorkingDirectory=@SONOSCDPLAYER_SRC@
 StateDirectory=sonoscdplayer
 StateDirectoryMode=0700

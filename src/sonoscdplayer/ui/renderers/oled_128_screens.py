@@ -36,7 +36,7 @@ def render_screen(screen: SemanticScreen, *, renderer, navigation_renderer=None,
                                [(item.key, item.label) for item in screen.items],
                                _focus(screen), status=screen.status, footer=screen.footer,
                                **({} if gray else {'gray': False}))
-    if view == "network_status":
+    if view in ("network_status", "about"):
         from sonoscdplayer.ui.menu.navigation_pages import NavigationRenderer
         nav = navigation_renderer or NavigationRenderer(language=renderer.translator.language,
             use_antialiasing=renderer.use_antialiasing)
