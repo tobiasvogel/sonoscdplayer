@@ -1,6 +1,7 @@
 """The whole CD as one block in the Sonos queue: Sonos plays on by
 itself, the Sonos app may skip, player and OLED follow."""
 import re
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -229,6 +230,31 @@ class QueueTests(unittest.TestCase):
 
     def test_after_a_wrap_to_a_foreign_entry_the_counter_returns_to_track_one(self):
         self.assertEqual(self.end_of_disc(elapsed=5, wrap_to=FOREIGN), 1)
+
+    def give_up_on_last_track(self, *, elapsed, age):
+        self.make(QueuePlayer())
+        self.playing()
+        session = self.s.options['session_id']
+        self.p.uri = URL.format(session, 3)
+        self.c.refresh()
+        # Last position read while playing; Sonos then buffered and gave up.
+        self.c._last_playing_position = (
+            3, {'elapsed_seconds': elapsed, 'duration_seconds': 200}, time.monotonic() - age)
+        self.c._display_progress = None
+        self.p.transport, self.p.uri = 'STOPPED', URL.format(session, 1)  # queue wrapped
+        self.c.refresh()
+        self.assertEqual(self.c.state.mode, Mode.STOPPED)
+        return self.c.state.selected_track
+
+    def test_sonos_giving_up_on_the_last_track_is_not_the_end_of_the_disc(self):
+        # E.g. the CD read slower than playback: the track stays selected.
+        self.assertEqual(self.give_up_on_last_track(elapsed=74, age=30), 3)
+
+    def test_wrap_after_the_last_track_played_out_is_the_end_of_the_disc(self):
+        self.assertEqual(self.give_up_on_last_track(elapsed=197, age=3), 1)
+
+    def test_an_old_position_does_not_decide(self):
+        self.assertEqual(self.give_up_on_last_track(elapsed=74, age=600), 1)
 
     def test_stop_in_the_app_during_the_last_track_keeps_it(self):
         self.assertEqual(self.end_of_disc(elapsed=60), 3)

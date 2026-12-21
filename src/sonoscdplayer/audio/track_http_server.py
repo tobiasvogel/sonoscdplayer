@@ -32,6 +32,25 @@ SECTOR = 2352
 CHUNK = 2352 * 25  # 58,800 bytes, 1/3s PCM
 PREBUFFER = 176400  # one second
 RATE = 44100 * 4
+# Reading slower than playback: after this much reading time, measured over
+# the most recent blocks (the time cdparanoia needs, not the time the ring
+# makes it wait), the rest of the track is read with reduced error
+# correction (cdparanoia -Y). Full correction re-reads damaged spots until
+# they are certain; that can fall below 1x, and Sonos then runs dry.
+SLOW_READ_WINDOW_SECONDS = 15.0
+SLOW_READ_SPEED = 1.0          # times playback speed
+REDUCED_CORRECTION_OPTION = '-Y'
+
+
+def with_reduced_correction(command):
+    """The cdparanoia command with reduced error correction (unchanged if not cdparanoia)."""
+    if not command or command[0] != 'cdparanoia' or REDUCED_CORRECTION_OPTION in command:
+        return list(command)
+    return [command[0], REDUCED_CORRECTION_OPTION, *command[1:]]
+
+
+class SlowRead(Exception):
+    """cdparanoia read slower than playback; continue with reduced correction."""
 
 def wav_header(n: int) -> bytes:
     """44-byte WAV header for ``n`` bytes of 44.1 kHz 16-bit stereo PCM."""
@@ -278,7 +297,15 @@ class TrackStream:
         try:
             for delay in (*self.START_RETRY_DELAYS, None):
                 try:
-                    self._read_once()
+                    try:
+                        self._read_once()
+                    except SlowRead as slow:
+                        # Same position, reduced correction; not a failed start.
+                        self.command = with_reduced_correction(self.command)
+                        self.reader_offset = self.written
+                        self.log(f'READER slower than playback ({slow}); continuing at '
+                                 f'{self.written}/{self.expected} with reduced error correction')
+                        self._read_once()
                     return
                 except EmptyRead as exc:
                     if delay is None or self._cancel.is_set():
@@ -314,11 +341,36 @@ class TrackStream:
                 if self._cancel.is_set() and proc.poll() is None:
                     proc.terminate()
             self.log('READER started')
+            # (seconds, bytes) of recent blocks; the first block includes spin-up.
+            watch = (bool(self.command) and self.command[0] == 'cdparanoia'
+                     and REDUCED_CORRECTION_OPTION not in self.command)
+            recent = deque()
+            first_block = True
             while self.written < self.expected:
                 if self._cancel.is_set():
                     raise IOError('reader cancelled after client disconnect')
+                began = time.monotonic()
                 block = read_exact(proc.stdout, min(CHUNK, self.expected - self.written),
                                    cancelled=self._cancel.is_set)
+                took = time.monotonic() - began
+                if watch and block and not first_block:
+                    recent.append((took, len(block)))
+                    seconds = sum(part for part, _ in recent)
+                    while recent and seconds - recent[0][0] >= SLOW_READ_WINDOW_SECONDS:
+                        seconds -= recent.popleft()[0]
+                    amount = sum(size for _, size in recent)
+                    if (seconds >= SLOW_READ_WINDOW_SECONDS
+                            and amount < SLOW_READ_SPEED * RATE * seconds
+                            and self.written + len(block) < self.expected
+                            and (self.written + len(block)) % SECTOR == 0):
+                        if len(block) % 4:
+                            raise IOError('Unaligned PCM read')
+                        if self.probe_cache is not None:
+                            self.probe_cache.capture(self.written, block)
+                        self.ring.write(block, timeout=self.write_timeout)
+                        self.written += len(block)
+                        raise SlowRead(f'{amount / seconds / RATE:.2f}x over {seconds:.0f} s')
+                first_block = first_block and not block
                 if not block:
                     if self._cancel.is_set():
                         raise IOError('reader cancelled after client disconnect')

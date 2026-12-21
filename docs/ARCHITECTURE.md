@@ -55,6 +55,12 @@ The shutdown and restart screens are separate small C programs
 - **The player only touches its own stream.** Before PAUSE or STOP it checks
   that the speaker still plays the exact URL the player started. It never
   stops Sonos on its own when it exits.
+- **Reading never falls behind playback for long.** cdparanoia reads with
+  full error correction. If a track reads slower than playback (damaged or
+  dirty spots, which full correction re-reads until certain), the track
+  server continues from the same position with reduced correction
+  (`cdparanoia -Y`) so Sonos does not run dry; at such spots a click is
+  possible. Log line: `READER slower than playback`.
 - **The drive has one lock.** The CD reader, the disc monitor and the motor
   commands (spin-down, wake-up, eject) all take `drive/drive_lock.py`.
 - **Nothing private in logs or the repository.** No speaker names, UIDs,

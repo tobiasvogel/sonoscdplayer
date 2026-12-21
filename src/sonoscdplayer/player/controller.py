@@ -166,6 +166,9 @@ def routed_source_ip(target_ip):
 # A track counts as played out when its last verified position was this close
 # to its end (progress is polled every 2 s; Sonos stops shortly after the end).
 END_TOLERANCE_SECONDS = 6
+# A position read this recently still describes where Sonos left the last
+# track (it may buffer for up to a minute before it gives up).
+LAST_POSITION_MAX_AGE_SECONDS = 120
 
 # A start that never reaches PLAYING is given up after this long, whatever
 # Sonos reports (e.g. stuck in TRANSITIONING). The error is then released,
@@ -203,6 +206,9 @@ class Controller:
         self._display_progress = None  # read-only Sonos timing; never used to control PLAY
         self._display_progress_poll_at = None
         self._display_progress_sampled = None  # monotonic time of the last read
+        # (track, verified progress, monotonic time) of the last position read
+        # while playing; kept across TRANSITIONING (buffering) for the end check.
+        self._last_playing_position = None
         self.display_toc = None  # validated startup/idle TOC; never read disc for display
         # Start buffer (player.start_buffer): callable(track) -> file to hand
         # to the stream server, or None. Never blocks; None starts as before.
@@ -541,9 +547,12 @@ class Controller:
                         self._fail('Sonos URI changed before STOPPED')
                         return
                     group_proof_url = None   # proven through our queue block
-                    wrapped = True           # Sonos reached the end of its queue
+                    # Sonos jumps back after the end of its queue, but also when
+                    # it gives up on the last track (e.g. the CD reads too
+                    # slowly); a recent position far before its end tells.
+                    wrapped = not self._gave_up_on_last_track()
                     first = self._block_track(info.get('uri'))
-                    if first is not None:
+                    if first is not None and wrapped:
                         self.state = self.state.followed(first)
                 # In block mode Sonos plays on by itself.
                 advance = (None if self._queue_block
@@ -592,6 +601,10 @@ class Controller:
                         self._display_progress_sampled = (now + time.monotonic()) / 2
                         self._display_progress = verified_progress(
                             info, self.owned_url, duration_fallback=duration)
+                        if self._display_progress is not None:
+                            self._last_playing_position = (
+                                self.state.selected_track, dict(self._display_progress),
+                                self._display_progress_sampled)
                     except Exception:
                         pass
             else:
@@ -751,6 +764,28 @@ class Controller:
         numbers = self.state.track_numbers
         index = numbers.index(self.state.selected_track)
         return numbers[index + 1] if index + 1 < len(numbers) else None
+
+    def _gave_up_on_last_track(self, *, now=None):
+        """True if Sonos left the last track far before its end (not a played-out disc).
+
+        Uses the last position read while playing, if it is recent (Sonos
+        may have been buffering, TRANSITIONING, before it gave up).
+        """
+        numbers = self.state.track_numbers
+        if not numbers or self._last_playing_position is None:
+            return False
+        track, progress, sampled = self._last_playing_position
+        now = time.monotonic() if now is None else now
+        elapsed, duration = progress.get('elapsed_seconds'), progress.get('duration_seconds')
+        if (track != numbers[-1] or sampled is None
+                or now - sampled > LAST_POSITION_MAX_AGE_SECONDS
+                or type(elapsed) is not int or type(duration) is not int):
+            return False
+        if duration - elapsed <= END_TOLERANCE_SECONDS:
+            return False
+        print(f'[player] Sonos left the last track at {elapsed}/{duration} s; '
+              'not counted as the end of the disc', flush=True)
+        return True
 
     def _disc_played_out(self, wrapped):
         """True if a STOPPED means the last track of the disc has played out.
@@ -955,6 +990,7 @@ class Controller:
         # No Sonos command has been sent and ownership is not claimed here.
         self.state = self.state.start_requested()
         self._sonos_read_failure_since = None
+        self._last_playing_position = None
         self._display_progress = None
         self._display_progress_poll_at = None
         if self.status_hook is not None:

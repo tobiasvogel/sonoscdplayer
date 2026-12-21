@@ -6,6 +6,13 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- A track that reads slower than playback (full error correction
+  re-reading damaged or dirty spots) is read on from the same position
+  with reduced error correction (`cdparanoia -Y`), so Sonos no longer runs
+  dry and stops after a minute or so. A click is possible at such spots.
+- When Sonos gives up on the last track well before its end and jumps back
+  to the start of its queue, the player no longer reports the disc as
+  played to its end: the track stays selected.
 - Settings, About, in the web client and the device menu: support details
   (version and Git state, Raspberry Pi model, OS and kernel, temperature,
   under-voltage, memory, SD card, clock, IP addresses, Wi-Fi signal,
