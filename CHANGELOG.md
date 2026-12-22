@@ -6,6 +6,11 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Slow reading reacts in time: the reader steps down after 2 s without
+  data or 5 s of reading below real time (before: 15 s of reading time,
+  which on a nearly stalled drive took a minute and more, so Sonos still
+  ran dry). If reduced correction (`-Y`) is still too slow, the rest of
+  the track is read without correction (`-Z`).
 - A track that reads slower than playback (full error correction
   re-reading damaged or dirty spots) is read on from the same position
   with reduced error correction (`cdparanoia -Y`), so Sonos no longer runs

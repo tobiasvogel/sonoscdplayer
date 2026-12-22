@@ -58,8 +58,10 @@ The shutdown and restart screens are separate small C programs
 - **Reading never falls behind playback for long.** cdparanoia reads with
   full error correction. If a track reads slower than playback (damaged or
   dirty spots, which full correction re-reads until certain), the track
-  server continues from the same position with reduced correction
-  (`cdparanoia -Y`) so Sonos does not run dry; at such spots a click is
+  server continues from the same sector with less correction: reduced
+  (`cdparanoia -Y`), and if that is still too slow, none (`-Z`). It steps
+  down when no data arrives for 2 s or the last 5 s of reading delivered
+  less than real time, so Sonos does not run dry; at such spots a click is
   possible. Log line: `READER slower than playback`.
 - **The drive has one lock.** The CD reader, the disc monitor and the motor
   commands (spin-down, wake-up, eject) all take `drive/drive_lock.py`.

@@ -16,6 +16,7 @@ import argparse
 from collections import deque
 from sonoscdplayer.system import config_paths
 import re
+import select
 from contextlib import nullcontext
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -32,25 +33,74 @@ SECTOR = 2352
 CHUNK = 2352 * 25  # 58,800 bytes, 1/3s PCM
 PREBUFFER = 176400  # one second
 RATE = 44100 * 4
-# Reading slower than playback: after this much reading time, measured over
-# the most recent blocks (the time cdparanoia needs, not the time the ring
-# makes it wait), the rest of the track is read with reduced error
-# correction (cdparanoia -Y). Full correction re-reads damaged spots until
-# they are certain; that can fall below 1x, and Sonos then runs dry.
-SLOW_READ_WINDOW_SECONDS = 15.0
+# Reading slower than playback. Full error correction re-reads damaged
+# spots until they are certain; that can fall far below 1x, and Sonos runs
+# dry within the few seconds it has buffered. The reader then continues
+# from the same sector with less correction: first cdparanoia -Y (reduced),
+# then -Z (none). It steps down when
+#   - no data at all arrives for SLOW_READ_STALL_SECONDS, or
+#   - the most recent SLOW_READ_WINDOW_SECONDS of reading time (the time
+#     cdparanoia needs, not the time the ring makes the reader wait)
+#     delivered less than SLOW_READ_SPEED times playback.
+# The first block after a start is not watched (spin-up, seek).
+SLOW_READ_STALL_SECONDS = 2.0
+SLOW_READ_WINDOW_SECONDS = 5.0
 SLOW_READ_SPEED = 1.0          # times playback speed
 REDUCED_CORRECTION_OPTION = '-Y'
+NO_CORRECTION_OPTION = '-Z'
 
 
 def with_reduced_correction(command):
-    """The cdparanoia command with reduced error correction (unchanged if not cdparanoia)."""
-    if not command or command[0] != 'cdparanoia' or REDUCED_CORRECTION_OPTION in command:
+    """The cdparanoia command one step down: full -> -Y -> -Z (then unchanged).
+
+    Commands of other programs (tests) stay unchanged.
+    """
+    if not command or command[0] != 'cdparanoia' or NO_CORRECTION_OPTION in command:
         return list(command)
+    if REDUCED_CORRECTION_OPTION in command:
+        return [NO_CORRECTION_OPTION if part == REDUCED_CORRECTION_OPTION else part
+                for part in command]
     return [command[0], REDUCED_CORRECTION_OPTION, *command[1:]]
 
 
+def correction_name(command):
+    if NO_CORRECTION_OPTION in command:
+        return 'no error correction (-Z)'
+    if REDUCED_CORRECTION_OPTION in command:
+        return 'reduced error correction (-Y)'
+    return 'full error correction'
+
+
 class SlowRead(Exception):
-    """cdparanoia read slower than playback; continue with reduced correction."""
+    """cdparanoia read slower than playback; continue with less correction."""
+
+
+class ReadStalled(Exception):
+    """No PCM arrived for SLOW_READ_STALL_SECONDS."""
+
+
+def read_watched(stream, size: int, *, stall_seconds: float, cancelled=None) -> bytes:
+    """Like read_exact, but raises ReadStalled when no data arrives for ``stall_seconds``.
+
+    Bytes read before a stall are dropped; the caller reads again from its
+    last complete block.
+    """
+    parts = []
+    remaining = size
+    while remaining > 0:
+        ready, _, _ = select.select([stream], [], [], stall_seconds)
+        if not ready:
+            raise ReadStalled()
+        part = stream.read(remaining)
+        if part is None:
+            raise BlockingIOError('PCM pipe unexpectedly reported no data')
+        if not part:
+            break
+        parts.append(part)
+        remaining -= len(part)
+        if cancelled is not None and cancelled():
+            break
+    return b''.join(parts)
 
 def wav_header(n: int) -> bytes:
     """44-byte WAV header for ``n`` bytes of 44.1 kHz 16-bit stereo PCM."""
@@ -297,15 +347,17 @@ class TrackStream:
         try:
             for delay in (*self.START_RETRY_DELAYS, None):
                 try:
-                    try:
-                        self._read_once()
-                    except SlowRead as slow:
-                        # Same position, reduced correction; not a failed start.
-                        self.command = with_reduced_correction(self.command)
-                        self.reader_offset = self.written
-                        self.log(f'READER slower than playback ({slow}); continuing at '
-                                 f'{self.written}/{self.expected} with reduced error correction')
-                        self._read_once()
+                    while True:
+                        try:
+                            self._read_once()
+                            break
+                        except SlowRead as slow:
+                            # Same position, less correction; not a failed start.
+                            self.command = with_reduced_correction(self.command)
+                            self.reader_offset = self.written
+                            self.log(f'READER slower than playback ({slow}); continuing at '
+                                     f'{self.written}/{self.expected} with '
+                                     f'{correction_name(self.command)}')
                     return
                 except EmptyRead as exc:
                     if delay is None or self._cancel.is_set():
@@ -343,15 +395,25 @@ class TrackStream:
             self.log('READER started')
             # (seconds, bytes) of recent blocks; the first block includes spin-up.
             watch = (bool(self.command) and self.command[0] == 'cdparanoia'
-                     and REDUCED_CORRECTION_OPTION not in self.command)
+                     and NO_CORRECTION_OPTION not in self.command)
             recent = deque()
             first_block = True
             while self.written < self.expected:
                 if self._cancel.is_set():
                     raise IOError('reader cancelled after client disconnect')
                 began = time.monotonic()
-                block = read_exact(proc.stdout, min(CHUNK, self.expected - self.written),
-                                   cancelled=self._cancel.is_set)
+                size = min(CHUNK, self.expected - self.written)
+                if watch and not first_block:
+                    try:
+                        block = read_watched(proc.stdout, size,
+                                             stall_seconds=SLOW_READ_STALL_SECONDS,
+                                             cancelled=self._cancel.is_set)
+                    except ReadStalled:
+                        if self._cancel.is_set():
+                            raise IOError('reader cancelled after client disconnect')
+                        raise SlowRead(f'no data for {SLOW_READ_STALL_SECONDS:.0f} s') from None
+                else:
+                    block = read_exact(proc.stdout, size, cancelled=self._cancel.is_set)
                 took = time.monotonic() - began
                 if watch and block and not first_block:
                     recent.append((took, len(block)))
