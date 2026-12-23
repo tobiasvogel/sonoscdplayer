@@ -26,10 +26,20 @@ def release(root: Path = ROOT) -> str:
 
 
 def commit(root: Path = ROOT) -> str | None:
-    """Short commit and '-dirty' for local changes; None outside git."""
+    """Short commit and '-dirty' for local changes; None outside git.
+
+    The installation usually belongs to root while the services run as another
+    user. git then refuses the checkout ("dubious ownership") unless the
+    directory is marked safe, so it is marked safe for this one call: only the
+    installation directory itself, and the commands here only read.
+    """
+    installation_directory = str(Path(root).resolve())
+
     def git(*args):
-        return subprocess.run(['git', '-C', str(root), *args], capture_output=True,
-                              text=True, timeout=2, check=True).stdout.strip()
+        command = ['git', '-c', f'safe.directory={installation_directory}',
+                   '-C', installation_directory, *args]
+        return subprocess.run(command, capture_output=True, text=True, timeout=2,
+                              check=True).stdout.strip()
     try:
         head = git('rev-parse', '--short=7', 'HEAD')
         dirty = git('status', '--porcelain', '--untracked-files=no')

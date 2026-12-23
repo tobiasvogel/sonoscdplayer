@@ -6,6 +6,10 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- The git commit shows again in the log, the player status and the About
+  page when the installation belongs to root and the services run as
+  another user (git refused such a checkout as "dubious ownership"; only
+  the version number was shown).
 - Development: static checks with ruff (`ruff.toml`: errors and likely
   bugs) and a coverage report run in CI. Unused imports and variables,
   two tests that accepted any exception and a needlessly indirect call
