@@ -1,6 +1,5 @@
 """WEB-03b: user-selected release, CD-TEXT priority and per-disc persistence."""
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 from types import SimpleNamespace
 import time
 

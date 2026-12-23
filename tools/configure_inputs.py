@@ -6,6 +6,7 @@ production input parser BEFORE passing a proposed file to config_swap.
 """
 from __future__ import annotations
 import argparse
+import os
 import importlib.util
 from pathlib import Path
 import sys
@@ -158,7 +159,7 @@ def main(argv=None):
     path = args.config or interface_config()
     if not args.set:
         p.error('select one or more --set options (run --help for syntax)')
-    if args.apply and getattr(__import__('os'), 'geteuid')() != 0:
+    if args.apply and os.geteuid() != 0:
         p.error('--apply requires root')
     try:
         raw = path.read_text(encoding='utf-8')

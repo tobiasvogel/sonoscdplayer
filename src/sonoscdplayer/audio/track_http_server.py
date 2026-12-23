@@ -410,7 +410,7 @@ class TrackStream:
                                              cancelled=self._cancel.is_set)
                     except ReadStalled:
                         if self._cancel.is_set():
-                            raise IOError('reader cancelled after client disconnect')
+                            raise IOError('reader cancelled after client disconnect') from None
                         raise SlowRead(f'no data for {SLOW_READ_STALL_SECONDS:.0f} s') from None
                 else:
                     block = read_exact(proc.stdout, size, cancelled=self._cancel.is_set)

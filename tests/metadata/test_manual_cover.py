@@ -10,7 +10,7 @@ Image = pytest.importorskip('PIL.Image')
 
 from sonoscdplayer.metadata.cover_store import CoverBudgetFull
 from sonoscdplayer.metadata.manual_cover import (
-    ManualCoverStore, ManualCoverWorkflow, MAX_UPLOAD_BYTES,
+    ManualCoverStore, ManualCoverWorkflow,
 )
 from sonoscdplayer.metadata.manual_edits import disc_token
 

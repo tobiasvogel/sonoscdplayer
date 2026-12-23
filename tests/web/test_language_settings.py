@@ -1,7 +1,6 @@
 """WEB-05c2: language selection shares ui.json with the device menu."""
 import json
 from http.server import ThreadingHTTPServer
-from pathlib import Path
 import threading
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -11,7 +10,6 @@ import pytest
 from sonoscdplayer.ui.language_state import LanguageConflict, UiState
 from sonoscdplayer.web.server import make_handler
 from sonoscdplayer.web.state import WebPreferences
-from sonoscdplayer.web.settings_read import settings_snapshot
 
 
 def test_ui_and_web_writers_share_revision_and_lock(tmp_path):

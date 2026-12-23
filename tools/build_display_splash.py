@@ -9,7 +9,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 sys.path.insert(0, str(ROOT))
 from sonoscdplayer.hardware.displays.pins import DisplayPins, load_display_pins
-from sonoscdplayer.hardware.displays.frames import image_to_frame
 from sonoscdplayer.hardware.displays.runtime import backend_for
 
 
@@ -82,7 +81,6 @@ def main(argv=None):
             source.load()
             image = source.copy()
     else:
-        from sonoscdplayer.ui.system_screens import screen_image
         from sonoscdplayer.ui.config import load_ui_config
         from sonoscdplayer.ui.i18n import available_languages
         from sonoscdplayer.ui.language_state import UiState

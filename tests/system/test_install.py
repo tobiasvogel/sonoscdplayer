@@ -90,7 +90,7 @@ class InstallConfigTests(unittest.TestCase):
         legacy.mkdir()
         (legacy / 'interface.toml').write_text('[broken\n')
         destination = self.root / 'etc'
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValueError):          # tomllib.TOMLDecodeError
             installer.install_configs(destination, from_dir=legacy, dry_run=False)
         self.assertFalse(destination.exists())
 

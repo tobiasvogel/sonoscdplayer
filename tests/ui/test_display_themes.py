@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from PIL import Image, ImageColor
+from PIL import ImageColor
 
 from sonoscdplayer.ui.config import load_ui_config
 from sonoscdplayer.ui.notices.notice import Notice

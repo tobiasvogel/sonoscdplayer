@@ -464,7 +464,6 @@ class RoundRenderer:
             size=13, fill=t.secondary, scroll=True, elapsed=elapsed))
 
     def _notice(self, shapes, text_jobs, heading, message, severity, footer, elapsed):
-        t = self.theme
         if heading:
             text_jobs.append(lambda canvas: self._heading(canvas, heading, elapsed))
             self._separator(shapes, 50, half_width=52)

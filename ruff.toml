@@ -1,0 +1,42 @@
+# Static checks run in CI (.github/workflows/tests.yml): `ruff check`.
+# Deliberately few, hard rules: errors and likely bugs, no style.
+target-version = "py311"
+extend-exclude = ["build"]
+
+[lint]
+select = [
+    "E9",   # syntax errors
+    "F",    # pyflakes: unused or undefined names, redefinitions
+    "B",    # bugbear: likely bugs
+]
+ignore = [
+    # zip() without strict=: adding strict=True changes behaviour when lengths
+    # differ; each place is reviewed in the code audit instead.
+    "B905",
+]
+
+[lint.per-file-ignores]
+# Tests build closures in loops and call them within the same iteration;
+# an imported pytest fixture reappears as a parameter name.
+"tests/**" = ["B023", "F811"]
+
+[lint.flake8-bugbear]
+# Frozen dataclasses used as default arguments: immutable, safe to share.
+extend-immutable-calls = [
+    "sonoscdplayer.drive.usb_identity.UsbDriveId",
+    "sonoscdplayer.hardware.displays.gc9a01.DisplayConfig",
+    "sonoscdplayer.hardware.displays.hd44780.DisplayConfig",
+    "sonoscdplayer.hardware.displays.pins.DisplayPins",
+    "sonoscdplayer.hardware.displays.sh1107.DisplayConfig",
+    "sonoscdplayer.hardware.displays.ssd1327.DisplayConfig",
+    "sonoscdplayer.hardware.displays.ssd1351.DisplayConfig",
+    "sonoscdplayer.hardware.displays.st7735s.DisplayConfig",
+    "sonoscdplayer.hardware.displays.transport.I2CConfig",
+    "sonoscdplayer.hardware.displays.transport.SPIConfig",
+    "sonoscdplayer.hardware.leds.patterns.PatternConfig",
+    "sonoscdplayer.metadata.cover_store.CoverPolicy",
+    "sonoscdplayer.metadata.language_rules.LanguageRules",
+    "sonoscdplayer.metadata.release_matching.MatchingPolicy",
+    "sonoscdplayer.player.standby.StandbyConfig",
+    "sonoscdplayer.ui.displays.layout.DisplayProfile",
+]

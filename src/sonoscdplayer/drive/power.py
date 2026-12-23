@@ -127,7 +127,7 @@ class DrivePowerManager:
         wanted = self.config['overrides']
         if not wanted:
             return False  # no implicit firmware configuration guesses
-        for key, value in wanted.items():
+        for key in wanted:
             if key not in fields or not fields[key]['changeable']:
                 raise RuntimeError(f'{key} not changeable on this drive')
         self.original = {k: fields[k]['value'] for k in wanted}

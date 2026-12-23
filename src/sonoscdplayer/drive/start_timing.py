@@ -23,8 +23,7 @@ import os
 import subprocess
 import time
 
-from sonoscdplayer.audio.table_of_contents import (PCM_BYTES_PER_SECOND, SECTORS_PER_SECOND,
-                                                   TOCError, parse_cdparanoia_query)
+from sonoscdplayer.audio.table_of_contents import (PCM_BYTES_PER_SECOND, TOCError, parse_cdparanoia_query)
 
 CHUNK = 64 * 1024
 SAMPLE_SECONDS = 0.25          # arrival times are kept at this resolution

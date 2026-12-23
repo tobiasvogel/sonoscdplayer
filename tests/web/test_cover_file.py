@@ -1,7 +1,5 @@
 """AUD-01: current-cover serving cannot escape cache or race a path check."""
-import os
 from http.server import ThreadingHTTPServer
-from pathlib import Path
 from threading import Thread
 from urllib.error import HTTPError
 from urllib.request import urlopen

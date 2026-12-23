@@ -1,6 +1,4 @@
 """M4c.1: offline CDDB ID, HTTP query and strict xmcd parsing tests."""
-from contextlib import contextmanager
-import io
 import urllib.error
 import unittest
 

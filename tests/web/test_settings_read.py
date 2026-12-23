@@ -1,7 +1,6 @@
 """WEB-05a: no secret exposure, no writes and honest config/state provenance."""
 import json
 from http.server import ThreadingHTTPServer
-from pathlib import Path
 import threading
 from urllib.error import HTTPError
 from urllib.request import urlopen

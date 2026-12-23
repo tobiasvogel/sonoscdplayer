@@ -1,5 +1,4 @@
 """M4c.2: fallback integration must preserve existing provider/cache semantics."""
-from dataclasses import replace
 import unittest
 
 from sonoscdplayer.audio.table_of_contents import DiscTOC, Track

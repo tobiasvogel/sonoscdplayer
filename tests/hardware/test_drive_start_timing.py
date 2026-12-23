@@ -79,7 +79,6 @@ class FakeDrive:
     def popen(self, command, **_kwargs):
         self.calls.append(command[:2] + [command[-2]])
         self.stream_started = self.now
-        drive = self
 
         class Process:
             stdout = SimpleNamespace(fileno=lambda: 7)

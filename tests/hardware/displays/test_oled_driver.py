@@ -31,7 +31,7 @@ from tools.build_ssd1327_splash import build
 from sonoscdplayer.system.gpio_settings import apply_gpio_warnings, gpio_warnings_enabled
 from sonoscdplayer.hardware.leds.led_service import OutputConfig, PwmOutputs
 from tools import early_power_led
-from sonoscdplayer.hardware.displays.ssd1327_recovery import RecoveryBudget
+from sonoscdplayer.hardware.displays.recovery import RecoveryBudget
 
 
 @pytest.fixture(autouse=True)

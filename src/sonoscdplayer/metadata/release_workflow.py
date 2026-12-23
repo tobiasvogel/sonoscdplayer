@@ -98,7 +98,6 @@ class ReleaseWorkflow:
             raise ValueError('release no longer in candidate list')
         if self._release_selection is not None or self._edit_jobs:
             raise RuntimeError('metadata write already pending')
-        protected = self._result.get('manual_fields') or ()
         # A differing medium cannot safely inherit track edits.
         if keep_manual and not self._can_keep_track_edits(candidate):
             raise ValueError('cannot safely map track edits to this release; discard or cancel')

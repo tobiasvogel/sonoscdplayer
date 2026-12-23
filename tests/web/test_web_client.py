@@ -4,8 +4,6 @@ from __future__ import annotations
 from contextlib import contextmanager
 from http.server import ThreadingHTTPServer
 import json
-from pathlib import Path
-import socket
 import socketserver
 import threading
 from urllib.error import HTTPError

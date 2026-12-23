@@ -1,7 +1,6 @@
 """AUD-02: browser write-origin defenses without breaking REST integrations."""
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-import json
 
 import pytest
 

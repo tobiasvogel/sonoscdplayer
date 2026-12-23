@@ -7,7 +7,8 @@ import pytest
 from sonoscdplayer.player.state import Mode
 from sonoscdplayer.sonos import groups
 from test_player_sonos_queue import FOREIGN, entry
-from test_session_controller import make_controller, start, confirm
+# make_controller is a pytest fixture: pytest finds it through the parameter name.
+from test_session_controller import make_controller, start, confirm  # noqa: F401
 
 
 @pytest.fixture(params=[False, True], ids=['direct', 'queue'])

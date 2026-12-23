@@ -1,6 +1,5 @@
 """WEB-05d2a: staged input tuning never changes wiring or TOML."""
 import json
-from dataclasses import replace
 
 import pytest
 
@@ -8,7 +7,7 @@ from sonoscdplayer.hardware.inputs.event_engine import (
     Config, EncoderConfig, ButtonConfig,
 )
 from sonoscdplayer.hardware.inputs.input_settings import (
-    FIELDS, apply_settings, read_settings, merged_settings,
+    read_settings, merged_settings,
 )
 
 

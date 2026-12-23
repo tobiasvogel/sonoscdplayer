@@ -147,7 +147,7 @@ def test_metadata_text_fits_before_divider(cover, monkeypatch):
     assert count[2]['size'] == 9
     assert artist[0][1] + artist[2]['height'] <= count[0][1]
     assert count[0][1] + count[2]['height'] <= 59
-    for xy, value, kw in (artist, count):
+    for _position, value, kw in (artist, count):
         box = ImageDraw.Draw(Image.new('L', (128,128))).textbbox((0,0),value,font=font(kw['size'],False))
         assert box[3]-box[1] <= kw['height']
 

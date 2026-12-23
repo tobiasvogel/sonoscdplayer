@@ -3,7 +3,6 @@ import contextlib
 import io
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 import unittest
@@ -12,7 +11,7 @@ from unittest.mock import Mock, patch
 from PIL import Image
 from sonoscdplayer.hardware.displays.pins import DisplayPins, load_display_pins
 from sonoscdplayer.hardware.displays.runtime import backend_for, BackendSpec
-from sonoscdplayer.hardware.displays.ssd1351 import DisplayConfig, SSD1351
+from sonoscdplayer.hardware.displays.ssd1351 import SSD1351
 from sonoscdplayer.hardware.displays.ssd1351_backend import SSD1351Backend, master_current
 from sonoscdplayer.hardware.displays.frames import image_to_frame
 from sonoscdplayer.ui import display_service

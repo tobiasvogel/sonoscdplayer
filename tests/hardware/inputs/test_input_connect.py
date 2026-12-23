@@ -50,7 +50,7 @@ class ConnectInputTests(unittest.TestCase):
                 self.config(value)
 
     def test_toml_literal_null_is_invalid(self):
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValueError):  # tomllib.TOMLDecodeError
             self.config('speaker_select = null')
 
 

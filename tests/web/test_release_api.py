@@ -12,7 +12,6 @@ from urllib.error import HTTPError
 from sonoscdplayer.web.server import make_handler
 from sonoscdplayer.web.state import WebPreferences
 from sonoscdplayer.ui.i18n.translator import catalog
-from sonoscdplayer.web.player_client import release_payload
 from sonoscdplayer.web.dashboard_projection import public_dashboard, public_release_detail
 
 RID = '00000000-0000-4000-8000-000000000001'

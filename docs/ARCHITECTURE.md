@@ -126,6 +126,9 @@ All Python code is the package `src/sonoscdplayer/`; tests mirror it under
 - `python3 -m pytest` from the repository root runs everything; no hardware,
   network or Sonos is needed. Hardware is replaced by small fakes (a
   recording SPI transport, a simulated drive, fake speakers).
+- `ruff check .` runs the static checks of `ruff.toml` (errors and likely
+  bugs, no style rules); CI runs it next to the tests, and a coverage job
+  shows which code the tests run.
 - New tests use plain pytest style (`assert`, `pytest.mark.parametrize`).
   Tests check behaviour; a test of a default value is only kept when the
   value is a safety property (for example "off by default").

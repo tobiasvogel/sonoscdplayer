@@ -6,6 +6,10 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Development: static checks with ruff (`ruff.toml`: errors and likely
+  bugs) and a coverage report run in CI. Unused imports and variables,
+  two tests that accepted any exception and a needlessly indirect call
+  cleaned up; no change in behaviour.
 - Slow reading reacts in time: the reader steps down after 2 s without
   data or 5 s of reading below real time (before: 15 s of reading time,
   which on a nearly stalled drive took a minute and more, so Sonos still

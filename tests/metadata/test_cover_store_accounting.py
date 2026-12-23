@@ -1,5 +1,4 @@
 """Regression: disk budget counts legacy JPEGs; inventory lists managed covers only."""
-import os
 
 import pytest
 

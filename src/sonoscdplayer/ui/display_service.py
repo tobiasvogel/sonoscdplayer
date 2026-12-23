@@ -20,7 +20,7 @@ import threading
 from pathlib import Path
 import socket
 import time
-from PIL import Image, ImageOps
+from PIL import Image
 from sonoscdplayer.system.package_paths import SCREEN_IMAGES
 from sonoscdplayer.hardware.displays.frames import image_to_frame
 from sonoscdplayer.hardware.displays.runtime import backend_for

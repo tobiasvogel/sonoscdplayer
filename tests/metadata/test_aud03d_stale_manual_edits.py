@@ -3,7 +3,7 @@
 import pytest
 
 from sonoscdplayer.metadata.manual_edits import ManualEdits
-from sonoscdplayer.metadata.musicbrainz import DiscIdentity, LookupResult
+from sonoscdplayer.metadata.musicbrainz import DiscIdentity
 from sonoscdplayer.metadata.worker import MetadataWorker
 from test_metadata_worker import FakeToc, ManualExecutor
 

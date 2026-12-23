@@ -1,12 +1,11 @@
 # M4c.5a: contact email config and provider requests without real network.
-import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
 from urllib.parse import parse_qs, urlsplit
 
 from sonoscdplayer.metadata.gnudb import (hello_for_contact, valid_contact_email,
-                                           identity_from_toc, query_disc, CDDBMatch, read_entry)
+                                           identity_from_toc, query_disc)
 from sonoscdplayer.audio.table_of_contents import DiscTOC, Track
 from sonoscdplayer.metadata.worker import (gnudb_settings_from_config,
     gnudb_contact_from_config, MetadataWorker)

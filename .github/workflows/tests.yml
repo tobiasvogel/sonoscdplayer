@@ -30,3 +30,32 @@ jobs:
         run: DISPLAY_CONFIG=config/player.example.toml PYTHON=python sh tools/build_final_shutdown_hook.sh
       - name: Tests
         run: python -m pytest -p no:cacheprovider -rs
+
+  ruff:
+    # Static checks: errors and likely bugs (ruff.toml). Pinned, so a new
+    # ruff release cannot turn the build red without a change here.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: ruff
+        run: python -m pip install ruff==0.16.9 && ruff check --output-format github .
+
+  coverage:
+    # Which code the tests run (informational, never fails the build).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y fonts-dejavu-core build-essential
+      - name: Python packages
+        run: python -m pip install -r requirements.txt pytest coverage
+      - name: Tests with coverage
+        run: python -m coverage run --source=src/sonoscdplayer,tools -m pytest -p no:cacheprovider -q
+      - name: Report
+        run: python -m coverage report --sort=cover --skip-covered

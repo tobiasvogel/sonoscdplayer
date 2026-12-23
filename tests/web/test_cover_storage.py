@@ -1,7 +1,6 @@
 """WEB-07a: read-only statistics, no player RPC or names in replies."""
 import json
 from http.server import ThreadingHTTPServer
-from pathlib import Path
 import threading
 from urllib.error import HTTPError
 from urllib.request import urlopen
