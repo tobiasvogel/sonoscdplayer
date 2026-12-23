@@ -53,3 +53,6 @@ https://grabcad.com/library/fan-screw-kb5-10-1
 
 Raspberry Pi Heatsink:
 https://grabcad.com/library/black-aluminum-heatsink-for-raspberry-pi-1
+
+Spade Crimp Connector:
+https://grabcad.com/library/spade-crimp-connector-4-8mm-1
