@@ -6,6 +6,10 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Code audit (sonos package): clearer names from the project glossary
+  (e.g. SelectedPlaybackTarget, PlaybackTargetStore); the "speaker not
+  found" error no longer contains the speaker's UID. No other change in
+  behaviour.
 - Code audit (system package): clearer names from the project glossary,
   one shared function that removes speaker IDs, household IDs, addresses
   and home paths (system/private_details.py), named pin defaults on the

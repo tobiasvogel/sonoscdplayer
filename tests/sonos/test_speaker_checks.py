@@ -97,3 +97,10 @@ def test_another_group_is_not_ours(candidate):
 def test_another_uid_is_not_ours():
     with pytest.raises(RuntimeError, match='UID'):
         require_our_stream(speaker(transport='PLAYING'), 'WRONG', OUR_URL, 'PLAYING')
+
+
+def test_find_speaker_error_names_no_uid():
+    with pytest.raises(RuntimeError) as raised:
+        find_speaker(UID, discover=lambda timeout: set())
+    assert UID not in str(raised.value)
+    assert 'not found exactly once' in str(raised.value)

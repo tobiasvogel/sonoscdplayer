@@ -34,7 +34,8 @@ def find_speaker(uid: str, *, discover=None):
     speakers = measure_network('discovery', lambda: discover(timeout=5)) or set()
     matches = [speaker for speaker in speakers if speaker.uid == uid]
     if len(matches) != 1:
-        raise RuntimeError(f'speaker {uid} not found exactly once ({len(matches)} matches)')
+        # No UID in the message: it can reach logs and screens.
+        raise RuntimeError(f'selected speaker not found exactly once ({len(matches)} matches)')
     return matches[0]
 
 
