@@ -30,3 +30,4 @@ build/
 .~*.sc.lock
 *.sc.bak
 *.json.bak
+/printed parts/print-ready/programmatic_output/*
