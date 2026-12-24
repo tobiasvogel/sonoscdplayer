@@ -180,3 +180,48 @@ def test_web_endpoints(tmp_path, monkeypatch, facts):
 def test_web_unit_may_read_the_journal():
     unit = (ROOT / 'systemd/sonoscdplayer-web.service').read_text()
     assert 'SupplementaryGroups=systemd-journal' in unit
+
+
+def _real_command_printing(raw_bytes):
+    """A runner that runs a real program (printf) with the caller's options."""
+    def run(_command, **options):
+        return subprocess.run(['printf', raw_bytes], **options)
+    return run
+
+
+def test_log_download_survives_bytes_that_are_not_utf8():
+    # The journal can hold such bytes, e.g. from a speaker name in another encoding.
+    log = info.service_log(runner=_real_command_printing(r'player: caf\351 ok\n'))
+    assert log == 'player: caf\ufffd ok\n'
+
+
+def test_command_readings_survive_bytes_that_are_not_utf8():
+    assert info._run(['ignored'], runner=_real_command_printing(r'yes\377\n')) == 'yes\ufffd\n'
+
+
+def test_values_of_unexpected_type_cost_only_their_own_rows(tmp_path):
+    # A hand-edited player.toml and an unusual player reply: the page still comes.
+    player = tmp_path / 'player.toml'
+    player.write_text('display = 5\n[led_outputs]\npower_pin = "twelve"\n'
+                      '[drive_power]\nidle_spin_down_seconds = "never"\n', encoding='utf-8')
+    odd_display = tmp_path / 'odd-display.toml'
+    odd_display.write_text('[display]\ncontroller = 7\n', encoding='utf-8')
+    odd_status = {'ok': True, 'state': {'player': {'mode': 'STOPPED'},
+                                        'disc': {'mode': 'READY', 'device': 42}}}
+    readers = info.Readers(root=fake_root(tmp_path), runner=runner,
+                           connect=lambda *_a, **_k: open(os.devnull),
+                           throttled_file=tmp_path / 'root/throttled')
+    for config, status in ((player, STATUS), (odd_display, odd_status)):
+        facts = info.collect(status=status, player_config=config,
+                             interface_config=ROOT / 'config/interface.example.toml',
+                             ui_config=ROOT / 'config/ui.example.toml', readers=readers)
+        text = info.about_text(facts, Translator('de').tr)
+        assert 'Modell: Raspberry Pi 4 Model B Rev 1.5' in text
+        assert info.display_rows(facts, Translator('de').tr)
+
+
+def test_a_failing_reading_becomes_unknown():
+    def broken(*_arguments):
+        raise AttributeError('unexpected type')
+    assert info._reading_or_unknown(broken, 1, unknown={}) == {}
+    assert info._reading_or_unknown(broken) is None

@@ -6,7 +6,9 @@ import json
 import re
 import socket
 
-DEFAULT_SOCKET = '/run/sonoscdplayer/control.sock'
+from sonoscdplayer.system import config_paths
+
+DEFAULT_SOCKET = config_paths.PLAYER_CONTROL_SOCKET
 
 
 def submit_target(uid, *, members=None, socket_path=DEFAULT_SOCKET, timeout=60.0):

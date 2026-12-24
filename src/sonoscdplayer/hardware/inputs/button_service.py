@@ -28,7 +28,7 @@ from sonoscdplayer.hardware.inputs.connect_gesture import ConnectGesture
 
 from sonoscdplayer.system import config_paths
 
-DEFAULT_SOCKET = '/run/sonoscdplayer/control.sock'
+DEFAULT_SOCKET = config_paths.PLAYER_CONTROL_SOCKET
 
 # PLAY can spend up to 120 seconds prebuffering before acknowledging.
 # Response deadlines are total wall-clock bounds; no request is retried.

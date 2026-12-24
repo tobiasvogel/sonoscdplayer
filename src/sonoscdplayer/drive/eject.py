@@ -11,7 +11,8 @@ import os
 import time
 from pathlib import Path
 
-from sonoscdplayer.drive.disc_startup import CDS_DISC_OK, CDS_TRAY_OPEN, drive_media_status
+from sonoscdplayer.drive.disc_startup import (CDS_DISC_OK, CDS_DRIVE_NOT_READY, CDS_TRAY_OPEN,
+                                              drive_media_status)
 from sonoscdplayer.drive.disc_state import DiscMode, DiscStatus
 from sonoscdplayer.drive.disc_monitor import locally_idle_for_disc_io
 from sonoscdplayer.drive.drive_lock import drive_lock
@@ -21,6 +22,14 @@ from sonoscdplayer.player.state import Mode
 # Linux include/uapi/linux/cdrom.h
 CDROMEJECT = 0x5309
 CDROM_LOCKDOOR = 0x5329
+
+# A readable audio CD, or a disc that cannot be read or is still loading
+# (e.g. a DVD put in by mistake): all of them must come out with EJECT.
+EJECTABLE_DISC_MODES = frozenset((DiscMode.READY, DiscMode.UNREADABLE, DiscMode.LOADING))
+# What the drive may report right before the tray opens (not: tray open).
+EJECTABLE_MEDIA_CODES = {DiscMode.READY: (CDS_DISC_OK,),
+                         DiscMode.UNREADABLE: (CDS_DISC_OK, CDS_DRIVE_NOT_READY),
+                         DiscMode.LOADING: (CDS_DISC_OK, CDS_DRIVE_NOT_READY)}
 
 
 def eject_tray(device):
@@ -50,16 +59,20 @@ def eject_verified_idle(controller, monitor, *, identity_reader=usb_identity,
     """
     if monitor is None:
         raise RuntimeError('EJECT refused: drive monitor unavailable')
-    if (controller.state.mode not in (Mode.STOPPED, Mode.ERROR)
+    disc = controller.disc_status
+    disc_mode = disc.mode if disc is not None else None
+    # An unreadable or loading disc leaves the player without tracks (NO_DISC).
+    idle_modes = ((Mode.STOPPED, Mode.ERROR) if disc_mode == DiscMode.READY
+                  else (Mode.STOPPED, Mode.ERROR, Mode.NO_DISC))
+    if (controller.state.mode not in idle_modes
             or not locally_idle_for_disc_io(controller)):
         raise RuntimeError('EJECT refused: player is not fully idle')
 
     device = monitor.device
-    disc = controller.disc_status
     if (monitor._disconnected or monitor.identity is None
-            or disc is None or disc.mode != DiscMode.READY
+            or disc_mode not in EJECTABLE_DISC_MODES
             or disc.device != device or controller.server.device != device
-            or monitor.loaded_toc is None):
+            or (disc_mode == DiscMode.READY and monitor.loaded_toc is None)):
         raise RuntimeError('EJECT refused: drive/disc state not verified')
     exists = path_exists if path_exists is not None else lambda p: Path(p).exists()
     if not exists(device) or identity_reader(device) != monitor.identity:
@@ -69,10 +82,10 @@ def eject_verified_idle(controller, monitor, *, identity_reader=usb_identity,
         if not acquired:
             raise RuntimeError('EJECT refused: optical drive busy')
         # Revalidate within the same device lock before touching the tray.
-        if (controller.state.mode not in (Mode.STOPPED, Mode.ERROR)
+        if (controller.state.mode not in idle_modes
                 or not locally_idle_for_disc_io(controller)
                 or not exists(device) or identity_reader(device) != monitor.identity
-                or media(device) != CDS_DISC_OK):
+                or media(device) not in EJECTABLE_MEDIA_CODES[disc_mode]):
             raise RuntimeError('EJECT refused: idle/drive verification changed')
         actuate(device)
         # The command may return before the mechanism finishes moving.

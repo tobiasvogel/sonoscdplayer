@@ -82,6 +82,8 @@ fail() { printf '%s[FAIL]%s %s\n' "$RED" "$RESET" "$*" >&2; exit 1; }
 section() { printf '\n%s== %s ==%s\n' "$CYAN" "$*" "$RESET"; }
 
 [[ $EUID -eq 0 ]] || fail 'The update needs root privileges: sudo bash scripts/update.sh'
+# shellcheck source=download_check.sh
+source "$ROOT/scripts/download_check.sh"
 [[ -d "$INSTALL_ROOT" && -x "$VENV/bin/python" ]] || fail "No installation in $INSTALL_ROOT; use scripts/setup.sh"
 
 confirm() {
@@ -113,6 +115,8 @@ if [[ "$ROOT" != "$INSTALL_ROOT" ]]; then
     exit 0
   fi
   confirm 'Replace the program and update the installation now?'
+  # Before the program is replaced: can the downloads it needs be made?
+  check_downloads_possible "$ROOT/scripts/packages.lst" "$ROOT/requirements.txt" "$VENV/bin/python"
   python3 -I -B "$ROOT/tools/install_program.py" --source "$ROOT" --update --apply || fail 'Program update failed; the previous program is still in place'
   exec bash "$INSTALL_ROOT/scripts/update.sh" --after-copy --yes --color "$COLOR" "${ADD_ARGS[@]}" "${FAN_ARGS[@]}"
 fi
@@ -139,6 +143,7 @@ if [[ "$DRY_RUN" == yes ]]; then
   exit 0
 fi
 confirm 'Update the installation now?'
+check_downloads_possible "$ROOT/scripts/packages.lst" "$ROOT/requirements.txt" "$VENV/bin/python"
 
 section 'Packages'
 mapfile -t wanted < <(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$ROOT/scripts/packages.lst")

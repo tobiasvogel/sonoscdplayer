@@ -8,6 +8,12 @@ player plays or the drive sleeps, only media_removed() asks the drive status
 noticed at once. If the USB
 drive reappears under another /dev/srN, it is used again only if exactly one
 drive with the same USB identity (vendor, product, serial) is found.
+
+Without a drive at startup (USB drive not yet detected, plugged in later)
+the monitor looks for one at every idle poll and adopts it once exactly one
+drive with a USB serial number has been seen on two polls in a row. From
+then on its identity is known, so later disconnects and reconnects (e.g.
+a short power dip) go through the same rediscovery as above.
 No Sonos commands are sent from here.
 """
 from __future__ import annotations
@@ -17,8 +23,8 @@ import threading
 import time
 from pathlib import Path
 
-from sonoscdplayer.drive.disc_startup import (drive_media_status, CDS_NO_DISC, CDS_TRAY_OPEN,
-                          CDS_DRIVE_NOT_READY, CDS_DISC_OK)
+from sonoscdplayer.drive.disc_startup import (drive_media_status, optical_devices, CDS_NO_DISC,
+                          CDS_TRAY_OPEN, CDS_DRIVE_NOT_READY, CDS_DISC_OK)
 from sonoscdplayer.drive.disc_state import DiscMode, DiscStatus
 from sonoscdplayer.drive.drive_lock import drive_lock
 from sonoscdplayer.drive.usb_identity import usb_identity, recovered_device
@@ -29,6 +35,13 @@ from sonoscdplayer.player.state import Mode
 CDTEXT_RETRY_IDLE_SECONDS = 5.0
 # Attempts that did not get the drive (lock held, e.g. by the start buffer).
 CDTEXT_RETRY_ATTEMPTS = 3
+# A disc whose table of contents cannot be read (a DVD, a data CD, a badly
+# scratched CD) is tried again only after these pauses, in case the drive
+# was merely slow to get ready; then not again until the tray is opened or
+# the disc is to be read again (STOP after an error). Without this limit the
+# drive would be read every few seconds, never rest, and each attempt would
+# hold up the player for up to the TOC timeout.
+UNREADABLE_TOC_RETRY_DELAYS_SECONDS = (10.0, 30.0, 120.0)
 
 
 def locally_idle_for_disc_io(controller) -> bool:
@@ -68,7 +81,7 @@ class DiscMonitor:
     def __init__(self, device, identity, *, media=drive_media_status,
                  toc=None, path_exists=None, identity_reader=usb_identity,
                  lock=drive_lock, recover=recovered_device, on_rebind=None,
-                 cdtext=None):
+                 cdtext=None, clock=time.monotonic, find_drives=optical_devices):
         from sonoscdplayer.audio.table_of_contents import read_toc
         self.device = device
         self.identity = identity
@@ -79,6 +92,15 @@ class DiscMonitor:
         self.lock = lock
         self.recover = recover
         self.on_rebind = on_rebind
+        self.clock = clock
+        # Without a drive at startup: how to list drives, and the drive seen
+        # at the previous poll ((device, identity)), adopted when seen twice.
+        self.find_drives = find_drives
+        self._drive_seen_once = None
+        self._reported_drive_without_serial = None
+        # Failed TOC reads of the disc in the drive, and when the last failed.
+        self._unreadable_toc_failures = 0
+        self._last_unreadable_toc_failure_at = None
         self._disconnected = False
         self._disconnect_error = None
         self.loaded_toc = None
@@ -109,6 +131,22 @@ class DiscMonitor:
     def request_rescan(self):
         """Read the TOC again at the next idle poll (error recovery)."""
         self._rescan = True
+        self._forget_unreadable_toc_failures()
+
+    def _forget_unreadable_toc_failures(self):
+        """Another disc, or an explicit request: read the TOC at once again."""
+        self._unreadable_toc_failures = 0
+        self._last_unreadable_toc_failure_at = None
+
+    def _unreadable_toc_retry_due(self):
+        """True if the TOC of an unreadable disc may be read again now."""
+        failures = self._unreadable_toc_failures
+        if failures == 0 or self._last_unreadable_toc_failure_at is None:
+            return True
+        if failures > len(UNREADABLE_TOC_RETRY_DELAYS_SECONDS):
+            return False                    # wait for the tray or a STOP
+        waited = self.clock() - self._last_unreadable_toc_failure_at
+        return waited >= UNREADABLE_TOC_RETRY_DELAYS_SECONDS[failures - 1]
 
     def poll(self, controller) -> bool:
         """Apply a verified idle observation; return whether status changed.
@@ -119,6 +157,9 @@ class DiscMonitor:
         """
         if not locally_idle_for_disc_io(controller):
             return False
+
+        if self.device is None:
+            return self._adopt_first_drive(controller)
 
         if not self.path_exists(self.device):
             # A new device may appear under the same /dev/srN or a new one.
@@ -149,6 +190,9 @@ class DiscMonitor:
                     DiscMode.UNREADABLE, device=self.device,
                     error=f'media status: {type(exc).__name__}: {exc}'))
 
+            if code in (CDS_NO_DISC, CDS_TRAY_OPEN, CDS_DRIVE_NOT_READY):
+                # Out, open or loading: whatever comes next is read at once.
+                self._forget_unreadable_toc_failures()
             if code == CDS_NO_DISC:
                 return self._apply(controller, DiscStatus(DiscMode.NO_DISC, self.device))
             if code == CDS_TRAY_OPEN:
@@ -167,14 +211,24 @@ class DiscMonitor:
             if (changed is None and not rescan and current is not None
                     and current.mode == DiscMode.READY):
                 return False
+            if (changed is None and not rescan and current is not None
+                    and current.mode == DiscMode.UNREADABLE
+                    and not self._unreadable_toc_retry_due()):
+                return False
             try:
                 disc = self.read_toc(self.device)
                 if not disc.tracks:
                     raise ValueError('audio TOC has no tracks')
             except (OSError, ValueError, RuntimeError, TimeoutError) as exc:
+                self._unreadable_toc_failures += 1
+                self._last_unreadable_toc_failure_at = self.clock()
+                if self._unreadable_toc_failures > len(UNREADABLE_TOC_RETRY_DELAYS_SECONDS):
+                    print('[disc] table of contents still unreadable; not read again '
+                          'until the tray is opened or STOP is pressed', flush=True)
                 return self._apply(controller, DiscStatus(
                     DiscMode.UNREADABLE, device=self.device,
                     error=f'audio TOC: {type(exc).__name__}: {exc}'))
+            self._forget_unreadable_toc_failures()
             self.loaded_toc = disc
             self.start_cdtext(disc)
             controller.state = controller.state.disc_loaded(
@@ -191,7 +245,7 @@ class DiscMonitor:
         (False) while the reader holds the drive or the drive is not the
         verified one.
         """
-        if self._disconnected or not self.path_exists(self.device):
+        if self.device is None or self._disconnected or not self.path_exists(self.device):
             return False
         if self.identity is not None:
             try:
@@ -220,6 +274,8 @@ class DiscMonitor:
         if not locally_idle_for_disc_io(controller):
             return False
         current = controller.disc_status
+        if self.device is None:
+            return False
         if (self._disconnected or self.identity is None or
                 current is None or current.mode != DiscMode.READY or
                 current.device != self.device or not self.path_exists(self.device)):
@@ -444,8 +500,54 @@ class DiscMonitor:
         # never reuse the old disc's tracks after USB reset.
         return self._set_status(controller, DiscStatus(DiscMode.LOADING, device))
 
+    def _adopt_first_drive(self, controller):
+        """No drive yet: adopt one that appeared, if it is unique and identifiable.
+
+        Only a single optical drive with a USB serial number is adopted, and
+        only when the same drive was seen at the previous poll too (a drive
+        that is just coming up after a power dip is not touched at once).
+        """
+        try:
+            drives = tuple(self.find_drives())
+        except OSError:
+            drives = ()
+        if len(drives) != 1:
+            self._drive_seen_once = None
+            if not drives:
+                return self._set_status(controller, DiscStatus(DiscMode.NO_DRIVE))
+            return False                    # several drives: never guess one
+        device = drives[0]
+        try:
+            identity = self.identity_reader(device)
+        except (OSError, ValueError):
+            identity = None
+        if identity is None:
+            self._drive_seen_once = None
+            if self._reported_drive_without_serial != device:
+                self._reported_drive_without_serial = device
+                print('[drive] optical drive found but it has no USB serial number; '
+                      'restart the player to use it', flush=True)
+            return False
+        seen = (device, identity)
+        if self._drive_seen_once != seen:
+            self._drive_seen_once = seen    # adopt at the next poll if it stays
+            return False
+        self._drive_seen_once = None
+        try:
+            if self.on_rebind is not None:
+                self.on_rebind(device)      # power management and stream server
+        except (OSError, RuntimeError, ValueError) as exc:
+            print(f'[drive] new optical drive not adopted yet: {type(exc).__name__}: {exc}',
+                  flush=True)
+            return False
+        self.identity = identity
+        self.rebind_verified(device)
+        print(f'[drive] optical drive appeared and was adopted: {device}', flush=True)
+        return self._set_status(controller, DiscStatus(DiscMode.LOADING, device))
+
     def rebind_verified(self, device: str):
         """Only call after exact USB identity validation and safe idle checks."""
+        self._forget_unreadable_toc_failures()
         self.device = device
         self._disconnected = False
         self._disconnect_error = None

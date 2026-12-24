@@ -1,12 +1,13 @@
 """Read-only projection of the player service's status into display state."""
 import json
 import socket
+from sonoscdplayer.system import config_paths
 from sonoscdplayer.ui.screens.model import DisplayModel
 
 MAX_RESPONSE = 65536
 
 
-def read_status(path='/run/sonoscdplayer/control.sock', timeout=0.35):
+def read_status(path=config_paths.PLAYER_CONTROL_SOCKET, timeout=0.35):
     """Ask the player service for its status over the control socket."""
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
         conn.settimeout(timeout)

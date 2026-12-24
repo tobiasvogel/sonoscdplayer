@@ -25,6 +25,10 @@ IDLE_CHECK_SECONDS = 5.0  # reuse of the "nothing is playing" check
 BUSY_TRANSPORTS = frozenset({'PLAYING', 'TRANSITIONING'})
 
 
+class SelectedSpeakerPlaying(RuntimeError):
+    """A selected speaker plays something else; the volume stays as it is."""
+
+
 def parse_volume_command(command):
     """'volume +3' -> 3, 'volume -1' -> -1; None if not a volume command."""
     parts = command.split()
@@ -108,6 +112,18 @@ class VolumeControl:
 
     def _adjust_stopped(self, selection, step):
         uid, players = self._selected_players(selection)
+        try:
+            return self._adjust_stopped_players(uid, players, step)
+        except SelectedSpeakerPlaying:
+            raise                       # the speakers answered: keep them
+        except Exception:
+            # A speaker may have a new IP address (router restart, DHCP):
+            # the remembered objects would keep failing. The next press
+            # looks for the speakers again.
+            self.forget()
+            raise
+
+    def _adjust_stopped_players(self, uid, players, step):
         now = self._clock()
         if now >= self._idle_until:
             for member_uid, player in players.items():
@@ -117,7 +133,7 @@ class VolumeControl:
                              ['current_transport_state'])
                 if transport in BUSY_TRANSPORTS:
                     self._idle_until = 0.0
-                    raise RuntimeError('a selected speaker is playing; volume left unchanged')
+                    raise SelectedSpeakerPlaying('a selected speaker is playing; volume left unchanged')
             self._idle_until = now + self._idle_check_seconds
         level = None
         for member_uid, player in players.items():

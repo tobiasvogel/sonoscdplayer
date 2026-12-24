@@ -6,6 +6,53 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- The player now also notices a drive that appears after it started
+  without one (USB drive detected late at boot, plugged in later, or gone
+  for a moment during a power dip right at the start). Before, it showed
+  "no drive" until the player service was restarted. Only a single drive
+  with a USB serial number is adopted, after it was seen on two polls in a
+  row; from then on later disconnects and reconnects are handled like
+  before.
+- scripts/update.sh first checks whether it has to download packages and,
+  if so, whether the package sources and pypi.org can be reached. Without
+  internet it now stops with a clear message before anything is changed;
+  before, it failed in apt-get or pip, with a release ZIP only after the
+  program had already been replaced.
+- Display service: an unexpected error while drawing a frame or in a menu
+  action is logged (with its traceback the first time, then once a minute)
+  and costs only that frame. Before, it ended the service; after five such
+  restarts within a minute systemd gave up and the display froze with the
+  menu dead. A failing display write still restarts the service.
+- WLAN setup: an unexpected error in a setup step (for example the setup
+  page cannot open its port) now ends the setup with "could not start the
+  hotspot" and switches the hotspot off. Before, the setup could stay in
+  "preparing", "scanning" or "connecting" with the hotspot running, and a
+  new start was ignored until the player restarted.
+- EJECT also takes out a disc that cannot be read or is still loading,
+  for example a DVD or a data CD put in by mistake. Before, only a
+  readable audio CD came out with the player's button. The safety checks
+  stay: the player must be idle, the drive the verified one, and the tray
+  must report open afterwards.
+- A disc whose table of contents cannot be read (a DVD, a data CD, a badly
+  scratched CD) is no longer read every three seconds. The player tries
+  again after 10 s, 30 s and 2 min, then waits until the tray is opened or
+  STOP is pressed. Before, the drive never rested and every attempt held
+  up buttons and the web client for up to 30 s.
+- Volume buttons while stopped: after a speaker got a new IP address (for
+  example after a router restart) the buttons kept failing until the
+  player restarted or the selection changed. A failure now makes the next
+  press look for the speakers again.
+- About page: a value of an unexpected type in player.toml or in the
+  player's reply (for example a display controller that is not text) now
+  shows as unknown in its own row instead of failing the whole page.
+- About page and "Download log": a byte in the journal or in a command's
+  output that is not UTF-8 no longer makes the page or the download fail;
+  it shows as a replacement character.
+- All services and tools look for the player's control socket at
+  /run/sonoscdplayer/control.sock by default (one constant in
+  system/config_paths.py). Four programs still defaulted to an old path
+  under /tmp, so `python3 -m sonoscdplayer.player.remote status` did not
+  find the player without --socket.
 - The git commit shows again in the log, the player status and the About
   page when the installation belongs to root and the services run as
   another user (git refused such a checkout as "dubious ownership"; only

@@ -492,7 +492,7 @@ def run(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--host', default='0.0.0.0')
     parser.add_argument('--port', type=int, default=8081)
-    parser.add_argument('--socket', default='/run/sonoscdplayer/control.sock')
+    parser.add_argument('--socket', default=config_paths.PLAYER_CONTROL_SOCKET)
     parser.add_argument('--state-dir', default=os.environ.get('STATE_DIRECTORY', '/var/lib/sonoscdplayer'))
     args = parser.parse_args(argv)
     if not 1 <= args.port <= 65535:

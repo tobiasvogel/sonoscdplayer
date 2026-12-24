@@ -149,11 +149,24 @@ def plan_track_change(status, target, direction):
     return None
 
 
-def plan_eject(status):
-    """Permit candidate EJECT only for a known locally idle and ready disc.
+# Disc states in which EJECT may open the tray: a readable audio CD, and a
+# disc that cannot be read or is still loading (a DVD or data CD put in by
+# mistake must come out with the player's own button too).
+EJECTABLE_DISC_MODES = frozenset(('READY', 'UNREADABLE', 'LOADING'))
+# Player modes that go with them: an unreadable or loading disc leaves the
+# player in NO_DISC, since there are no tracks to play.
+EJECT_PLAYER_MODES = {'READY': ('STOPPED', 'ERROR'),
+                      'UNREADABLE': ('STOPPED', 'ERROR', 'NO_DISC'),
+                      'LOADING': ('STOPPED', 'ERROR', 'NO_DISC')}
 
-    The player independently revalidates drive identity, lock, reader,
-    media state and the physical eject boundary. No Sonos target is needed.
+
+def plan_eject(status):
+    """Permit candidate EJECT only for a locally idle player with a disc inside.
+
+    The disc may be a readable audio CD or one that cannot be read or is
+    still loading. The player independently revalidates drive identity,
+    lock, reader, media state and the physical eject boundary. No Sonos
+    target is needed.
     """
     if not isinstance(status, dict) or status.get('ok') is not True:
         return None
@@ -164,10 +177,11 @@ def plan_eject(status):
         state.get('player'), state.get('sonos'), state.get('stream'), state.get('disc'))
     if not all(isinstance(x, dict) for x in (player, sonos, stream, disc)):
         return None
-    if (player.get('mode') not in ('STOPPED', 'ERROR')
+    disc_mode = disc.get('mode')
+    if (disc_mode not in EJECTABLE_DISC_MODES
+            or player.get('mode') not in EJECT_PLAYER_MODES[disc_mode]
             or sonos.get('owned') is not False
             or type(sonos.get('group_cleanup_pending')) is not bool
-            or stream.get('active') is not False
-            or disc.get('mode') != 'READY'):
+            or stream.get('active') is not False):
         return None
     return 'eject'

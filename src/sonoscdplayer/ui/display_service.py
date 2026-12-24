@@ -21,13 +21,14 @@ from pathlib import Path
 import socket
 import time
 from PIL import Image
+from sonoscdplayer.system import config_paths
 from sonoscdplayer.system.package_paths import SCREEN_IMAGES
 from sonoscdplayer.hardware.displays.frames import image_to_frame
 from sonoscdplayer.hardware.displays.runtime import backend_for
 from sonoscdplayer.hardware.displays.pins import load_display_pins, DisplayPins
 from sonoscdplayer.hardware.displays.ambient_contrast import OLEDAmbientConfig, OLEDContrastControl
 
-DEFAULT_SOCKET = '/tmp/sonoscdplayer-control.sock'
+DEFAULT_SOCKET = config_paths.PLAYER_CONTROL_SOCKET
 DEFAULT_LOGO = SCREEN_IMAGES / 'start_screen.png'
 SHUTDOWN_PRESERVE_MARKER = Path('/run/sonoscdplayer-oled-shutdown-preserve')
 
@@ -352,6 +353,38 @@ def selected_status_frame(state, *, menu=None, ui_modern=False,
         state, cover_mode=cover_mode, language=language, color=color, use_antialiasing=use_antialiasing)
 
 
+class DisplayHardwareFailure(OSError):
+    """Writing to the display failed (after the optional recovery): end the service.
+
+    systemd restarts it, which reinitializes the display. Every other error
+    in a frame only costs that frame (see FrameFailureLog).
+    """
+
+
+class FrameFailureLog:
+    """Log failed frames without flooding the journal: the first one with its
+    traceback, then at most one line a minute with the count."""
+    REPEAT_SECONDS = 60.0
+
+    def __init__(self, log=print):
+        self.log = log
+        self.count = 0
+        self.last_logged_at = None
+
+    def report(self, exc, now):
+        import traceback
+        self.count += 1
+        if self.last_logged_at is None:
+            self.log(json.dumps({'frame_failed': type(exc).__name__, 'error': str(exc)[:200]}),
+                     flush=True)
+            self.log(traceback.format_exc().rstrip(), flush=True)
+            self.last_logged_at = now
+        elif now - self.last_logged_at >= self.REPEAT_SECONDS:
+            self.log(json.dumps({'frame_failed': type(exc).__name__, 'count': self.count}),
+                     flush=True)
+            self.last_logged_at = now
+
+
 class StatusHold:
     """Keep last good snapshot briefly across a temporary local socket failure."""
     def __init__(self, grace_seconds=4.0):
@@ -465,7 +498,6 @@ def main(argv=None):
     language = ui_state.language(available_languages()) or ui_config.language
     if args.gpio != args.execute: p.error('--gpio and --execute must be given together')
     try:
-        from sonoscdplayer.system import config_paths
         display_path = args.display_config or config_paths.player_config()
         if args.display_config is None and not display_path.exists() and not args.execute:
             display_pins = DisplayPins()  # offline preview without a configured device
@@ -564,9 +596,9 @@ def main(argv=None):
         try:
             driver.show(frame)
             last_frame = frame
-        except OSError:
+        except OSError as exc:
             if recovery is None or not recovery.run(driver, frame, contrast=last_contrast):
-                raise
+                raise DisplayHardwareFailure(f'display write failed: {exc}') from exc
             last_frame = frame
 
     def adjust_contrast(value):
@@ -574,10 +606,10 @@ def main(argv=None):
             return
         try:
             driver.set_contrast(value)
-        except OSError:
+        except OSError as exc:
             if recovery is None or last_frame is None or not recovery.run(
                     driver, last_frame, contrast=value):
-                raise
+                raise DisplayHardwareFailure(f'display contrast failed: {exc}') from exc
 
     def set_panel(on):
         """Standby: switch the panel off or on (RAM and contrast are kept)."""
@@ -676,121 +708,131 @@ def main(argv=None):
                     preserve=preserve_display_on_exit(args.preserve_display_on_exit)))
         if ready_state is not None:
             hold.success(ready_state,time.monotonic())
+        frame_failures = FrameFailureLog()
+        menu_quick = False
         with receiver_context as ui_events:
             while end is None or time.monotonic()<end:
-                if snapshot_wanted.is_set():
-                    snapshot_wanted.clear()
-                    save_snapshot(shown_frame, args.snapshot or Path(args.socket).parent / 'display.png',
-                                  dark=panel_dark)
-                if menu is not None and time.monotonic() >= next_language_check_at:
-                    # Never interpret a state-file change as a menu button press.
-                    # Poll at most once a second; no player or drive RPC.
-                    next_language_check_at = time.monotonic() + 1.0
-                    refresh_saved_language(menu, ui_state)
-                menu_quick = False
-                if menu is not None:
-                    menu.poll()
-                    handled = False
-                    for _ in range(16):
-                        received = ui_events.receive()
-                        if received is None:
-                            break
-                        if standby.key(*received[:2]):
-                            continue  # this key press only wakes the display
-                        handled = menu.event(*received) or handled
-                    menu_quick = (getattr(menu, 'active', False) is True
-                                  or getattr(menu, 'power_menu', False) is True)
-                    if handled and menu_quick:
-                        # Show the menu's answer to the turn/press at once; the
-                        # status request below can take up to its timeout while
-                        # the player is busy (e.g. waking the drive).
-                        try:
-                            # Same priorities as below (drive notices first),
-                            # with the last known player status.
-                            quick=(render_status(
-                                       hold.last_state, menu=menu, ui_modern=args.ui_modern,
-                                       cover_mode=cover_mode, language=menu.language)
-                                   if hold.last_state is not None else render_menu())
-                        except (ValueError, TypeError, KeyError):
-                            quick=render_menu()
-                        if frame_content(quick)!=previous:
-                            write_frame(quick)
-                            previous=frame_content(quick)
-                if ambient is not None:
-                    new_contrast=ambient.tick(time.monotonic()*1000)
-                    if new_contrast != last_contrast:
-                        adjust_contrast(new_contrast)
-                        print(json.dumps({'oled_contrast':new_contrast,'mode':'ambient','hardware':args.execute}),flush=True)
-                        last_contrast=new_contrast
                 try:
-                    if ready_state is not None:
-                        state=hold.success(ready_state, time.monotonic())
-                    elif (menu_quick and hold.last_state is not None
-                          and time.monotonic() < next_status_at):
-                        # Menu open: answer the encoder quickly, but ask the
-                        # player only every --refresh-ms.
-                        state=hold.last_state
-                    else:
-                        next_status_at=time.monotonic()+args.refresh_ms/1000
-                        state=hold.success(request_status(args.socket), time.monotonic())
-                    ready_state=None
-                    if menu is not None and hasattr(menu, 'player_status'):
-                        menu.player_status(state)
-                    elif menu is not None and hasattr(menu, 'player_mode'):
-                        menu.player_mode = (state.get('player') or {}).get('mode')
-                    frame=render_status(
-                        state, menu=menu, ui_modern=args.ui_modern,
-                        cover_mode=cover_mode,
-                        language=(menu.language if menu is not None else language))
-                    label={'screen':'status','mode':(state.get('player') or {}).get('mode'),'hardware':args.execute}
-                except (OSError,ValueError,TimeoutError,TypeError) as exc:
-                    # The player_service socket is single-threaded. While PLAY waits
-                    # for initial PCM, status requests can queue for up to 45s.
-                    # Keep a previously validated screen temporarily on socket
-                    # congestion, but not on missing/refused/unauthorized service.
-                    busy = isinstance(exc, (BlockingIOError, TimeoutError, socket.timeout))
-                    state=hold.failure(time.monotonic(), 50.0 if busy else None)
-                    # A rendering/validation exception must never be fed
-                    # back through the same renderer via StatusHold: the
-                    # previously cached state may itself be invalid.
-                    if busy and state is not None:
-                        try:
-                            frame=render_status(
-                                state, menu=menu, ui_modern=args.ui_modern,
-                                cover_mode=cover_mode, cached=True,
-                                language=(menu.language if menu is not None else language))
-                            label={'screen':'status_cached','mode':(state.get('player') or {}).get('mode'),'hardware':args.execute}
-                        except (ValueError, TypeError, KeyError):
-                            frame=render_notice('status.invalid_player_status', severity='error',
-                                               language=(menu.language if menu is not None else language))
-                            label={'screen':'status_invalid','hardware':args.execute}
-                    else:
-                        # Menu input is still processed while the player service is
-                        # down, so an open menu must stay visible instead of being
-                        # replaced by the error screen (it is the Wi-Fi fallback).
-                        frame=(render_menu() if menu is not None and menu.active
-                               else render_notice('status.player_offline', severity='error',
-                                                 language=(menu.language if menu is not None else language)))
-                        label={'screen':'status_unavailable','error':type(exc).__name__,'hardware':args.execute}
-                dark = standby.follow(state if label.get('screen') == 'status' else None,
-                                      keep_on=display_must_stay_on(menu))
-                current=frame_content(frame)
-                if dark != panel_dark:
-                    if not dark:
-                        # Draw the current picture first, then switch on.
+                    if snapshot_wanted.is_set():
+                        snapshot_wanted.clear()
+                        save_snapshot(shown_frame, args.snapshot or Path(args.socket).parent / 'display.png',
+                                      dark=panel_dark)
+                    if menu is not None and time.monotonic() >= next_language_check_at:
+                        # Never interpret a state-file change as a menu button press.
+                        # Poll at most once a second; no player or drive RPC.
+                        next_language_check_at = time.monotonic() + 1.0
+                        refresh_saved_language(menu, ui_state)
+                    menu_quick = False
+                    if menu is not None:
+                        menu.poll()
+                        handled = False
+                        for _ in range(16):
+                            received = ui_events.receive()
+                            if received is None:
+                                break
+                            if standby.key(*received[:2]):
+                                continue  # this key press only wakes the display
+                            handled = menu.event(*received) or handled
+                        menu_quick = (getattr(menu, 'active', False) is True
+                                      or getattr(menu, 'power_menu', False) is True)
+                        if handled and menu_quick:
+                            # Show the menu's answer to the turn/press at once; the
+                            # status request below can take up to its timeout while
+                            # the player is busy (e.g. waking the drive).
+                            try:
+                                # Same priorities as below (drive notices first),
+                                # with the last known player status.
+                                quick=(render_status(
+                                           hold.last_state, menu=menu, ui_modern=args.ui_modern,
+                                           cover_mode=cover_mode, language=menu.language)
+                                       if hold.last_state is not None else render_menu())
+                            except (ValueError, TypeError, KeyError):
+                                quick=render_menu()
+                            if frame_content(quick)!=previous:
+                                write_frame(quick)
+                                previous=frame_content(quick)
+                    if ambient is not None:
+                        new_contrast=ambient.tick(time.monotonic()*1000)
+                        if new_contrast != last_contrast:
+                            adjust_contrast(new_contrast)
+                            print(json.dumps({'oled_contrast':new_contrast,'mode':'ambient','hardware':args.execute}),flush=True)
+                            last_contrast=new_contrast
+                    try:
+                        if ready_state is not None:
+                            state=hold.success(ready_state, time.monotonic())
+                        elif (menu_quick and hold.last_state is not None
+                              and time.monotonic() < next_status_at):
+                            # Menu open: answer the encoder quickly, but ask the
+                            # player only every --refresh-ms.
+                            state=hold.last_state
+                        else:
+                            next_status_at=time.monotonic()+args.refresh_ms/1000
+                            state=hold.success(request_status(args.socket), time.monotonic())
+                        ready_state=None
+                        if menu is not None and hasattr(menu, 'player_status'):
+                            menu.player_status(state)
+                        elif menu is not None and hasattr(menu, 'player_mode'):
+                            menu.player_mode = (state.get('player') or {}).get('mode')
+                        frame=render_status(
+                            state, menu=menu, ui_modern=args.ui_modern,
+                            cover_mode=cover_mode,
+                            language=(menu.language if menu is not None else language))
+                        label={'screen':'status','mode':(state.get('player') or {}).get('mode'),'hardware':args.execute}
+                    except (OSError,ValueError,TimeoutError,TypeError) as exc:
+                        # The player_service socket is single-threaded. While PLAY waits
+                        # for initial PCM, status requests can queue for up to 45s.
+                        # Keep a previously validated screen temporarily on socket
+                        # congestion, but not on missing/refused/unauthorized service.
+                        busy = isinstance(exc, (BlockingIOError, TimeoutError, socket.timeout))
+                        state=hold.failure(time.monotonic(), 50.0 if busy else None)
+                        # A rendering/validation exception must never be fed
+                        # back through the same renderer via StatusHold: the
+                        # previously cached state may itself be invalid.
+                        if busy and state is not None:
+                            try:
+                                frame=render_status(
+                                    state, menu=menu, ui_modern=args.ui_modern,
+                                    cover_mode=cover_mode, cached=True,
+                                    language=(menu.language if menu is not None else language))
+                                label={'screen':'status_cached','mode':(state.get('player') or {}).get('mode'),'hardware':args.execute}
+                            except (ValueError, TypeError, KeyError):
+                                frame=render_notice('status.invalid_player_status', severity='error',
+                                                   language=(menu.language if menu is not None else language))
+                                label={'screen':'status_invalid','hardware':args.execute}
+                        else:
+                            # Menu input is still processed while the player service is
+                            # down, so an open menu must stay visible instead of being
+                            # replaced by the error screen (it is the Wi-Fi fallback).
+                            frame=(render_menu() if menu is not None and menu.active
+                                   else render_notice('status.player_offline', severity='error',
+                                                     language=(menu.language if menu is not None else language)))
+                            label={'screen':'status_unavailable','error':type(exc).__name__,'hardware':args.execute}
+                    dark = standby.follow(state if label.get('screen') == 'status' else None,
+                                          keep_on=display_must_stay_on(menu))
+                    current=frame_content(frame)
+                    if dark != panel_dark:
+                        if not dark:
+                            # Draw the current picture first, then switch on.
+                            write_frame(frame)
+                            previous=current
+                        set_panel(not dark)
+                        panel_dark=dark
+                        print(json.dumps({'standby': dark, 'hardware': args.execute}), flush=True)
+                    if not dark and current!=previous:
                         write_frame(frame)
+                        # Scrolling text redraws several times a second; log
+                        # only when the kind of screen or the mode changes.
+                        if label!=previous_label:
+                            print(json.dumps(label,ensure_ascii=False),flush=True)
+                            previous_label=label
                         previous=current
-                    set_panel(not dark)
-                    panel_dark=dark
-                    print(json.dumps({'standby': dark, 'hardware': args.execute}), flush=True)
-                if not dark and current!=previous:
-                    write_frame(frame)
-                    # Scrolling text redraws several times a second; log
-                    # only when the kind of screen or the mode changes.
-                    if label!=previous_label:
-                        print(json.dumps(label,ensure_ascii=False),flush=True)
-                        previous_label=label
-                    previous=current
+                except DisplayHardwareFailure:
+                    raise                       # systemd restarts the service
+                except Exception as exc:
+                    # One frame failed (drawing, a menu action): keep the
+                    # service and the menu alive, keep the last picture.
+                    frame_failures.report(exc, time.monotonic())
+                    menu_quick = False
                 delay=(MENU_FRAME_SECONDS if menu_quick else args.refresh_ms/1000 if panel_dark
                        else frame_delay(args.refresh_ms/1000))
                 time.sleep(delay if end is None else min(delay,max(0,end-time.monotonic())))

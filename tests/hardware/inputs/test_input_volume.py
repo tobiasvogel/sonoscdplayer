@@ -190,6 +190,37 @@ class PlayerVolumeGateTests(unittest.TestCase):
         control.adjust(controller, FakeSelection('B'), 1)
         self.assertEqual(calls, [('A',), ('B',)])
 
+    def test_unreachable_speaker_is_looked_for_again_at_the_next_press(self):
+        # A new IP address after a router restart: the remembered speaker
+        # object keeps failing; the next press must discover it again.
+        old, new = FakeSpeaker('A'), FakeSpeaker('A', 40)
+
+        def unreachable(_step):
+            raise OSError('No route to host')
+        old.set_relative_volume = unreachable
+        answers = [{'A': old}, {'A': new}]
+        calls = []
+
+        def find_many(uids):
+            calls.append(uids)
+            return answers.pop(0)
+        control = VolumeControl(find_many=find_many, clock=lambda: 0.0)
+        controller = FakeController(Mode.STOPPED, owned=False)
+        with self.assertRaises(OSError):
+            control.adjust(controller, FakeSelection('A'), 1)
+        self.assertEqual(control.adjust(controller, FakeSelection('A'), 1), 41)
+        self.assertEqual(calls, [('A',), ('A',)])
+
+    def test_playing_speaker_keeps_the_found_speakers(self):
+        # Refusing because a speaker plays is an answer, not a lost speaker.
+        a = FakeSpeaker('A', transport='PLAYING')
+        control, calls = self.stopped([a])
+        controller = FakeController(Mode.STOPPED, owned=False)
+        for _ in range(2):
+            with self.assertRaises(RuntimeError):
+                control.adjust(controller, FakeSelection('A'), 1)
+        self.assertEqual(calls, [('A',)])
+
 
 class PlayerVolumeRpcTests(unittest.TestCase):
     def test_reply_contains_level(self):

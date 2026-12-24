@@ -48,7 +48,9 @@ def _read(path, default=None):
 
 def _run(command, runner=subprocess.run):
     try:
-        result = runner(command, capture_output=True, text=True, timeout=COMMAND_SECONDS)
+        # errors='replace': one byte that is not UTF-8 must not lose the whole reading.
+        result = runner(command, capture_output=True, text=True, errors='replace',
+                        timeout=COMMAND_SECONDS)
     except (OSError, subprocess.SubprocessError):
         return None
     return result.stdout if result.returncode == 0 else None
@@ -223,7 +225,8 @@ def pin_summary(player, interface):
     """Short pin lists, e.g. {'display': 'DC 22, RST 27, BL 9', 'buttons': '14, 15, ...'}."""
     display = player.get('display', {}) if isinstance(player.get('display'), dict) else {}
     summary = {}
-    if display.get('controller', 'ssd1327').startswith('hd44780_'):
+    controller = display.get('controller', 'ssd1327')
+    if isinstance(controller, str) and controller.startswith('hd44780_'):
         address = display.get('i2c_address', 0x27)
         summary['display'] = (f'I2C {display.get("i2c_bus", 1)}, '
                               + (f'0x{address:02X}' if type(address) is int else '?'))
@@ -285,6 +288,18 @@ def player_facts(status):
             'sonos_transport': sonos.get('transport')}
 
 
+def _reading_or_unknown(read, *arguments, unknown=None):
+    """``read(*arguments)``, or ``unknown`` if it fails for any reason.
+
+    The configuration files and the player's reply come from outside; a
+    value of an unexpected type must cost only its own row, never the page.
+    """
+    try:
+        return read(*arguments)
+    except Exception:
+        return unknown
+
+
 @dataclass
 class Readers:
     """Where the readings come from; tests replace them."""
@@ -304,7 +319,7 @@ def collect(*, status=None, player_config=None, interface_config=None, ui_config
     player = _toml(player_config or config_paths.player_config())
     interface = _toml(interface_config or config_paths.interface_config())
     ui = _toml(ui_config or config_paths.ui_config())
-    facts_player = player_facts(status)
+    facts_player = _reading_or_unknown(player_facts, status)
     version = version_info()
     return {
         'collected': time.strftime('%Y-%m-%d %H:%M:%S %Z'),
@@ -324,10 +339,11 @@ def collect(*, status=None, player_config=None, interface_config=None, ui_config
             'python': platform.python_version(),
             'services': service_states(readers.runner),
         },
-        'drive': drive(facts_player.get('disc_device') if facts_player else None, root),
+        'drive': _reading_or_unknown(
+            drive, facts_player.get('disc_device') if facts_player else None, root),
         'player': facts_player,
-        'configuration': configuration(player, ui),
-        'pins': pin_summary(player, interface),
+        'configuration': _reading_or_unknown(configuration, player, ui, unknown={}),
+        'pins': _reading_or_unknown(pin_summary, player, interface, unknown={}),
     }
 
 
@@ -498,7 +514,9 @@ def service_log(lines=LOG_LINES, runner=subprocess.run):
     for unit in SERVICES:
         command += ['--unit', unit]
     try:
-        result = runner(command, capture_output=True, text=True, timeout=10)
+        # The journal can hold bytes that are not UTF-8 (e.g. from a speaker
+        # name); they become U+FFFD instead of failing the whole download.
+        result = runner(command, capture_output=True, text=True, errors='replace', timeout=10)
     except (OSError, subprocess.SubprocessError):
         return None
     if result.returncode != 0 or not result.stdout.strip() or result.stdout.startswith('-- No entries'):

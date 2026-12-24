@@ -1156,7 +1156,7 @@ def run(argv=None):
     ap.add_argument('--device', default='auto')
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--config', default=str(config_paths.player_config()))
-    ap.add_argument('--socket', default='/tmp/sonoscdplayer-control.sock')
+    ap.add_argument('--socket', default=config_paths.PLAYER_CONTROL_SOCKET)
     ap.add_argument('--state-dir', default=str(default_state_dir()),
                     help='where the last speaker selection is remembered '
                          '(default: $STATE_DIRECTORY or /var/lib/sonoscdplayer)')
@@ -1281,29 +1281,30 @@ def run(argv=None):
         except (OSError, ValueError) as exc:
             print(f'[metadata] disabled: {type(exc).__name__}', flush=True)
 
-        # Prepare the manager for a present drive even with an empty tray.
-        # Defer motor commands until a verified audio TOC is available.
-        if disc_status.device is not None:
-            power = DrivePowerManager(device, load_config(conf))
-            if toc is not None:
-                power.start()
+        # Prepare the manager even with an empty tray or without a drive (it
+        # is moved to the drive when one appears, see on_verified_rebind).
+        # Motor commands wait until a verified audio TOC is available.
+        power = DrivePowerManager(device, load_config(conf))
+        if toc is not None:
+            power.start()
         print(f'[disc] service ready; disc={disc_status.mode.value}; '
               'no Sonos action until explicit PLAY', flush=True)
         def on_verified_rebind(new_device):
-            # Same original USB serial, validated by DiscMonitor; only idle.
+            # Same original USB serial, or the first drive that appeared after
+            # a start without one; validated by DiscMonitor; only idle.
             if power is not None:
                 power.rebind_device(new_device,
                                     reader_active=ctrl.server.reader_active())
             ctrl.server.device = new_device
             print(f'[drive] verified USB identity rebind: {new_device}', flush=True)
 
-        monitor = (DiscMonitor(disc_status.device, identity,
-                               on_rebind=on_verified_rebind, cdtext=cdtext_reader)
-                   if disc_status.device is not None else None)
-        if monitor is not None:
-            monitor.loaded_toc = toc  # verified startup TOC, never stale
-            if toc is not None:
-                monitor.start_cdtext(toc)
+        # Also without a drive: the monitor then adopts the first drive that
+        # appears (USB drive detected late or plugged in after the start).
+        monitor = DiscMonitor(disc_status.device, identity,
+                              on_rebind=on_verified_rebind, cdtext=cdtext_reader)
+        monitor.loaded_toc = toc  # verified startup TOC, never stale
+        if toc is not None:
+            monitor.start_cdtext(toc)
         ctrl.group_store = PlaybackGroupStore(ns.state_dir)
         serve(ctrl, ns.socket, power=power, drive_id=identity,
               drive_toc=toc, disc_monitor=monitor,

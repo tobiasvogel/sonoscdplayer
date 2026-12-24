@@ -18,6 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import secrets
 import threading
+import traceback
 import time
 
 from sonoscdplayer.network_setup.nm import NmError, valid_password, valid_ssid
@@ -218,10 +219,32 @@ class SetupSession:
             worker.join(timeout)
 
     def _spawn(self, target, *args):
-        worker = threading.Thread(target=target, args=args, name='netsetup', daemon=True)
+        worker = threading.Thread(target=self._run_guarded, args=(target, *args),
+                                  name='netsetup', daemon=True)
         with self._lock:
             self._worker = worker
             worker.start()
+
+    def _run_guarded(self, target, *args):
+        """Run one worker step; any error it did not expect ends the setup cleanly.
+
+        The steps handle NetworkManager errors themselves. Anything else (for
+        example the setup web page cannot open its port) would otherwise leave
+        the setup in "preparing", "scanning" or "connecting" for good, with the
+        hotspot running and a new start ignored.
+        """
+        try:
+            target(*args)
+        except Exception as exc:
+            self._log(f'[netsetup] setup failed: {type(exc).__name__}: {exc}')
+            self._log(traceback.format_exc().rstrip())
+            generation = args[0] if args and type(args[0]) is int else None
+            if generation is not None:
+                self._failed(generation, 'hotspot_failed')
+            try:
+                self._teardown(None)
+            except Exception as cleanup:
+                self._log(f'[netsetup] cleanup failed: {type(cleanup).__name__}')
 
     def _current(self, generation):
         with self._lock:

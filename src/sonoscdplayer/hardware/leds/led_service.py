@@ -241,7 +241,7 @@ def main(argv=None):
     """Command line of the LED service (sonoscdplayer-led.service)."""
     parser = argparse.ArgumentParser(description='Read-only LED PWM monitor (configurable BCM12/13 mapping). Dry-run by default.')
     parser.add_argument('--config', default=str(config_paths.player_config()))
-    parser.add_argument('--socket', default='/tmp/sonoscdplayer-control.sock')
+    parser.add_argument('--socket', default=config_paths.PLAYER_CONTROL_SOCKET)
     parser.add_argument('--gpio', action='store_true', help='explicitly enable GPIO backend')
     parser.add_argument('--execute', action='store_true', help='required with --gpio for real output')
     parser.add_argument('--seconds', type=float, default=10.0, help='0 for continuous; default 10s')

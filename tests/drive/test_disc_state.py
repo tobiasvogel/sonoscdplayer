@@ -137,11 +137,15 @@ class DiscStateTests(unittest.TestCase):
                                              '--socket', str(socket_path),
                                              '--state-dir', temp])
             self.assertEqual(result, 0)
-            power.assert_not_called()
+            # The manager exists (it is moved to a drive that appears later),
+            # but no motor command is sent without a drive and a verified TOC.
+            power.return_value.start.assert_not_called()
             self.assertEqual(len(observed), 1)
             _, _, kwargs, snapshot = observed[0]
-            self.assertIsNone(kwargs['power'])
+            self.assertIs(kwargs['power'], power.return_value)
             self.assertIsNone(kwargs['drive_toc'])
+            # A monitor without a drive watches for one to appear.
+            self.assertIsNone(kwargs['disc_monitor'].device)
             self.assertEqual(snapshot['disc']['mode'], 'NO_DRIVE')
             self.assertEqual(snapshot['player']['track_count'], 0)
             self.assertFalse(snapshot['stream']['active'])

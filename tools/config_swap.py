@@ -29,6 +29,7 @@ import tomllib
 from pathlib import Path
 
 MAX_BYTES = 1024 * 1024
+# Same as config_paths.PLAYER_CONTROL_SOCKET; this tool also runs without src/ on the path.
 DEFAULT_SOCKET = '/run/sonoscdplayer/control.sock'
 DEFAULT_SERVICE = 'sonoscdplayer-player.service'
 IDLE_MODES = frozenset({'NO_DISC', 'STOPPED', 'ERROR'})

@@ -9,6 +9,8 @@ import json
 import socket
 import sys
 
+from sonoscdplayer.system import config_paths
+
 
 def request(path, command, *, uid=None, force=False, response_timeout=120):
     """Send ``command`` to the service's socket at ``path``; return the reply dict."""
@@ -36,7 +38,7 @@ def request(path, command, *, uid=None, force=False, response_timeout=120):
 def run(argv=None):
     """Command line: send the command, print the JSON reply, exit 0 if ok."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--socket', default='/tmp/sonoscdplayer-control.sock')
+    parser.add_argument('--socket', default=config_paths.PLAYER_CONTROL_SOCKET)
     parser.add_argument('--response-timeout', type=float, default=120,
                         help='seconds to wait for a command response (default: 120)')
     parser.add_argument('--uid', help='Sonos target UID (PLAY, live status or forced STOP)')
