@@ -10,7 +10,7 @@ from sonoscdplayer.sonos import groups
 from sonoscdplayer.player.controller import Controller
 from sonoscdplayer.player.state import PlayerState, Mode
 from sonoscdplayer.player.service import handle_command
-from sonoscdplayer.sonos.target_selection import SelectedTarget
+from sonoscdplayer.sonos.target_selection import SelectedPlaybackTarget
 from sonoscdplayer.sonos.groups import (
     release,
     unresolved_members,
@@ -146,7 +146,7 @@ class LifecycleTests(unittest.TestCase):
 
     def test_selection_keeps_the_playing_coordinator(self):
         self.start()
-        selection = SelectedTarget(verify=lambda uid: None,
+        selection = SelectedPlaybackTarget(verify=lambda uid: None,
                                    find_many=lambda uids: {u: self.topo.devices[u] for u in uids})
         selection.set(self.player, 'B', ['A', 'C'])      # menu order put B first
         self.assertEqual(selection.speakers(), ['A', 'B', 'C'])
@@ -562,7 +562,7 @@ class StagedGroupTests(unittest.TestCase):
         member=StagingSpeaker('B')
         member._group=NS(coordinator=member,members=(member,))
         checked=[]
-        sel=SelectedTarget(verify=lambda uid:checked.append(uid),
+        sel=SelectedPlaybackTarget(verify=lambda uid:checked.append(uid),
                            find_many=lambda uids:{'B':member})
         reply=handle_command(FakeController(),{'command':'set-target','uid':'A','members':['B']},sel)
         self.assertTrue(reply['ok'],reply)
@@ -572,7 +572,7 @@ class StagedGroupTests(unittest.TestCase):
         self.assertEqual(member.unjoins,0)
 
     def test_play_with_members_is_forbidden(self):
-        sel=SelectedTarget(verify=lambda uid:True)
+        sel=SelectedPlaybackTarget(verify=lambda uid:True)
         reply=handle_command(FakeController(),{'command':'play','uid':'A','members':['B']},sel)
         self.assertFalse(reply['ok'])
         self.assertIsNone(sel.coordinator_uid())
@@ -582,7 +582,7 @@ class StagedGroupTests(unittest.TestCase):
         coord=StagingSpeaker('Z')
         coord.transport='PLAYING'
         member._group=NS(coordinator=coord,members=(coord,member))
-        sel=SelectedTarget(verify=lambda uid:True,find_many=lambda uids:{'B':member})
+        sel=SelectedPlaybackTarget(verify=lambda uid:True,find_many=lambda uids:{'B':member})
         reply=handle_command(FakeController(),{'command':'set-target','uid':'A','members':['B']},sel)
         self.assertFalse(reply['ok'])
         self.assertIsNone(sel.coordinator_uid())
@@ -595,7 +595,7 @@ class StagedGroupTests(unittest.TestCase):
                 coord=StagingSpeaker('Z')
                 coord.transport=transport
                 member._group=NS(coordinator=coord,members=(coord,member))
-                sel=SelectedTarget(verify=lambda uid:True,find_many=lambda uids:{'B':member})
+                sel=SelectedPlaybackTarget(verify=lambda uid:True,find_many=lambda uids:{'B':member})
                 reply=handle_command(FakeController(),{'command':'set-target','uid':'A','members':['B']},sel)
                 self.assertTrue(reply['ok'])
                 self.assertEqual(member.unjoins,1)

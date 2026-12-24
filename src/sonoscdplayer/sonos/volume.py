@@ -55,12 +55,12 @@ def _group_relative(coordinator, step):
     if setter is not None:
         return int(setter(step))
     # Older SoCo without group volume: change each member relatively.
-    level = None
+    volume = None
     for member in visible_members(group):
         new = _relative(member, step)
         if member.uid == coordinator.uid:
-            level = new
-    return level if level is not None else int(coordinator.volume)
+            volume = new
+    return volume if volume is not None else int(coordinator.volume)
 
 
 class VolumeControl:
@@ -71,7 +71,7 @@ class VolumeControl:
         self._find_many = find_many
         self._clock = clock
         self._idle_check_seconds = idle_check_seconds
-        self._players_key = None
+        self._found_players_selection = None
         self._players = None
         self._idle_until = 0.0
 
@@ -102,11 +102,11 @@ class VolumeControl:
         if uid is None:
             raise ValueError('no confirmed target')
         uids = (uid, *selection.member_uids())
-        if uids != self._players_key:
+        if uids != self._found_players_selection:
             found = self._find_many(uids)
             if set(found) != set(uids):
                 raise RuntimeError('selected speakers not discovered')
-            self._players_key, self._players = uids, found
+            self._found_players_selection, self._players = uids, found
             self._idle_until = 0.0
         return uid, self._players
 
@@ -135,15 +135,15 @@ class VolumeControl:
                     self._idle_until = 0.0
                     raise SelectedSpeakerPlaying('a selected speaker is playing; volume left unchanged')
             self._idle_until = now + self._idle_check_seconds
-        level = None
+        volume = None
         for member_uid, player in players.items():
             new = _relative(player, step)
             if member_uid == uid:
-                level = new
-        return level
+                volume = new
+        return volume
 
     def forget(self):
         """Drop cached speakers (e.g. after the selection changed)."""
-        self._players_key = None
+        self._found_players_selection = None
         self._players = None
         self._idle_until = 0.0

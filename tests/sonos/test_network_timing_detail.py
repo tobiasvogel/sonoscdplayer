@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from sonoscdplayer.sonos.network_config import ensure_queue_speaker_info
+from sonoscdplayer.sonos.network_config import ensure_soco_speaker_info_cache
 from sonoscdplayer.sonos.network_timing import (
     TimingDiagnostics, measure_network, read_grace_event, timed_network,
 )
@@ -108,7 +108,7 @@ def test_speaker_info_only_measures_actual_cache_population(case, monkeypatch, c
 
     player.get_speaker_info = Mock(side_effect=populate)
     timing = TimingDiagnostics(True, 0, clock=lambda: 100)
-    call = lambda: timing.measure('command', lambda: ensure_queue_speaker_info(player))
+    call = lambda: timing.measure('command', lambda: ensure_soco_speaker_info_cache(player))
     if case in ('empty', 'timeout'):
         with pytest.raises(RuntimeError if case == 'empty' else TimeoutError):
             call()

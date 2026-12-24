@@ -3,7 +3,7 @@ import unittest
 from dataclasses import replace
 from types import SimpleNamespace, SimpleNamespace as NS
 from sonoscdplayer.player.service import handle_command
-from sonoscdplayer.sonos.target_selection import SelectedTarget
+from sonoscdplayer.sonos.target_selection import SelectedPlaybackTarget
 from sonoscdplayer.player.state import Mode
 from sonoscdplayer.ui.menu.interactive_menu import InteractiveMenu
 from sonoscdplayer.ui.menu.speakers.multi_target import from_devices
@@ -30,7 +30,7 @@ class TargetSelectionRPCTests(unittest.TestCase):
     def setUp(self):
         self.controller = FakeController()
         self.checked = []
-        self.selection = SelectedTarget(verify=lambda uid:self.checked.append(uid))
+        self.selection = SelectedPlaybackTarget(verify=lambda uid:self.checked.append(uid))
 
     def request(self, command, **kwargs):
         return handle_command(self.controller, {'command':command,**kwargs}, self.selection)
@@ -107,7 +107,7 @@ class Controller:
 class GroupPlaySelectedTests(unittest.TestCase):
     def test_group_selection_is_not_playback(self):
         c = Controller()
-        s = SelectedTarget(verify=lambda uid: True, find_many=lambda ids: {
+        s = SelectedPlaybackTarget(verify=lambda uid: True, find_many=lambda ids: {
             'B': NS(uid='B', group=NS(coordinator=NS(uid='B'),members=[NS(uid='B')]),
                     get_current_transport_info=lambda:{'current_transport_state':'STOPPED'})})
         reply = handle_command(c, {'command':'set-target','uid':'A','members':['B']},s)
@@ -117,7 +117,7 @@ class GroupPlaySelectedTests(unittest.TestCase):
 
     def test_only_explicit_play_selected_uses_saved_members(self):
         c = Controller()
-        s = SelectedTarget(verify=lambda uid: True)
+        s = SelectedPlaybackTarget(verify=lambda uid: True)
         s.set(c,'A')
         self.assertEqual(c.calls,[])
         self.assertTrue(handle_command(c, {'command':'play-selected'},s)['ok'])
@@ -125,7 +125,7 @@ class GroupPlaySelectedTests(unittest.TestCase):
 
     def test_group_play_selected_passes_members_to_controller(self):
         c = Controller()
-        s = SelectedTarget(verify=lambda uid: True)
+        s = SelectedPlaybackTarget(verify=lambda uid: True)
         s._uid = 'A'
         s._members = ('B','C')
         reply = handle_command(c, {'command':'play-selected'},s)
@@ -134,13 +134,13 @@ class GroupPlaySelectedTests(unittest.TestCase):
 
     def test_play_selected_requires_prior_selection(self):
         c=Controller()
-        s=SelectedTarget(verify=lambda uid: True)
+        s=SelectedPlaybackTarget(verify=lambda uid: True)
         self.assertFalse(handle_command(c,{'command':'play-selected'},s)['ok'])
         self.assertEqual(c.calls,[])
 
     def test_play_selected_rejects_uid_in_request(self):
         c=Controller()
-        s=SelectedTarget(verify=lambda uid: True)
+        s=SelectedPlaybackTarget(verify=lambda uid: True)
         self.assertFalse(handle_command(c,{'command':'play-selected','uid':'A'},s)['ok'])
         self.assertEqual(c.calls,[])
 
@@ -175,17 +175,18 @@ class RememberedTargetTests(unittest.TestCase):
     def setUp(self):
         import tempfile
         from pathlib import Path
-        from sonoscdplayer.sonos.target_store import TargetStore
+        from sonoscdplayer.sonos.target_store import PlaybackTargetStore
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.state_dir = Path(self.directory.name) / 'state'
         self.logs = []
-        self.store = TargetStore(self.state_dir, log=self.logs.append)
+        self.store = PlaybackTargetStore(self.state_dir, log=self.logs.append)
         self.controller = FakeController()
 
     def selection(self, verify=lambda uid: None):
-        return SelectedTarget(verify=verify, find_many=lambda uids: {uid: NS(uid=uid) for uid in uids},
-                              store=self.store)
+        return SelectedPlaybackTarget(verify=verify,
+                                      find_many=lambda uids: {uid: NS(uid=uid) for uid in uids},
+                                      store=self.store)
 
     def request(self, selection, command, **kwargs):
         return handle_command(self.controller, {'command': command, **kwargs}, selection)
@@ -264,7 +265,7 @@ class RememberedTargetTests(unittest.TestCase):
     def test_unwritable_state_directory_only_loses_persistence(self):
         self.state_dir.parent.joinpath('blocker').write_text('')
         store = type(self.store)(self.state_dir.parent / 'blocker', log=self.logs.append)
-        selection = SelectedTarget(verify=lambda uid: None, store=store)
+        selection = SelectedPlaybackTarget(verify=lambda uid: None, store=store)
         self.assertTrue(self.request(selection, 'set-target', uid='RINCON_A')['ok'])
         self.assertEqual(selection.coordinator_uid(), 'RINCON_A')
         self.assertTrue(any('not saved' in line for line in self.logs))

@@ -55,7 +55,7 @@ class UIIntegrationTests(unittest.TestCase):
     def test_discovery_failure_is_readonly_error_state(self):
         def unavailable(*,timeout):
             raise OSError('not reachable')
-        self.assertEqual(discover_speakers(discover_fn=unavailable).error, 'OSError')
+        self.assertEqual(discover_speakers(discover_function=unavailable).error, 'OSError')
 
     def test_player_status_never_invents_metadata(self):
         state = {'schema_version':1,'player':{'mode':'STOPPED','track':1,'track_count':11}}

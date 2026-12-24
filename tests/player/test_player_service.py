@@ -144,9 +144,9 @@ class ServiceTests(unittest.TestCase):
             self.assertFalse(Path(path).exists())
 
     def test_serve_restores_the_remembered_target(self):
-        from sonoscdplayer.sonos.target_store import TargetStore
+        from sonoscdplayer.sonos.target_store import PlaybackTargetStore
         with tempfile.TemporaryDirectory() as td:
-            store = TargetStore(Path(td) / 'state', log=lambda message: None)
+            store = PlaybackTargetStore(Path(td) / 'state', log=lambda message: None)
             store.save('RINCON_A', ())
             path = str(Path(td) / 'control.sock')
             c = DummyController()
@@ -350,8 +350,8 @@ class RecoveryTests(unittest.TestCase):
 
     def test_play_selected_retries_after_released_error(self):
         """PLAY on the device after a player error tries again."""
-        from sonoscdplayer.sonos.target_selection import SelectedTarget
-        selection = SelectedTarget(verify=lambda uid: True)
+        from sonoscdplayer.sonos.target_selection import SelectedPlaybackTarget
+        selection = SelectedPlaybackTarget(verify=lambda uid: True)
         selection._uid = 'TEST_SPEAKER'
         self.ctrl.play('TEST_SPEAKER')
         self.ctrl._fail('resume failed')
@@ -363,8 +363,8 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(self.target.stops, 0)
 
     def test_play_selected_does_not_clear_an_unreleased_error(self):
-        from sonoscdplayer.sonos.target_selection import SelectedTarget
-        selection = SelectedTarget(verify=lambda uid: True)
+        from sonoscdplayer.sonos.target_selection import SelectedPlaybackTarget
+        selection = SelectedPlaybackTarget(verify=lambda uid: True)
         selection._uid = 'TEST_SPEAKER'
         self.ctrl.play('TEST_SPEAKER')
         self.ctrl.state = self.ctrl.state.failed('still attached')   # server still up

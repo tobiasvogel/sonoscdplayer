@@ -25,12 +25,13 @@ class DiscoverySnapshot:
     @property
     def names(self) -> tuple[str, ...]:
         """Disambiguate duplicate names without displaying private identifiers."""
-        counts = Counter(item.name for item in self.speakers)
+        counts = Counter(speaker.name for speaker in self.speakers)
         seen: dict[str, int] = {}
         values = []
-        for item in self.speakers:
-            seen[item.name] = seen.get(item.name, 0) + 1
-            values.append(item.name if counts[item.name] == 1 else f'{item.name} ({seen[item.name]})')
+        for speaker in self.speakers:
+            seen[speaker.name] = seen.get(speaker.name, 0) + 1
+            values.append(speaker.name if counts[speaker.name] == 1
+                          else f'{speaker.name} ({seen[speaker.name]})')
         return tuple(values)
 
     def resolve(self, index: int, *, expected_name: str | None = None) -> Speaker | None:
@@ -57,18 +58,18 @@ def from_devices(devices, *, language='de') -> DiscoverySnapshot:
         if not isinstance(name, str) or not name.strip():
             name = unnamed
         by_uid[uid] = Speaker(uid=uid, name=name.strip())
-    ordered = sorted(by_uid.values(), key=lambda item: (item.name.casefold(), item.uid))
+    ordered = sorted(by_uid.values(), key=lambda speaker: (speaker.name.casefold(), speaker.uid))
     return DiscoverySnapshot(tuple(ordered))
 
 
-def discover_speakers(*, timeout=3.0, discover_fn=None, language='de') -> DiscoverySnapshot:
+def discover_speakers(*, timeout=3.0, discover_function=None, language='de') -> DiscoverySnapshot:
     """Use existing SoCo discovery only; bounded attempt, no writes to speakers."""
     if not 0 < timeout <= 10:
         raise ValueError('timeout must be >0 and <=10 seconds')
-    if discover_fn is None:
+    if discover_function is None:
         from soco import discover
-        discover_fn = discover
+        discover_function = discover
     try:
-        return from_devices(discover_fn(timeout=timeout),language=language)
+        return from_devices(discover_function(timeout=timeout),language=language)
     except Exception as exc:
         return DiscoverySnapshot((), error=type(exc).__name__)

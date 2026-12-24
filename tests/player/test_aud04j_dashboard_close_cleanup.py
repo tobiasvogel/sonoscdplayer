@@ -14,7 +14,7 @@ def test_dashboard_close_failure_still_releases_socket(tmp_path):
     stopped = threading.Event()
     stopped.set()
     with (patch('sonoscdplayer.player.service.DashboardPublisher', return_value=dashboard),
-          patch('sonoscdplayer.player.service.SelectedTarget') as selected,
+          patch('sonoscdplayer.player.service.SelectedPlaybackTarget') as selected,
           patch('sonoscdplayer.player.service.StatusPublisher')):
         selected.return_value.restore.return_value = False
         with pytest.raises(RuntimeError, match='dashboard close failed'):

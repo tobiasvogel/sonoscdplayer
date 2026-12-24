@@ -5,7 +5,7 @@ from sonoscdplayer.player.controller import Controller
 from sonoscdplayer.player.state import PlayerState
 from sonoscdplayer.sonos import groups
 from sonoscdplayer.sonos.speaker_checks import SpeakerGrouped, require_solo_and_stopped
-from sonoscdplayer.sonos.target_selection import SelectedTarget
+from sonoscdplayer.sonos.target_selection import SelectedPlaybackTarget
 
 
 class Topology:
@@ -105,7 +105,7 @@ def test_selection_splits_a_leftover_of_the_old_selection(topo):
         require_solo_and_stopped(speaker, uid)
         return speaker
     find = lambda uids: {u: topo.devices[u] for u in uids}
-    selection = SelectedTarget(verify=verify, find_many=find)
+    selection = SelectedPlaybackTarget(verify=verify, find_many=find)
     selection._uid, selection._members = 'A', ('B', 'C')       # remembered selection
     controller = Controller(PlayerState().disc_loaded((1, 2)), 'A', '192.0.2.10', 8765,
                             server=None, verify=verify, find_many=find)
@@ -119,7 +119,7 @@ def selection_with_verify(topo):
         speaker = topo.devices[uid]
         require_solo_and_stopped(speaker, uid)
         return speaker
-    selection = SelectedTarget(verify=verify, find_many=lambda uids: {})
+    selection = SelectedPlaybackTarget(verify=verify, find_many=lambda uids: {})
     selection._uid, selection._members = 'A', ('B', 'C')
     controller = Controller(PlayerState().disc_loaded((1, 2)), 'A', '192.0.2.10', 8765,
                             server=None, verify=verify)

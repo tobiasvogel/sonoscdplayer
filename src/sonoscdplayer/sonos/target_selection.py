@@ -2,7 +2,7 @@
 
 Choosing speakers is not playing on them: the selection sends no command to
 Sonos, except to split a stopped leftover group made only of the player's own
-selected speakers. With a TargetStore the selection survives restarts; a restored
+selected speakers. With a PlaybackTargetStore the selection survives restarts; a restored
 selection is checked against Sonos only at the next PLAY.
 All methods are called by the player service's serialized control worker.
 """
@@ -17,13 +17,13 @@ def _find_solo_stopped_speaker(uid):
     return find_solo_stopped_speaker(uid)
 
 
-class SelectedTarget:
+class SelectedPlaybackTarget:
     """The current speaker selection of the player.
 
     Args:
         verify: checks the coordinator before it is selected (alone, stopped).
         find_many: finds the member speakers by UID.
-        store: optional TargetStore that keeps the selection across restarts.
+        store: optional PlaybackTargetStore that keeps the selection across restarts.
     """
 
     def __init__(self, verify=_find_solo_stopped_speaker, find_many=find_speakers, store=None):

@@ -108,7 +108,7 @@ def live_service(tmp_path, controller, power, monitor, *, lock_available=True):
     selection.coordinator_uid.return_value = 'TEST_COORDINATOR'
     selection.member_uids.return_value = ('TEST_MEMBER',)
     with patch('sonoscdplayer.player.service.DashboardPublisher'), \
-         patch('sonoscdplayer.player.service.SelectedTarget', return_value=selection), \
+         patch('sonoscdplayer.player.service.SelectedPlaybackTarget', return_value=selection), \
          patch('sonoscdplayer.drive.power.drive_lock', lock), \
          patch('sonoscdplayer.player.service.drive_lock', lock), \
          patch.object(power, 'tick', side_effect=tick):

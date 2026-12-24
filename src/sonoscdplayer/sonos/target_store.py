@@ -13,13 +13,13 @@ from pathlib import Path
 from sonoscdplayer.sonos.groups import UID_RE, normalize_members
 from sonoscdplayer.system.state_files import DEFAULT_STATE_DIR, default_state_dir, read_json, remove, write_json
 
-__all__ = ['DEFAULT_STATE_DIR', 'PlaybackGroupStore', 'TargetStore', 'default_state_dir']
+__all__ = ['DEFAULT_STATE_DIR', 'PlaybackGroupStore', 'PlaybackTargetStore', 'default_state_dir']
 
 FILE_NAME = 'target.json'
 VERSION = 1
 
 
-class TargetStore:
+class PlaybackTargetStore:
     """Reads and writes ``target.json`` in the state directory."""
 
     def __init__(self, directory=None, *, log=print):
@@ -28,16 +28,16 @@ class TargetStore:
 
     def load(self):
         """Return (coordinator_uid, members) or None. Never raises."""
-        data = read_json(self.path, log=self._log)
-        if data is None:
+        stored = read_json(self.path, log=self._log)
+        if stored is None:
             return None
         try:
-            if not isinstance(data, dict) or data.get('version') != VERSION:
+            if not isinstance(stored, dict) or stored.get('version') != VERSION:
                 raise ValueError('unknown format')
-            uid = data.get('coordinator')
+            uid = stored.get('coordinator')
             if not isinstance(uid, str) or not UID_RE.fullmatch(uid):
                 raise ValueError('invalid coordinator')
-            members = tuple(sorted(normalize_members(uid, data.get('members', []))))
+            members = tuple(sorted(normalize_members(uid, stored.get('members', []))))
             return uid, members
         except ValueError as exc:
             self._log(f'[target] stored selection ignored: {exc}')
@@ -71,11 +71,13 @@ class PlaybackGroupStore:
 
     def load(self):
         """UIDs of the remembered playback group (empty if none). Never raises."""
-        data = read_json(self.path, log=self._log)
-        if data is None:
+        stored = read_json(self.path, log=self._log)
+        if stored is None:
             return frozenset()
-        uids = data.get('speakers') if isinstance(data, dict) and data.get('version') == VERSION else None
-        if not isinstance(uids, list) or not all(isinstance(u, str) and UID_RE.fullmatch(u) for u in uids):
+        uids = (stored.get('speakers')
+                if isinstance(stored, dict) and stored.get('version') == VERSION else None)
+        if not isinstance(uids, list) or not all(isinstance(uid, str) and UID_RE.fullmatch(uid)
+                                                 for uid in uids):
             self._log('[target] stored playback group ignored: invalid format')
             return frozenset()
         return frozenset(uids)

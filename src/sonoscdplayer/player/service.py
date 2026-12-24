@@ -48,8 +48,9 @@ from sonoscdplayer.drive.wake_validation import wait_for_woken_disc
 from sonoscdplayer.drive.usb_identity import usb_identity, recovered_device
 from sonoscdplayer.player.controller import Controller, TrackServerProcess, routed_source_ip
 from sonoscdplayer.player.web_dashboard import DashboardPublisher
-from sonoscdplayer.sonos.target_selection import SelectedTarget
-from sonoscdplayer.sonos.target_store import PlaybackGroupStore, TargetStore, default_state_dir
+from sonoscdplayer.sonos.target_selection import SelectedPlaybackTarget
+from sonoscdplayer.sonos.target_store import (PlaybackGroupStore, PlaybackTargetStore,
+                                              default_state_dir)
 from sonoscdplayer.sonos.volume import VolumeControl, parse_volume_command
 from sonoscdplayer.sonos.groups import normalize_members
 from sonoscdplayer.system.package_paths import SOURCE_ROOT
@@ -577,7 +578,7 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
         publisher = StatusPublisher(controller, power)
         from sonoscdplayer.sonos.network_timing import TimingDiagnostics
         timing = getattr(controller, 'network_timing', None) or TimingDiagnostics()
-        selection = SelectedTarget(store=target_store)
+        selection = SelectedPlaybackTarget(store=target_store)
         if selection.restore():
             print('[target] remembered speaker selection restored; no Sonos action until PLAY', flush=True)
         dashboard = DashboardPublisher(controller, selection)
@@ -1308,7 +1309,7 @@ def run(argv=None):
         ctrl.group_store = PlaybackGroupStore(ns.state_dir)
         serve(ctrl, ns.socket, power=power, drive_id=identity,
               drive_toc=toc, disc_monitor=monitor,
-              target_store=TargetStore(ns.state_dir),
+              target_store=PlaybackTargetStore(ns.state_dir),
               metadata_worker=metadata_worker, drive_cdtext=startup_cdtext,
               standby=Standby(standby_config), start_buffer=start_buffer)
     except KeyboardInterrupt:

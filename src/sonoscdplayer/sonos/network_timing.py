@@ -49,7 +49,7 @@ def read_grace_event(operation, started, *, now=None):
     timing = _active_timing.get()
     if timing is None:
         return
-    elapsed = (timing._clock() if now is None else now) - started
+    elapsed = (timing.clock() if now is None else now) - started
     _log(f'[sonos-timing] operation={operation} elapsed_seconds={elapsed:.3f}')
 
 
@@ -57,7 +57,7 @@ class TimingDiagnostics:
     def __init__(self, enabled=False, threshold=1.0, *, clock=time.monotonic):
         self.enabled = enabled
         self.threshold = threshold
-        self._clock = clock
+        self.clock = clock
 
     @classmethod
     def from_config(cls, settings):
@@ -90,9 +90,9 @@ class TimingDiagnostics:
         """
         if not self.enabled:
             return action()
-        started = self._clock()
+        started = self.clock()
         outcome = 'returned'
-        token = _active_timing.set(self)
+        context_token = _active_timing.set(self)
         try:
             result = action()
             if command is not None:
@@ -103,8 +103,8 @@ class TimingDiagnostics:
             outcome = type(exc).__name__
             raise
         finally:
-            _active_timing.reset(token)
-            elapsed = self._clock() - started
+            _active_timing.reset(context_token)
+            elapsed = self.clock() - started
             if elapsed >= self.threshold or outcome not in ('returned', 'ok'):
                 label = f' command={command}' if command is not None else ''
                 _log(f'[sonos-timing] operation={operation}{label} '
@@ -113,7 +113,7 @@ class TimingDiagnostics:
     def command(self, action, request):
         if not self.enabled:
             return action(request)
-        raw = request.get('command') if isinstance(request, dict) else None
-        name = raw.strip().lower() if isinstance(raw, str) else ''
+        command_value = request.get('command') if isinstance(request, dict) else None
+        name = command_value.strip().lower() if isinstance(command_value, str) else ''
         label = name if name in _COMMANDS else 'other'
         return self.measure('command', lambda: action(request), command=label)

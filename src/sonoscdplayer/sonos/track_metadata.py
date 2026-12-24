@@ -31,7 +31,7 @@ def album_prefix_from_config(settings) -> str:
         raise ValueError('[sonos] must be a table')
     value = sonos.get('album_prefix', DEFAULT_ALBUM_PREFIX)
     if not isinstance(value, str) or len(value) > MAX_PREFIX or \
-            any(not ch.isprintable() for ch in value):
+            any(not character.isprintable() for character in value):
         raise ValueError(f'sonos.album_prefix must be printable text, at most {MAX_PREFIX} characters')
     return value
 
@@ -56,7 +56,7 @@ def cover_route(path) -> str | None:
 def _field(value):
     if not isinstance(value, str):
         return None
-    value = ''.join(ch for ch in value if ch.isprintable()).strip()
+    value = ''.join(character for character in value if character.isprintable()).strip()
     return value[:MAX_FIELD] or None
 
 
@@ -172,8 +172,8 @@ def remove_stale_streams(player, origin, keep_session):
     try:
         while True:
             page = player.get_queue(start=start, max_items=100)
-            for offset, item in enumerate(page or ()):
-                resources = getattr(item, 'resources', None) or ()
+            for offset, queue_entry in enumerate(page or ()):
+                resources = getattr(queue_entry, 'resources', None) or ()
                 uri = getattr(resources[0], 'uri', None) if resources else None
                 if not isinstance(uri, str) or not uri.startswith(prefix + '/'):
                     continue

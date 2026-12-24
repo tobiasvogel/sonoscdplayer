@@ -32,7 +32,7 @@ def configure_request_timeout(settings, *, soco_config=None):
     return timeout
 
 
-def ensure_queue_speaker_info(player):
+def ensure_soco_speaker_info_cache(player):
     """Populate SoCo's cache before its implicit, unbounded queue-play read.
 
     Alternative player implementations without this cache do not need it.

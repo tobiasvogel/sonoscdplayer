@@ -12,7 +12,7 @@ def test_target_restore_failure_cleans_bound_socket(tmp_path):
     controller = Mock()
     # Deliberately fail *after* bind/listen, but before the worker loop.
     with (patch('sonoscdplayer.player.service.StatusPublisher'),
-          patch('sonoscdplayer.player.service.SelectedTarget') as selection):
+          patch('sonoscdplayer.player.service.SelectedPlaybackTarget') as selection):
         selection.return_value.restore.side_effect = ValueError('bad saved target')
         with pytest.raises(ValueError, match='bad saved target'):
             serve(controller, str(path))

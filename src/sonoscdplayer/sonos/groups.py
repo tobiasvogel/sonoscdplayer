@@ -46,7 +46,7 @@ def visible_members(group):
     separate speakers: counting them would make a stereo pair look like a
     group of two and refuse it.
     """
-    return [p for p in group.members if getattr(p, 'is_visible', True) is not False]
+    return [player for player in group.members if getattr(player, 'is_visible', True) is not False]
 
 
 def refresh_topology(player):
@@ -59,7 +59,7 @@ def refresh_topology(player):
 def is_expected_group(player, coordinator_uid, members=frozenset()):
     """True if the player's group is exactly the coordinator plus ``members``."""
     group = player.group
-    actual = [p.uid for p in visible_members(group)]
+    actual = [player.uid for player in visible_members(group)]
     expected = set(members) | {coordinator_uid}
     return (group.coordinator.uid == coordinator_uid and
             len(actual) == len(set(actual)) and set(actual) == expected)
@@ -89,7 +89,7 @@ def find_speakers(uids, *, discover=None, timeout=5):
     found = {}
     devices = measure_network('discovery', lambda: discover(timeout=timeout)) or ()
     for uid in uids:
-        matches = [p for p in devices if p.uid == uid]
+        matches = [player for player in devices if player.uid == uid]
         if len(matches) != 1:
             raise RuntimeError('member not discovered uniquely')
         found[uid] = matches[0]
@@ -97,7 +97,7 @@ def find_speakers(uids, *, discover=None, timeout=5):
 
 def unresolved_members(joined, outcome):
     """Members whose release did not succeed, from release()'s outcome."""
-    return {uid: p for uid, p in joined.items()
+    return {uid: player for uid, player in joined.items()
             if outcome.get(uid) not in ('released', 'already left')}
 
 class GroupRollbackIncomplete(RuntimeError):
@@ -140,7 +140,7 @@ def release_leftover(speaker, own_uids, *, sleep=time.sleep, clock=time.monotoni
     members = visible_members(group)
     if len(members) < 2:
         return False
-    foreign = len({p.uid for p in members} - set(own_uids))
+    foreign = len({player.uid for player in members} - set(own_uids))
     if foreign:
         print(f'[sonos] group of {len(members)} speakers left alone: '
               f'{foreign} of them not ours', flush=True)
@@ -150,7 +150,7 @@ def release_leftover(speaker, own_uids, *, sleep=time.sleep, clock=time.monotoni
         print(f'[sonos] group of {len(members)} own speakers left alone: '
               f'coordinator is {transport}', flush=True)
         return False
-    others = [p for p in members if p.uid != coordinator.uid]
+    others = [player for player in members if player.uid != coordinator.uid]
     for member in others:
         member.unjoin()
     for member in others:
@@ -285,7 +285,7 @@ def release(coordinator, joined, *, owned_url=None, require_stopped=False,
             # Sonos reports a member's unjoin to the others with a delay, so
             # a member released just before may still be listed here.
             group = player.group
-            actual = [p.uid for p in visible_members(group)]
+            actual = [player.uid for player in visible_members(group)]
             if (group.coordinator.uid != coordinator.uid or
                     len(actual) != len(set(actual)) or
                     not {coordinator.uid, uid} <= set(actual) <= {coordinator.uid, *joined}):
@@ -303,7 +303,7 @@ def release(coordinator, joined, *, owned_url=None, require_stopped=False,
                 expected = {coordinator.uid} | {
                     member_uid for member_uid in joined
                     if outcome.get(member_uid) != 'released'}
-                released = {u for u in joined if outcome.get(u) == 'released'}
+                released = {uid for uid in joined if outcome.get(uid) == 'released'}
                 deadline = clock() + 3.0
                 converged = False
                 while True:
@@ -324,7 +324,7 @@ def release(coordinator, joined, *, owned_url=None, require_stopped=False,
                     else:
                         refresh_topology(coordinator)
                         coord_group = coordinator.group
-                        coord_actual = [p.uid for p in visible_members(coord_group)]
+                        coord_actual = [player.uid for player in visible_members(coord_group)]
                         if (coord_group.coordinator.uid != coordinator.uid or
                                 len(coord_actual) != len(set(coord_actual)) or
                                 not expected <= set(coord_actual) <= expected | released):
@@ -341,7 +341,7 @@ def release(coordinator, joined, *, owned_url=None, require_stopped=False,
                         sleep(min(0.25, remaining))
                         refresh_topology(player)
                         group = player.group
-                        actual = [p.uid for p in visible_members(group)]
+                        actual = [player.uid for player in visible_members(group)]
                         continue
                     # At least one previously released room is no longer alone.
                     break
@@ -416,7 +416,7 @@ def inspect_recovery(coordinator, joined):
             raise RuntimeError('missing coordinator')
         refresh_topology(coordinator)
         group = coordinator.group
-        actual = [p.uid for p in visible_members(group)]
+        actual = [player.uid for player in visible_members(group)]
         exact = (group.coordinator.uid == coordinator.uid and
                  len(actual) == len(set(actual)) and
                  set(actual).issubset({coordinator.uid, *joined}))

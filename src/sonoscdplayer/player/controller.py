@@ -35,7 +35,7 @@ from sonoscdplayer.sonos.speaker_checks import (SpeakerGrouped, TransportChanged
                                                 require_our_stream)
 from sonoscdplayer.ui.menu.playback_progress import verified_progress
 from sonoscdplayer.sonos import groups
-from sonoscdplayer.sonos.network_config import ensure_queue_speaker_info
+from sonoscdplayer.sonos.network_config import ensure_soco_speaker_info_cache
 from sonoscdplayer.sonos.network_timing import measure_network, read_grace_event, timed_network
 from sonoscdplayer.metadata.status_summary import status_metadata
 from sonoscdplayer.sonos.track_metadata import (DEFAULT_ALBUM_PREFIX, cover_route, didl_item, play_queue_position, playing_from_queue, remove_stale_streams,
@@ -825,7 +825,7 @@ class Controller:
     def _enqueue_disc(self, player, host, meta, cover_url, *, session_id):
         """Append every track as one block at the END of the queue, play the
         selected one. The user's own queue entries are never touched."""
-        ensure_queue_speaker_info(player)
+        ensure_soco_speaker_info_cache(player)
         stale = remove_stale_streams(player, f'http://{host}:{self.port}', session_id)
         if stale:
             print(f'[player] removed {stale} queue entries of an earlier session', flush=True)
@@ -1372,7 +1372,7 @@ class Controller:
         if not self.seen_playing or not self.owned_url:
             raise ValueError('track switch requires confirmed owned playback')
         player = self.verify_existing()
-        ensure_queue_speaker_info(player)
+        ensure_soco_speaker_info_cache(player)
         expected = 'PLAYING' if self.state.mode == Mode.PLAYING else 'PAUSED_PLAYBACK'
         self._ownership(player, expected)
         self._ownership(player, expected)
