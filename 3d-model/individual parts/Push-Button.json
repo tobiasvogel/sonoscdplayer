@@ -1,0 +1,1704 @@
+{
+  "format": "solidcraft/96",
+  "name": "sc-export-wb1s2t1p",
+  "units": "mm",
+  "params": [
+    {
+      "name": "d1",
+      "expr": "0.4",
+      "unit": "mm",
+      "model": true
+    },
+    {
+      "name": "d2",
+      "expr": "0.66",
+      "unit": "mm",
+      "model": true
+    },
+    {
+      "name": "d3",
+      "expr": "0.66",
+      "unit": "mm",
+      "model": true
+    },
+    {
+      "name": "d4",
+      "expr": "6.5",
+      "unit": "mm",
+      "model": true
+    },
+    {
+      "name": "d5",
+      "expr": "0.66",
+      "unit": "mm",
+      "model": true
+    },
+    {
+      "name": "d6",
+      "expr": "5 mm",
+      "unit": "mm",
+      "model": true
+    }
+  ],
+  "features": [
+    {
+      "id": 1,
+      "name": "Sketch8",
+      "suppressed": false,
+      "type": "sketch",
+      "plane": {
+        "type": "origin",
+        "name": "XZ"
+      },
+      "sketch": {
+        "points": [
+          {
+            "id": "origin",
+            "pos": [0.0, 0.0],
+            "fixed": true
+          },
+          {
+            "id": "p1",
+            "pos": [0.0, 0.0],
+            "fixed": false
+          },
+          {
+            "id": "p2",
+            "pos": [-0.3299999999998251, -2.073909351924506],
+            "fixed": false
+          },
+          {
+            "id": "p3",
+            "pos": [0.33000000000017493, -2.073909351924503],
+            "fixed": false
+          },
+          {
+            "id": "p4",
+            "pos": [0.33000000000017593, 2.073909351924542],
+            "fixed": false
+          },
+          {
+            "id": "p5",
+            "pos": [-0.3299999999998261, 2.073909351924545],
+            "fixed": false
+          },
+          {
+            "id": "p6",
+            "pos": [2.0739093519245246, 0.3300000000000009],
+            "fixed": false
+          },
+          {
+            "id": "p7",
+            "pos": [-2.0739093519245246, 0.3300000000000009],
+            "fixed": false
+          },
+          {
+            "id": "p8",
+            "pos": [-2.0739093519245246, -0.32999999999999907],
+            "fixed": false
+          },
+          {
+            "id": "p9",
+            "pos": [2.0739093519245246, -0.32999999999999907],
+            "fixed": false
+          },
+          {
+            "id": "p10",
+            "pos": [-1.970596943091726e-18, -0.32999999999999907],
+            "fixed": false
+          },
+          {
+            "id": "p11",
+            "pos": [-1.9780138587880885e-18, 0.3300000000000009],
+            "fixed": false
+          },
+          {
+            "id": "p12",
+            "pos": [-0.32999999999982566, 1.3050985571995467e-14],
+            "fixed": false
+          },
+          {
+            "id": "p13",
+            "pos": [0.33000000000017543, 1.3050854532342615e-14],
+            "fixed": false
+          },
+          {
+            "id": "c3.center",
+            "pos": [0.0, 0.0],
+            "fixed": false
+          }
+        ],
+        "curves": [
+          {
+            "id": "c1",
+            "type": "circle",
+            "c": 1,
+            "r": 2.5,
+            "construction": false
+          },
+          {
+            "id": "c2",
+            "type": "circle",
+            "c": 1,
+            "r": 2.1,
+            "construction": false
+          },
+          {
+            "id": "l1",
+            "type": "line",
+            "a": 2,
+            "b": 3,
+            "construction": false
+          },
+          {
+            "id": "l2",
+            "type": "line",
+            "a": 3,
+            "b": 4,
+            "construction": false
+          },
+          {
+            "id": "l3",
+            "type": "line",
+            "a": 4,
+            "b": 5,
+            "construction": false
+          },
+          {
+            "id": "l4",
+            "type": "line",
+            "a": 5,
+            "b": 2,
+            "construction": false
+          },
+          {
+            "id": "l5",
+            "type": "line",
+            "a": 6,
+            "b": 7,
+            "construction": false
+          },
+          {
+            "id": "l6",
+            "type": "line",
+            "a": 7,
+            "b": 8,
+            "construction": false
+          },
+          {
+            "id": "l7",
+            "type": "line",
+            "a": 8,
+            "b": 9,
+            "construction": false
+          },
+          {
+            "id": "l8",
+            "type": "line",
+            "a": 9,
+            "b": 6,
+            "construction": false
+          },
+          {
+            "id": "l9",
+            "type": "line",
+            "a": 10,
+            "b": 11,
+            "construction": true
+          },
+          {
+            "id": "l10",
+            "type": "line",
+            "a": 12,
+            "b": 13,
+            "construction": true
+          },
+          {
+            "id": "c3",
+            "type": "circle",
+            "c": 14,
+            "r": 3.25,
+            "construction": false
+          },
+          {
+            "id": "c4",
+            "type": "circle",
+            "c": 1,
+            "r": 1.44,
+            "construction": false
+          }
+        ],
+        "constraints": [
+          {
+            "id": "k1",
+            "type": "offset_distance",
+            "output": "c2",
+            "value": 0.4,
+            "reverse": false,
+            "param": "d1",
+            "text": [-0.49928353485803356, 0.3129648316930016]
+          },
+          {
+            "id": "k2",
+            "type": "horizontal",
+            "l": 2
+          },
+          {
+            "id": "k3",
+            "type": "horizontal",
+            "l": 4
+          },
+          {
+            "id": "k4",
+            "type": "vertical",
+            "l": 3
+          },
+          {
+            "id": "k5",
+            "type": "vertical",
+            "l": 5
+          },
+          {
+            "id": "k6",
+            "type": "length",
+            "l": 2,
+            "value": 0.66,
+            "param": "d2"
+          },
+          {
+            "id": "k7",
+            "type": "horizontal",
+            "l": 6
+          },
+          {
+            "id": "k8",
+            "type": "horizontal",
+            "l": 8
+          },
+          {
+            "id": "k9",
+            "type": "vertical",
+            "l": 7
+          },
+          {
+            "id": "k10",
+            "type": "vertical",
+            "l": 9
+          },
+          {
+            "id": "k11",
+            "type": "length",
+            "l": 7,
+            "value": 0.66,
+            "param": "d3"
+          },
+          {
+            "id": "k13",
+            "type": "point_on_curve",
+            "p": 9,
+            "c": 1
+          },
+          {
+            "id": "k14",
+            "type": "point_on_curve",
+            "p": 7,
+            "c": 1
+          },
+          {
+            "id": "k15",
+            "type": "point_on_curve",
+            "p": 3,
+            "c": 1
+          },
+          {
+            "id": "k16",
+            "type": "point_on_curve",
+            "p": 5,
+            "c": 1
+          },
+          {
+            "id": "k17",
+            "type": "midpoint",
+            "p": 10,
+            "l": 8
+          },
+          {
+            "id": "k18",
+            "type": "midpoint",
+            "p": 11,
+            "l": 6
+          },
+          {
+            "id": "k19",
+            "type": "vertical",
+            "l": 10
+          },
+          {
+            "id": "k20",
+            "type": "midpoint",
+            "p": 12,
+            "l": 5
+          },
+          {
+            "id": "k21",
+            "type": "midpoint",
+            "p": 13,
+            "l": 3
+          },
+          {
+            "id": "k22",
+            "type": "horizontal",
+            "l": 11
+          },
+          {
+            "id": "k23",
+            "type": "point_on_curve",
+            "p": 1,
+            "c": 11
+          },
+          {
+            "id": "k24",
+            "type": "point_on_curve",
+            "p": 1,
+            "c": 10
+          },
+          {
+            "id": "k25",
+            "type": "coincident",
+            "p": 1,
+            "q": 14
+          },
+          {
+            "id": "k26",
+            "type": "diameter",
+            "c": 12,
+            "value": 6.5,
+            "param": "d4"
+          },
+          {
+            "id": "k27",
+            "type": "offset_distance",
+            "output": "c4",
+            "value": 0.66,
+            "reverse": false,
+            "param": "d5"
+          },
+          {
+            "id": "k28",
+            "type": "diameter",
+            "c": 0,
+            "value": 5.0,
+            "param": "d6",
+            "text": [0.6690890315796594, 2.6000000000000014]
+          },
+          {
+            "id": "k29",
+            "type": "coincident",
+            "p": 1,
+            "q": 0
+          }
+        ],
+        "offsets": [
+          {
+            "sources": [
+              [
+                "c1",
+                true
+              ]
+            ],
+            "outputs": [
+              "c2"
+            ],
+            "distance": 0.4,
+            "closed": true
+          },
+          {
+            "sources": [
+              [
+                "c2",
+                true
+              ]
+            ],
+            "outputs": [
+              "c4"
+            ],
+            "distance": 0.66,
+            "closed": true
+          }
+        ],
+        "counters": {
+          "c": 4,
+          "j": 1,
+          "k": 29,
+          "l": 10,
+          "p": 13
+        }
+      }
+    },
+    {
+      "id": 2,
+      "name": "Extrude1",
+      "suppressed": false,
+      "body_names": [
+        "Body1"
+      ],
+      "param_names": [
+        "d7"
+      ],
+      "type": "extrude",
+      "sketch": 1,
+      "profiles": {
+        "type": "curves",
+        "loops": [
+          [
+            "c2",
+            "l1"
+          ],
+          [
+            "c2",
+            "l6"
+          ],
+          [
+            "c2",
+            "l8"
+          ],
+          [
+            "c2",
+            "l3"
+          ],
+          [
+            "l1",
+            "l2",
+            "c4",
+            "l4"
+          ],
+          [
+            "c2",
+            "l4",
+            "c4",
+            "l7"
+          ],
+          [
+            "l5",
+            "l6",
+            "l7",
+            "c4"
+          ],
+          [
+            "c2",
+            "l5",
+            "c4",
+            "l4"
+          ],
+          [
+            "l2",
+            "l3",
+            "l4",
+            "c4"
+          ],
+          [
+            "c2",
+            "l2",
+            "c4",
+            "l5"
+          ],
+          [
+            "l5",
+            "c4",
+            "l7",
+            "l8"
+          ],
+          [
+            "c2",
+            "l7",
+            "c4",
+            "l2"
+          ],
+          [
+            "l2",
+            "l7",
+            "l4",
+            "c4"
+          ],
+          [
+            "l4",
+            "l5",
+            "c4",
+            "l7"
+          ],
+          [
+            "l2",
+            "l5",
+            "l4",
+            "l7"
+          ],
+          [
+            "l2",
+            "l7",
+            "c4",
+            "l5"
+          ],
+          [
+            "l2",
+            "c4",
+            "l4",
+            "l5"
+          ]
+        ],
+        "sides": [
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "l1",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "l6",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "l8",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "l3",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l1",
+              "side": "left"
+            },
+            {
+              "curve": "l2",
+              "side": "left"
+            },
+            {
+              "curve": "l4",
+              "side": "left"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l4",
+              "side": "right"
+            },
+            {
+              "curve": "l7",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l5",
+              "side": "left"
+            },
+            {
+              "curve": "l6",
+              "side": "left"
+            },
+            {
+              "curve": "l7",
+              "side": "left"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l4",
+              "side": "right"
+            },
+            {
+              "curve": "l5",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l2",
+              "side": "left"
+            },
+            {
+              "curve": "l3",
+              "side": "left"
+            },
+            {
+              "curve": "l4",
+              "side": "left"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l2",
+              "side": "right"
+            },
+            {
+              "curve": "l5",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l5",
+              "side": "left"
+            },
+            {
+              "curve": "l7",
+              "side": "left"
+            },
+            {
+              "curve": "l8",
+              "side": "left"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l2",
+              "side": "right"
+            },
+            {
+              "curve": "l7",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "inside"
+            },
+            {
+              "curve": "l2",
+              "side": "left"
+            },
+            {
+              "curve": "l4",
+              "side": "left"
+            },
+            {
+              "curve": "l7",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "inside"
+            },
+            {
+              "curve": "l4",
+              "side": "right"
+            },
+            {
+              "curve": "l5",
+              "side": "left"
+            },
+            {
+              "curve": "l7",
+              "side": "left"
+            }
+          ],
+          [
+            {
+              "curve": "l2",
+              "side": "left"
+            },
+            {
+              "curve": "l4",
+              "side": "left"
+            },
+            {
+              "curve": "l5",
+              "side": "left"
+            },
+            {
+              "curve": "l7",
+              "side": "left"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "inside"
+            },
+            {
+              "curve": "l2",
+              "side": "right"
+            },
+            {
+              "curve": "l5",
+              "side": "left"
+            },
+            {
+              "curve": "l7",
+              "side": "left"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "inside"
+            },
+            {
+              "curve": "l2",
+              "side": "left"
+            },
+            {
+              "curve": "l4",
+              "side": "left"
+            },
+            {
+              "curve": "l5",
+              "side": "right"
+            }
+          ]
+        ]
+      },
+      "extent": {
+        "distance": "1",
+        "convention": "total_distance",
+        "direction": "negative"
+      },
+      "operation": "new_body"
+    },
+    {
+      "id": 3,
+      "name": "Extrude2",
+      "suppressed": false,
+      "param_names": [
+        "d8"
+      ],
+      "face_names": [
+        "F2:bottom"
+      ],
+      "type": "extrude",
+      "sketch": 1,
+      "profiles": {
+        "type": "curves",
+        "loops": [
+          [
+            "c2",
+            "l1"
+          ],
+          [
+            "c2",
+            "l6"
+          ],
+          [
+            "c2",
+            "l3"
+          ],
+          [
+            "c2",
+            "l8"
+          ],
+          [
+            "l1",
+            "l2",
+            "c4",
+            "l4"
+          ],
+          [
+            "c2",
+            "l4",
+            "c4",
+            "l7"
+          ],
+          [
+            "c2",
+            "l7",
+            "c4",
+            "l2"
+          ],
+          [
+            "l2",
+            "l7",
+            "l4",
+            "c4"
+          ],
+          [
+            "l5",
+            "c4",
+            "l7",
+            "l8"
+          ],
+          [
+            "l2",
+            "l7",
+            "c4",
+            "l5"
+          ],
+          [
+            "l2",
+            "l5",
+            "l4",
+            "l7"
+          ],
+          [
+            "l4",
+            "l5",
+            "c4",
+            "l7"
+          ],
+          [
+            "l5",
+            "l6",
+            "l7",
+            "c4"
+          ],
+          [
+            "c2",
+            "l5",
+            "c4",
+            "l4"
+          ],
+          [
+            "l2",
+            "c4",
+            "l4",
+            "l5"
+          ],
+          [
+            "l2",
+            "l3",
+            "l4",
+            "c4"
+          ],
+          [
+            "c2",
+            "l2",
+            "c4",
+            "l5"
+          ],
+          [
+            "l2",
+            "l5",
+            "c4"
+          ],
+          [
+            "l4",
+            "c4",
+            "l5"
+          ],
+          [
+            "l4",
+            "l7",
+            "c4"
+          ],
+          [
+            "l2",
+            "c4",
+            "l7"
+          ]
+        ],
+        "sides": [
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "l1",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "l6",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "l3",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "l8",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l1",
+              "side": "left"
+            },
+            {
+              "curve": "l2",
+              "side": "left"
+            },
+            {
+              "curve": "l4",
+              "side": "left"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l4",
+              "side": "right"
+            },
+            {
+              "curve": "l7",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l2",
+              "side": "right"
+            },
+            {
+              "curve": "l7",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "inside"
+            },
+            {
+              "curve": "l2",
+              "side": "left"
+            },
+            {
+              "curve": "l4",
+              "side": "left"
+            },
+            {
+              "curve": "l7",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l5",
+              "side": "left"
+            },
+            {
+              "curve": "l7",
+              "side": "left"
+            },
+            {
+              "curve": "l8",
+              "side": "left"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "inside"
+            },
+            {
+              "curve": "l2",
+              "side": "right"
+            },
+            {
+              "curve": "l5",
+              "side": "left"
+            },
+            {
+              "curve": "l7",
+              "side": "left"
+            }
+          ],
+          [
+            {
+              "curve": "l2",
+              "side": "left"
+            },
+            {
+              "curve": "l4",
+              "side": "left"
+            },
+            {
+              "curve": "l5",
+              "side": "left"
+            },
+            {
+              "curve": "l7",
+              "side": "left"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "inside"
+            },
+            {
+              "curve": "l4",
+              "side": "right"
+            },
+            {
+              "curve": "l5",
+              "side": "left"
+            },
+            {
+              "curve": "l7",
+              "side": "left"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l5",
+              "side": "left"
+            },
+            {
+              "curve": "l6",
+              "side": "left"
+            },
+            {
+              "curve": "l7",
+              "side": "left"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l4",
+              "side": "right"
+            },
+            {
+              "curve": "l5",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "inside"
+            },
+            {
+              "curve": "l2",
+              "side": "left"
+            },
+            {
+              "curve": "l4",
+              "side": "left"
+            },
+            {
+              "curve": "l5",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l2",
+              "side": "left"
+            },
+            {
+              "curve": "l3",
+              "side": "left"
+            },
+            {
+              "curve": "l4",
+              "side": "left"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l2",
+              "side": "right"
+            },
+            {
+              "curve": "l5",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "inside"
+            },
+            {
+              "curve": "l2",
+              "side": "right"
+            },
+            {
+              "curve": "l5",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "inside"
+            },
+            {
+              "curve": "l4",
+              "side": "right"
+            },
+            {
+              "curve": "l5",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "inside"
+            },
+            {
+              "curve": "l4",
+              "side": "right"
+            },
+            {
+              "curve": "l7",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "inside"
+            },
+            {
+              "curve": "l2",
+              "side": "right"
+            },
+            {
+              "curve": "l7",
+              "side": "right"
+            }
+          ]
+        ]
+      },
+      "extent": {
+        "distance": "-1",
+        "convention": "total_distance",
+        "direction": "positive",
+        "from": [-1.4016775663468402, -1.0, 0.32999999999999896]
+      },
+      "operation": "join"
+    },
+    {
+      "id": 4,
+      "name": "Fillet1",
+      "suppressed": false,
+      "param_names": [
+        "d9"
+      ],
+      "edge_refs": [
+        {
+          "dir": [0.0, 0.0, 0.0],
+          "min": [-2.1, -2.0000000000000004, -2.1],
+          "max": [2.1, 3.779339222608907e-18, 2.1]
+        }
+      ],
+      "edge_names": [
+        "F2:side:c2|F3:bottom#[F2:side:c2]"
+      ],
+      "type": "fillet",
+      "edges": [
+        [-2.1, -2.0, 3.291943269632595e-15]
+      ],
+      "radius": "0.5",
+      "body": "Body1",
+      "turn": "auto",
+      "overflow": "keep_edges"
+    },
+    {
+      "id": 5,
+      "name": "Extrude3",
+      "suppressed": false,
+      "param_names": [
+        "d10"
+      ],
+      "type": "extrude",
+      "sketch": 1,
+      "profiles": {
+        "type": "curves",
+        "loops": [
+          [
+            "c2",
+            "l1"
+          ],
+          [
+            "c2",
+            "l8"
+          ],
+          [
+            "l5",
+            "l6",
+            "l7",
+            "c4"
+          ],
+          [
+            "c2",
+            "l6"
+          ],
+          [
+            "l2",
+            "l3",
+            "l4",
+            "c4"
+          ],
+          [
+            "c1"
+          ],
+          [
+            "c2",
+            "l3"
+          ],
+          [
+            "c2",
+            "l5",
+            "c4",
+            "l4"
+          ],
+          [
+            "c2",
+            "l4",
+            "c4",
+            "l7"
+          ],
+          [
+            "l1",
+            "l2",
+            "c4",
+            "l4"
+          ],
+          [
+            "c2",
+            "l7",
+            "c4",
+            "l2"
+          ],
+          [
+            "l5",
+            "c4",
+            "l7",
+            "l8"
+          ],
+          [
+            "c2",
+            "l2",
+            "c4",
+            "l5"
+          ]
+        ],
+        "sides": [
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "l1",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "l8",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l5",
+              "side": "left"
+            },
+            {
+              "curve": "l6",
+              "side": "left"
+            },
+            {
+              "curve": "l7",
+              "side": "left"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "l6",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l2",
+              "side": "left"
+            },
+            {
+              "curve": "l3",
+              "side": "left"
+            },
+            {
+              "curve": "l4",
+              "side": "left"
+            }
+          ],
+          [
+            {
+              "curve": "c1",
+              "side": "inside"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "l3",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l4",
+              "side": "right"
+            },
+            {
+              "curve": "l5",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l4",
+              "side": "right"
+            },
+            {
+              "curve": "l7",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l1",
+              "side": "left"
+            },
+            {
+              "curve": "l2",
+              "side": "left"
+            },
+            {
+              "curve": "l4",
+              "side": "left"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l2",
+              "side": "right"
+            },
+            {
+              "curve": "l7",
+              "side": "right"
+            }
+          ],
+          [
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l5",
+              "side": "left"
+            },
+            {
+              "curve": "l7",
+              "side": "left"
+            },
+            {
+              "curve": "l8",
+              "side": "left"
+            }
+          ],
+          [
+            {
+              "curve": "c2",
+              "side": "inside"
+            },
+            {
+              "curve": "c4",
+              "side": "outside"
+            },
+            {
+              "curve": "l2",
+              "side": "right"
+            },
+            {
+              "curve": "l5",
+              "side": "right"
+            }
+          ]
+        ]
+      },
+      "extent": {
+        "distance": "1 mm",
+        "convention": "total_distance",
+        "direction": "positive"
+      },
+      "operation": "join"
+    },
+    {
+      "id": 6,
+      "name": "Chamfer1",
+      "suppressed": false,
+      "param_names": [
+        "d11"
+      ],
+      "edge_refs": [
+        {
+          "dir": [0.0, 0.0, 0.0],
+          "min": [-2.5000000000000004, -2.0000000000000004, -2.5000000000000004],
+          "max": [2.5, 1.0000000000000004, 2.4999999999999996]
+        }
+      ],
+      "edge_names": [
+        "F2:side:c4#[F2:side:l2,F2:side:l7]|F5:top"
+      ],
+      "type": "chamfer",
+      "edges": [
+        [-1.44, 1.0, -2.7755575615628914e-16]
+      ],
+      "distance": "1 mm",
+      "body": "Body1",
+      "measure": "as_before"
+    },
+    {
+      "id": 7,
+      "name": "Extrude4",
+      "suppressed": false,
+      "param_names": [
+        "d12"
+      ],
+      "type": "extrude",
+      "sketch": 1,
+      "profiles": {
+        "type": "curves",
+        "loops": [
+          [
+            "c3"
+          ]
+        ],
+        "sides": [
+          [
+            {
+              "curve": "c3",
+              "side": "inside"
+            }
+          ]
+        ]
+      },
+      "extent": {
+        "distance": "5",
+        "convention": "total_distance",
+        "direction": "positive"
+      },
+      "operation": "join"
+    },
+    {
+      "id": 8,
+      "name": "Chamfer2",
+      "suppressed": false,
+      "param_names": [
+        "d13"
+      ],
+      "edge_refs": [
+        {
+          "dir": [0.0, 0.0, 0.0],
+          "min": [-3.2500000000000004, -2.0, -3.25],
+          "max": [3.25, 3.000000000000001, 3.2500000000000004]
+        }
+      ],
+      "edge_names": [
+        "F5:start|F7:side:c3"
+      ],
+      "type": "chamfer",
+      "edges": [
+        [-3.25, 0.0, 5.100944939354873e-15]
+      ],
+      "distance": "1.15",
+      "body": "Body1",
+      "measure": "as_before"
+    }
+  ],
+  "next_id": 9,
+  "reserved_body_names": [
+    "Body1"
+  ],
+  "next_component_color_index": 0,
+  "visibility": {
+    "hidden_bodies": [],
+    "hidden_occurrences": [],
+    "hidden_origin": [],
+    "hidden_sketches": [1],
+    "shown_sketches": []
+  }
+}
