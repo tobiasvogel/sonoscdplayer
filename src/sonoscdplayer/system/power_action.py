@@ -32,7 +32,7 @@ class PowerRequester:
 
     @property
     def issued(self):
-        """True once systemd accepted a poweroff or reboot."""
+        """The action systemd accepted ('poweroff' or 'reboot'), or None before that."""
         return self._issued
 
     def request(self, action):

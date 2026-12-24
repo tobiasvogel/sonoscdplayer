@@ -24,10 +24,13 @@ import subprocess
 import time
 import tomllib
 
+from sonoscdplayer.system.private_details import without_private_details
+
 COMMAND_SECONDS = 2.0
 INTERNET_CHECK_HOST = ('musicbrainz.org', 443)
 INTERNET_CHECK_SECONDS = 3.0
 LOG_LINES = 500
+LOG_COMMAND_SECONDS = 10
 # Units of a complete installation; the ones not installed show as such.
 SERVICES = ('sonoscdplayer-player.service', 'sonoscdplayer-oled.service',
             'sonoscdplayer-buttons.service', 'sonoscdplayer-led.service',
@@ -222,17 +225,33 @@ def drive(device=None, root=Path('/')):
     return drive_facts
 
 
+# Defaults of the hardware modules, repeated here so that this module stays
+# free of hardware imports; tests/system/test_support_info.py checks that
+# they still match (hardware/displays/pins.py, hardware/leds/led_service.py,
+# hardware/fan.py).
+DEFAULT_DISPLAY_CONTROLLER = 'ssd1327'
+DEFAULT_DISPLAY_DC_PIN = 25
+DEFAULT_DISPLAY_RESET_PIN = 24
+DEFAULT_CHARACTER_DISPLAY_I2C_BUS = 1
+DEFAULT_CHARACTER_DISPLAY_I2C_ADDRESS = 0x27
+DEFAULT_POWER_LED_PIN = 12
+DEFAULT_CONNECTION_LED_PIN = 13
+DEFAULT_FAN_ON_CELSIUS = 55
+DEFAULT_FAN_OFF_CELSIUS = 45
+
+
 def pin_summary(player, interface):
     """Short pin lists, e.g. {'display': 'DC 22, RST 27, BL 9', 'buttons': '14, 15, ...'}."""
     display = player.get('display', {}) if isinstance(player.get('display'), dict) else {}
     summary = {}
-    controller = display.get('controller', 'ssd1327')
+    controller = display.get('controller', DEFAULT_DISPLAY_CONTROLLER)
     if isinstance(controller, str) and controller.startswith('hd44780_'):
-        address = display.get('i2c_address', 0x27)
-        summary['display'] = (f'I2C {display.get("i2c_bus", 1)}, '
+        address = display.get('i2c_address', DEFAULT_CHARACTER_DISPLAY_I2C_ADDRESS)
+        summary['display'] = (f'I2C {display.get("i2c_bus", DEFAULT_CHARACTER_DISPLAY_I2C_BUS)}, '
                               + (f'0x{address:02X}' if type(address) is int else '?'))
     else:
-        parts = [f'DC {display.get("dc_pin", 25)}', f'RST {display.get("rst_pin", 24)}']
+        parts = [f'DC {display.get("dc_pin", DEFAULT_DISPLAY_DC_PIN)}',
+                 f'RST {display.get("rst_pin", DEFAULT_DISPLAY_RESET_PIN)}']
         if display.get('backlight_pin', -1) not in (-1, None):
             parts.append(f'BL {display["backlight_pin"]}')
         summary['display'] = ', '.join(parts)
@@ -244,10 +263,12 @@ def pin_summary(player, interface):
     summary['encoder'] = ('A {}, B {}, SW {}'.format(*pins)
                           if all(type(pin) is int for pin in pins) else None)
     leds = player.get('led_outputs', {}) if isinstance(player.get('led_outputs'), dict) else {}
-    summary['leds'] = f'{leds.get("power_pin", 12)}, {leds.get("connection_pin", 13)}'
+    summary['leds'] = (f'{leds.get("power_pin", DEFAULT_POWER_LED_PIN)}, '
+                       f'{leds.get("connection_pin", DEFAULT_CONNECTION_LED_PIN)}')
     fan = player.get('fan', {}) if isinstance(player.get('fan'), dict) else {}
-    summary['fan'] = (f'{fan.get("pin")} ({fan.get("on_celsius", 55)}/'
-                      f'{fan.get("off_celsius", 45)} °C)' if fan.get('enabled') else None)
+    summary['fan'] = (f'{fan.get("pin")} ({fan.get("on_celsius", DEFAULT_FAN_ON_CELSIUS)}/'
+                      f'{fan.get("off_celsius", DEFAULT_FAN_OFF_CELSIUS)} °C)'
+                      if fan.get('enabled') else None)
     return summary
 
 
@@ -257,7 +278,7 @@ def configuration(player, ui_settings):
     power = player.get('drive_power', {}) if isinstance(player.get('drive_power'), dict) else {}
     ui_section = (ui_settings.get('ui', {}) if isinstance(ui_settings.get('ui'), dict)
                   else {})
-    return {'display': display.get('controller', 'ssd1327'),
+    return {'display': display.get('controller', DEFAULT_DISPLAY_CONTROLLER),
             'theme': ui_section.get('theme', 'default'),
             'drive_spin_down': power.get('idle_spin_down_seconds'),
             'persistent_log': service.get('persistent_log', True)}
@@ -267,10 +288,7 @@ def _sanitized(text):
     """Text from the player without speaker IDs, addresses and home paths."""
     if not isinstance(text, str) or not text:
         return None
-    text = re.sub(r'RINCON_[A-Za-z0-9]+', '<speaker>', text)
-    text = re.sub(r'Sonos_[A-Za-z0-9.]+', '<household>', text)
-    text = re.sub(r'(?<![\w])(?:\d{1,3}\.){3}\d{1,3}(?![\w])', '<address>', text)
-    return re.sub(r'/(?:home|Users)/[^\s,;]+', '<path>', text)[:200]
+    return without_private_details(text)[:200]
 
 
 def player_facts(status):
@@ -503,9 +521,7 @@ def display_rows(facts, translate):
 # -- log download --------------------------------------------------------------
 def sanitize_log_line(line):
     """A log line without speaker and household IDs or home paths (addresses stay)."""
-    line = re.sub(r'RINCON_[A-Za-z0-9]+', '<speaker>', line)
-    line = re.sub(r'Sonos_[A-Za-z0-9.]+', '<household>', line)
-    return re.sub(r'/(?:home|Users)/[^\s,;:\'"]+', '<path>', line)
+    return without_private_details(line, hide_addresses=False)
 
 
 def service_log(lines=LOG_LINES, runner=subprocess.run):
@@ -520,7 +536,8 @@ def service_log(lines=LOG_LINES, runner=subprocess.run):
     try:
         # The journal can hold bytes that are not UTF-8 (e.g. from a speaker
         # name); they become U+FFFD instead of failing the whole download.
-        result = runner(command, capture_output=True, text=True, errors='replace', timeout=10)
+        result = runner(command, capture_output=True, text=True, errors='replace',
+                        timeout=LOG_COMMAND_SECONDS)
     except (OSError, subprocess.SubprocessError):
         return None
     if result.returncode != 0 or not result.stdout.strip() or result.stdout.startswith('-- No entries'):

@@ -225,3 +225,21 @@ def test_a_failing_reading_becomes_unknown():
         raise AttributeError('unexpected type')
     assert info._reading_or_unknown(broken, 1, unknown={}) == {}
     assert info._reading_or_unknown(broken) is None
+
+
+def test_pin_defaults_match_the_hardware_modules():
+    # support_info repeats them to stay free of hardware imports; they must not drift.
+    from sonoscdplayer.hardware import fan
+    from sonoscdplayer.hardware.displays.pins import DisplayPins
+    from sonoscdplayer.hardware.leds.led_service import OutputConfig
+    display = DisplayPins()
+    leds = OutputConfig()
+    assert info.DEFAULT_DISPLAY_CONTROLLER == display.controller
+    assert info.DEFAULT_DISPLAY_DC_PIN == display.dc_pin
+    assert info.DEFAULT_DISPLAY_RESET_PIN == display.rst_pin
+    assert info.DEFAULT_CHARACTER_DISPLAY_I2C_BUS == display.i2c_bus
+    assert info.DEFAULT_CHARACTER_DISPLAY_I2C_ADDRESS == display.i2c_address
+    assert info.DEFAULT_POWER_LED_PIN == leds.power_pin
+    assert info.DEFAULT_CONNECTION_LED_PIN == leds.connection_pin
+    assert info.DEFAULT_FAN_ON_CELSIUS == fan.DEFAULT_ON
+    assert info.DEFAULT_FAN_OFF_CELSIUS == fan.DEFAULT_OFF

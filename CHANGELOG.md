@@ -6,6 +6,12 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Code audit (system package): clearer names from the project glossary,
+  one shared function that removes speaker IDs, household IDs, addresses
+  and home paths (system/private_details.py), named pin defaults on the
+  About page with a test that keeps them equal to the hardware defaults.
+  Only visible difference: in a player error on the About page a home path
+  now ends at a colon or quote, as in the log download.
 - The player now also notices a drive that appears after it started
   without one (USB drive detected late at boot, plugged in later, or gone
   for a moment during a power dip right at the start). Before, it showed
