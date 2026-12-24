@@ -36,22 +36,23 @@ def read_json(path, *, log=print):
         return None
 
 
-def write_json(path, data, *, log=print):
+def write_json(path, value, *, log=print):
     """Atomically replace path; a failure only loses persistence."""
     path = Path(path)
-    payload = json.dumps(data, indent=2, sort_keys=True) + '\n'
+    payload = json.dumps(value, indent=2, sort_keys=True) + '\n'
     try:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(prefix='.' + path.stem + '-', dir=path.parent)
+        file_descriptor, temporary_path = tempfile.mkstemp(prefix='.' + path.stem + '-',
+                                                           dir=path.parent)
         try:
-            with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+            with os.fdopen(file_descriptor, 'w', encoding='utf-8') as handle:
                 handle.write(payload)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.chmod(tmp, 0o600)
-            os.replace(tmp, path)
+            os.chmod(temporary_path, 0o600)
+            os.replace(temporary_path, path)
         except BaseException:
-            Path(tmp).unlink(missing_ok=True)
+            Path(temporary_path).unlink(missing_ok=True)
             raise
         return True
     except OSError as exc:

@@ -49,15 +49,15 @@ def commit(root: Path = ROOT) -> str | None:
 
 
 @lru_cache(maxsize=1)
-def info() -> dict:
+def version_and_commit() -> dict:
     """{'version': '0.9.0', 'commit': 'abc1234' or None}; read once per process."""
     return {'version': release(), 'commit': commit()}
 
 
 def describe() -> str:
     """Version for logs and the status reply, e.g. ``0.9.0 (abc1234)``."""
-    data = info()
-    return data['version'] + (f' ({data["commit"]})' if data['commit'] else '')
+    current = version_and_commit()
+    return current['version'] + (f' ({current["commit"]})' if current['commit'] else '')
 
 
 if __name__ == '__main__':

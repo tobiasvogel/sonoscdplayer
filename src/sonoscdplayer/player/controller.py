@@ -30,7 +30,7 @@ from sonoscdplayer.audio.table_of_contents import encode_toc_for_command_line
 from sonoscdplayer.audio.track_server_process import (forward_server_output, track_stream_url,
                                                       wait_for_reader_start)
 from sonoscdplayer.player.state import Mode
-from sonoscdplayer.system.version import info as software_info
+from sonoscdplayer.system.version import version_and_commit as software_info
 from sonoscdplayer.sonos.speaker_checks import (SpeakerGrouped, TransportChanged, UriChanged, find_solo_stopped_speaker,
                                                 require_our_stream)
 from sonoscdplayer.ui.menu.playback_progress import verified_progress

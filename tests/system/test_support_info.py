@@ -66,7 +66,7 @@ def fake_root(tmp_path):
 
 @pytest.fixture
 def facts(tmp_path):
-    readers = info.Readers(root=fake_root(tmp_path), runner=runner,
+    fact_sources = info.FactSources(root=fake_root(tmp_path), runner=runner,
                            connect=lambda *_a, **_k: open(os.devnull),
                            throttled_file=tmp_path / 'root/throttled')
     player = tmp_path / 'player.toml'
@@ -75,7 +75,7 @@ def facts(tmp_path):
                       encoding='utf-8')
     return info.collect(status=STATUS, player_config=player,
                         interface_config=ROOT / 'config/interface.example.toml',
-                        ui_config=ROOT / 'config/ui.example.toml', readers=readers)
+                        ui_config=ROOT / 'config/ui.example.toml', fact_sources=fact_sources)
 
 
 def test_readings(facts):
@@ -126,9 +126,9 @@ def test_display_selection(facts):
 def test_failing_readings_give_unknown(tmp_path):
     def broken(command, **_):
         raise OSError('missing')
-    readers = info.Readers(root=tmp_path, runner=broken, throttled_file=tmp_path / 'none',
+    fact_sources = info.FactSources(root=tmp_path, runner=broken, throttled_file=tmp_path / 'none',
                            connect=lambda *_a, **_k: (_ for _ in ()).throw(OSError()))
-    facts = info.collect(player_config=tmp_path / 'none.toml', readers=readers,
+    facts = info.collect(player_config=tmp_path / 'none.toml', fact_sources=fact_sources,
                          interface_config=tmp_path / 'none.toml', ui_config=tmp_path / 'x')
     text = info.about_text(facts, Translator('de').tr)
     assert 'Modell: —' in text and 'MusicBrainz erreichbar: nein' in text
@@ -208,13 +208,13 @@ def test_values_of_unexpected_type_cost_only_their_own_rows(tmp_path):
     odd_display.write_text('[display]\ncontroller = 7\n', encoding='utf-8')
     odd_status = {'ok': True, 'state': {'player': {'mode': 'STOPPED'},
                                         'disc': {'mode': 'READY', 'device': 42}}}
-    readers = info.Readers(root=fake_root(tmp_path), runner=runner,
+    fact_sources = info.FactSources(root=fake_root(tmp_path), runner=runner,
                            connect=lambda *_a, **_k: open(os.devnull),
                            throttled_file=tmp_path / 'root/throttled')
     for config, status in ((player, STATUS), (odd_display, odd_status)):
         facts = info.collect(status=status, player_config=config,
                              interface_config=ROOT / 'config/interface.example.toml',
-                             ui_config=ROOT / 'config/ui.example.toml', readers=readers)
+                             ui_config=ROOT / 'config/ui.example.toml', fact_sources=fact_sources)
         text = info.about_text(facts, Translator('de').tr)
         assert 'Modell: Raspberry Pi 4 Model B Rev 1.5' in text
         assert info.display_rows(facts, Translator('de').tr)
