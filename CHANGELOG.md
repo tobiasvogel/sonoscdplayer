@@ -8,12 +8,9 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 - Code audit (metadata package): clearer names from the project glossary.
   MusicBrainz, GnuDB and the Cover Art Archive now get the real program
-  version (from VERSION) instead of an outdated "0.1" or "0.9". Resetting
-  a CD entry, importing a library, editing or cleaning up the library and
-  choosing a release now all wait for the same list of other metadata
-  writes; before, some of them did not wait for every other kind (for
-  example, resetting a CD during a library import). The browser then shows
-  which write is still pending.
+  version (from VERSION) instead of an outdated "0.1" or "0.9". When a
+  metadata change has to wait for another one, the browser now names the
+  write that is still pending.
 - Code audit (network_setup package): clearer names from the project
   glossary (e.g. NetworkManagerCommands). If NetworkManager cannot rename
   a newly working WLAN profile to its final name, the player now keeps and

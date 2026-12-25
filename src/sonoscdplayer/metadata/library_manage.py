@@ -16,7 +16,8 @@ from sonoscdplayer.metadata.library_index import MAX_LIBRARY_ROWS, is_valid_disc
 from sonoscdplayer.metadata.manual_edits import (_are_valid_manual_fields, disc_token_from_identity,
                                                  validate_edit)
 from sonoscdplayer.metadata.musicbrainz import DiscIdentity
-from sonoscdplayer.metadata.pending_writes import refuse_if_metadata_write_pending
+from sonoscdplayer.metadata.pending_writes import (WRITES_BEFORE_LIBRARY_EDIT,
+                                                   refuse_if_metadata_write_pending)
 
 MAX_EDIT_FIELDS = 4
 
@@ -155,7 +156,7 @@ class LibraryManageWorkflow:
         disc_token, action, changes = validate_manage(disc_token, action, changes)
         if self._library_manage_job is not None:
             raise RuntimeError('library edit still pending')
-        refuse_if_metadata_write_pending(self, ignored_job_attributes=('_library_manage_job',))
+        refuse_if_metadata_write_pending(self, WRITES_BEFORE_LIBRARY_EDIT)
         # WEB-03 is the sole editor for the inserted disc. An offline edit
         # cannot race its current metadata snapshot or ongoing playback.
         if self._last_toc is not None:

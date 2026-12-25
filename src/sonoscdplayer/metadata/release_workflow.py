@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from sonoscdplayer.metadata.local_metadata import local_metadata_from_cdtext
 from sonoscdplayer.metadata.manual_edits import disc_token_from_identity
-from sonoscdplayer.metadata.pending_writes import refuse_if_metadata_write_pending
+from sonoscdplayer.metadata.pending_writes import (WRITES_BEFORE_RELEASE_SELECTION,
+                                                   refuse_if_metadata_write_pending)
 from sonoscdplayer.metadata.release_selection import (
     confirm_release, release_detail, release_summaries, valid_release_id,
 )
@@ -100,7 +101,7 @@ class ReleaseWorkflow:
         candidate = self._release_candidates_by_id.get(release_id)
         if candidate is None:
             raise ValueError('release no longer in candidate list')
-        refuse_if_metadata_write_pending(self)
+        refuse_if_metadata_write_pending(self, WRITES_BEFORE_RELEASE_SELECTION)
         # A differing medium cannot safely inherit track edits.
         if keep_manual and not self._can_keep_track_edits(candidate):
             raise ValueError('cannot safely map track edits to this release; discard or cancel')

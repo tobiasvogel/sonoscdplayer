@@ -33,7 +33,8 @@ from sonoscdplayer.metadata.cover_store import DEFAULT_COVER_DIR, CoverStore
 from sonoscdplayer.metadata.local_metadata import LocalDiscMetadata, LocalTrackMetadata
 from sonoscdplayer.metadata.manual_edits import _are_valid_manual_fields, disc_token_from_identity
 from sonoscdplayer.metadata.musicbrainz import DiscIdentity
-from sonoscdplayer.metadata.pending_writes import refuse_if_metadata_write_pending
+from sonoscdplayer.metadata.pending_writes import (WRITES_BEFORE_LIBRARY_IMPORT,
+                                                   refuse_if_metadata_write_pending)
 
 FORMAT = 'sonoscdplayer-library'
 VERSION = 1
@@ -385,7 +386,7 @@ class LibraryTransferWorkflow:
             raise ValueError('invalid import identifier')
         if self._import_job is not None:
             raise RuntimeError('import already pending')
-        refuse_if_metadata_write_pending(self, ignored_job_attributes=('_import_job',))
+        refuse_if_metadata_write_pending(self, WRITES_BEFORE_LIBRARY_IMPORT)
         # Import neither reads the drive nor touches playback. An inserted CD keeps
         # the metadata already loaded until it is inserted again.
         path = self._import_staging / (upload_id + '.zip')

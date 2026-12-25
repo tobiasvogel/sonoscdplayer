@@ -19,7 +19,8 @@ from sonoscdplayer.metadata.cover_preferences import read_cover_preferences
 from sonoscdplayer.metadata.library_index import MAX_LIBRARY_ROWS, is_valid_disc_token
 from sonoscdplayer.metadata.manual_edits import disc_token_from_identity
 from sonoscdplayer.metadata.musicbrainz import DiscIdentity
-from sonoscdplayer.metadata.pending_writes import refuse_if_metadata_write_pending
+from sonoscdplayer.metadata.pending_writes import (WRITES_BEFORE_LIBRARY_MAINTENANCE,
+                                                   refuse_if_metadata_write_pending)
 
 MAX_BULK = 40
 _AUTO_NAME = re.compile(r'^[0-9a-f]{64}\.jpg$')
@@ -230,7 +231,7 @@ class LibraryMaintenanceWorkflow:
         if self._maintenance_job is not None:
             raise RuntimeError('maintenance already pending')
         if action != 'stats':
-            refuse_if_metadata_write_pending(self, ignored_job_attributes=('_maintenance_job',))
+            refuse_if_metadata_write_pending(self, WRITES_BEFORE_LIBRARY_MAINTENANCE)
             toc = self._last_toc
             if toc is not None:
                 if action != 'bulk-delete':

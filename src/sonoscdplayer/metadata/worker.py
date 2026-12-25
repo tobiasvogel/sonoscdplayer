@@ -29,7 +29,8 @@ from sonoscdplayer.metadata.manual_cover import DEFAULT_STAGING, ManualCoverWork
 from sonoscdplayer.metadata.manual_edits import (ManualEdits, apply_edits, disc_token_from_identity,
                                                  validate_edit)
 from sonoscdplayer.metadata.musicbrainz import identity_from_toc, lookup_disc
-from sonoscdplayer.metadata.pending_writes import refuse_if_metadata_write_pending
+from sonoscdplayer.metadata.pending_writes import (WRITES_BEFORE_DISC_RESET,
+                                                   refuse_if_metadata_write_pending)
 from sonoscdplayer.metadata.release_matching import MatchingPolicy, decide_release, merged_metadata
 from sonoscdplayer.metadata.release_workflow import ReleaseWorkflow
 
@@ -542,7 +543,7 @@ class MetadataWorker(LibraryTransferWorkflow, LibraryMaintenanceWorkflow, Librar
         toc = self._last_toc
         if toc is None:
             raise ValueError('no disc inserted')
-        refuse_if_metadata_write_pending(self)
+        refuse_if_metadata_write_pending(self, WRITES_BEFORE_DISC_RESET)
         identity = self._identify(toc)
         self._reset_releases()
         self._reset_toc = toc
