@@ -96,8 +96,8 @@ class MultiRenderer(Renderer):
             message={
                 'preparing':self.tr('netsetup.preparing'),
                 'scanning':self.tr('netsetup.scanning'),
-                'connecting':self.tr('netsetup.connecting',ssid=snap.target),
-                'connected':self.tr('netsetup.connected',ssid=snap.target),
+                'connecting':self.tr('netsetup.connecting',ssid=snap.network_ssid),
+                'connected':self.tr('netsetup.connected',ssid=snap.network_ssid),
                 'unavailable':self.tr('netsetup.no_wifi' if snap.error=='no_wifi' else 'netsetup.hotspot_failed'),
             }.get(snap.state,'')
             fill=t.warning if snap.state=='unavailable' else t.primary

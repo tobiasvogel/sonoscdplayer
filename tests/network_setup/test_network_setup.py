@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 
 from sonoscdplayer.network_setup import nm as nm_module
 from sonoscdplayer.network_setup.nm import (
-    HOTSPOT_PROFILE, NEW_PRIORITY, OLDER_PRIORITY, Nm, NmError, WifiNetwork,
+    HOTSPOT_PROFILE, NEW_PRIORITY, OLDER_PRIORITY, NetworkManagerCommands, NetworkManagerError, WifiNetwork,
     profile_name, split_terse, valid_password, valid_ssid,
 )
 from sonoscdplayer.network_setup.session import (
@@ -37,7 +37,7 @@ class FakeRunner:
         return [' '.join(c) for c in self.calls]
 
 
-class NmTests(unittest.TestCase):
+class NetworkManagerCommandsTests(unittest.TestCase):
     def test_split_terse_honours_escapes(self):
         self.assertEqual(split_terse(r'My\:Net:80:WPA2'), ['My:Net', '80', 'WPA2'])
 
@@ -56,19 +56,19 @@ class NmTests(unittest.TestCase):
             'DEVICE,TYPE': (0, 'eth0:ethernet\nwlan0:wifi\n'),
             'GENERAL.HWADDR': (0, 'DC:A6:32:12:AB:CD\n'),
         })
-        nm = Nm(runner=runner)
+        nm = NetworkManagerCommands(runner=runner)
         self.assertEqual(nm.wifi_device(), 'wlan0')
         self.assertEqual(nm.hardware_suffix('wlan0'), 'ABCD')
 
     def test_scan_dedupes_sorts_and_survives_failure(self):
         runner = FakeRunner({'wifi list': (0, 'A:40:WPA2\nB:90:\nA:70:WPA2\n:50:WPA2\n')})
-        self.assertEqual(Nm(runner=runner).scan('wlan0'), [
+        self.assertEqual(NetworkManagerCommands(runner=runner).scan('wlan0'), [
             WifiNetwork('B', 90, False), WifiNetwork('A', 70, True)])
-        self.assertEqual(Nm(runner=FakeRunner({'wifi list': (10, '')})).scan('wlan0'), [])
+        self.assertEqual(NetworkManagerCommands(runner=FakeRunner({'wifi list': (10, '')})).scan('wlan0'), [])
 
     def test_hotspot_is_temporary(self):
         runner = FakeRunner()
-        Nm(runner=runner).start_hotspot('wlan0', 'SonosCDPlayer-ABCD', 'PASSWORD')
+        NetworkManagerCommands(runner=runner).start_hotspot('wlan0', 'SonosCDPlayer-ABCD', 'PASSWORD')
         calls = runner.joined()
         self.assertTrue(any('wifi hotspot ifname wlan0 con-name ' + HOTSPOT_PROFILE in c
                             for c in calls))
@@ -79,7 +79,7 @@ class NmTests(unittest.TestCase):
         runner = FakeRunner({
             'NAME connection show': (0, f'{new}\nsonoscdplayer-wifi-old\nUser profile\n'),
         })
-        Nm(runner=runner).connect('wlan0', 'Home', 'secret123')
+        NetworkManagerCommands(runner=runner).connect('wlan0', 'Home', 'secret123')
         calls = runner.joined()
         add = next(c for c in calls if 'connection add' in c)
         self.assertIn(f'connection.autoconnect-priority {NEW_PRIORITY}', add)
@@ -90,8 +90,8 @@ class NmTests(unittest.TestCase):
 
     def test_failed_connect_removes_only_the_trial_and_hides_password(self):
         runner = FakeRunner({'connection up': (4, '')})
-        with self.assertRaises(NmError) as caught:
-            Nm(runner=runner).connect('wlan0', 'Home', 'secret123')
+        with self.assertRaises(NetworkManagerError) as caught:
+            NetworkManagerCommands(runner=runner).connect('wlan0', 'Home', 'secret123')
         self.assertNotIn('secret123', str(caught.exception))
         name = profile_name('Home')
         self.assertIn(f'connection delete id {name}-new', runner.joined()[-1])
@@ -100,7 +100,7 @@ class NmTests(unittest.TestCase):
 
     def test_successful_connect_replaces_the_old_profile(self):
         runner = FakeRunner()
-        Nm(runner=runner).connect('wlan0', 'Home', 'secret123')
+        NetworkManagerCommands(runner=runner).connect('wlan0', 'Home', 'secret123')
         name = profile_name('Home')
         calls = runner.joined()
         up = next(i for i, c in enumerate(calls) if 'connection up' in c)
@@ -109,22 +109,34 @@ class NmTests(unittest.TestCase):
         self.assertTrue(any(c.endswith(f'delete id {name}') for c in rest))
         self.assertTrue(any(f'modify id {name}-new connection.id {name}' in c for c in rest))
 
+    def test_failed_profile_rename_keeps_the_working_trial_profile(self):
+        runner = FakeRunner({'connection.id': (10, '')})
+        name = profile_name('Home')
+        with self.assertLogs(level='WARNING') as logged:
+            stored_profile_name = NetworkManagerCommands(runner=runner).connect(
+                'wlan0', 'Home', 'secret123')
+        self.assertEqual(stored_profile_name, name + '-new')
+        calls = runner.joined()
+        self.assertFalse(any(c.endswith(f'delete id {name}-new') for c in calls[1:]))
+        self.assertNotIn('secret123', '\n'.join(logged.output))
+        self.assertNotIn('Home', '\n'.join(logged.output))
+
     def test_open_network_has_no_security_settings(self):
         runner = FakeRunner()
-        Nm(runner=runner).connect('wlan0', 'Cafe', '')
+        NetworkManagerCommands(runner=runner).connect('wlan0', 'Cafe', '')
         add = next(c for c in runner.joined() if 'connection add' in c)
         self.assertNotIn('wifi-sec', add)
 
     def test_hotspot_active(self):
         runner = FakeRunner({'--active': (0, f'Wired\n{HOTSPOT_PROFILE}\n')})
-        self.assertTrue(Nm(runner=runner).hotspot_active())
-        self.assertFalse(Nm(runner=FakeRunner({'--active': (0, 'Wired\n')})).hotspot_active())
+        self.assertTrue(NetworkManagerCommands(runner=runner).hotspot_active())
+        self.assertFalse(NetworkManagerCommands(runner=FakeRunner({'--active': (0, 'Wired\n')})).hotspot_active())
 
     def test_runner_errors_become_nm_errors(self):
         def broken(*_a, **_k):
             raise FileNotFoundError('nmcli')
-        with self.assertRaises(NmError):
-            Nm(runner=broken).wifi_device()
+        with self.assertRaises(NetworkManagerError):
+            NetworkManagerCommands(runner=broken).wifi_device()
 
 
 class FakeNm:
@@ -146,7 +158,7 @@ class FakeNm:
     def start_hotspot(self, device, ssid, password):
         self.log.append(('hotspot', ssid, password))
         if not self.hotspot_ok:
-            raise NmError('hotspot failed')
+            raise NetworkManagerError('hotspot failed')
 
     def hotspot_address(self, device):
         return '10.42.0.1'
@@ -157,7 +169,7 @@ class FakeNm:
     def connect(self, device, ssid, password, hidden=False):
         self.log.append(('connect', ssid, password) + (('hidden',) if hidden else ()))
         if not self.connect_ok:
-            raise NmError('could not connect')
+            raise NetworkManagerError('could not connect')
 
     def saved_profiles(self):
         return dict(getattr(self, 'saved', {}))
@@ -165,7 +177,7 @@ class FakeNm:
     def connect_saved(self, device, ssid):
         self.log.append(('saved', ssid))
         if not getattr(self, 'saved_ok', True):
-            raise NmError('saved profile failed')
+            raise NetworkManagerError('saved profile failed')
 
 
 class FakeWeb:
@@ -271,7 +283,7 @@ class SessionTests(unittest.TestCase):
         session.join()
         self.assertIn(('connect', 'Home', 'secret123'), nm.log)
         snap = session.snapshot()
-        self.assertEqual((snap.state, snap.target, snap.password), ('connected', 'Home', ''))
+        self.assertEqual((snap.state, snap.network_ssid, snap.password), ('connected', 'Home', ''))
         clock.now += 10
         session.tick()
         self.assertEqual(session.snapshot().state, 'idle')
@@ -481,11 +493,11 @@ class LedHotspotTests(unittest.TestCase):
         from sonoscdplayer.hardware.leds.model import Network
         with mock.patch('sonoscdplayer.ui.menu.network_status.read_network_status'), \
                 mock.patch.object(led_pwm, 'classify_network', return_value=Network.CONNECTED), \
-                mock.patch.object(nm_module.Nm, 'hotspot_active', return_value=True):
+                mock.patch.object(nm_module.NetworkManagerCommands, 'hotspot_active', return_value=True):
             self.assertEqual(led_pwm.read_network(), Network.HOTSPOT)
         with mock.patch('sonoscdplayer.ui.menu.network_status.read_network_status'), \
                 mock.patch.object(led_pwm, 'classify_network', return_value=Network.CONNECTED), \
-                mock.patch.object(nm_module.Nm, 'hotspot_active', side_effect=NmError('x')):
+                mock.patch.object(nm_module.NetworkManagerCommands, 'hotspot_active', side_effect=NetworkManagerError('x')):
             self.assertEqual(led_pwm.read_network(), Network.CONNECTED)
 
 

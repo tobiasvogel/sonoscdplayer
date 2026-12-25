@@ -422,7 +422,7 @@ def about_sections(facts, translate):
     addresses = ', '.join(f'{address} ({name})' for name, address in network.get('addresses') or ())
     if player.get('cdtext') or player.get('match'):
         names = translate('about.value.names_from', cdtext=player.get('cdtext') or '—',
-                   match=player.get('match') or '—')
+                          match=player.get('match') or '—')
     else:
         names = None
     sections = [
@@ -466,7 +466,7 @@ def about_sections(facts, translate):
             ('about.player_mode', player.get('mode')),
             ('about.player_error', player.get('error')),
             ('about.sonos', (translate('about.value.sonos_connected',
-                                transport=player.get('sonos_transport') or '—')
+                                       transport=player.get('sonos_transport') or '—')
                              if player.get('sonos_connected') else
                              translate('about.value.sonos_idle')) if player else None),
         ]),
@@ -487,7 +487,7 @@ def about_sections(facts, translate):
         ]),
     ]
     return [(translate(heading), [(translate(label), value if value not in (None, '') else '—')
-                           for label, value in rows]) for heading, rows in sections]
+                                  for label, value in rows]) for heading, rows in sections]
 
 
 def about_text(facts, translate):

@@ -656,13 +656,15 @@ def main(argv=None):
             power_action = PowerRequester().request
         network_setup = None
         if args.ui_network_setup:
-            from sonoscdplayer.network_setup.nm import Nm
+            from sonoscdplayer.network_setup.nm import NetworkManagerCommands
             from sonoscdplayer.network_setup.session import SetupSession
             from sonoscdplayer.network_setup.web import SetupWebServer
             from sonoscdplayer.ui.i18n import Translator
             # The page follows the current menu language.
-            network_setup = SetupSession(Nm(), web_factory=lambda session, address: SetupWebServer(
-                session, address, lambda: Translator(menu.language)))
+            network_setup = SetupSession(
+                NetworkManagerCommands(),
+                web_factory=lambda session, address: SetupWebServer(
+                    session, address, lambda: Translator(menu.language)))
         menu = InteractiveMenu(language=language, target_rpc=sender,
                                group_target_rpc=group_sender, power_action=power_action,
                                current_target=current_target,

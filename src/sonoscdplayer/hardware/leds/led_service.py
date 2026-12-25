@@ -229,8 +229,8 @@ def read_network() -> Network:
     if network == Network.CONNECTED:
         # The setup hotspot also counts as a connected WLAN device.
         try:
-            from sonoscdplayer.network_setup.nm import Nm
-            if Nm(timeout=2).hotspot_active():
+            from sonoscdplayer.network_setup.nm import NetworkManagerCommands
+            if NetworkManagerCommands(timeout=2).hotspot_active():
                 return Network.HOTSPOT
         except Exception:
             pass

@@ -190,7 +190,7 @@ class NoInlineLanguageTextTests(unittest.TestCase):
                 self.assertEqual(wifi_setup_screen(SetupSnapshot(state='preparing'),
                                                    language=language).message,
                                  tr('netsetup.preparing'))
-                self.assertEqual(wifi_setup_screen(SetupSnapshot(state='connected', target='Home'),
+                self.assertEqual(wifi_setup_screen(SetupSnapshot(state='connected', network_ssid='Home'),
                                                    language=language).message,
                                  tr('netsetup.connected', ssid='Home'))
                 hotspot = wifi_setup_screen(SetupSnapshot(state='hotspot', hotspot_ssid='X',

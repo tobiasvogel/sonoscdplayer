@@ -21,7 +21,7 @@ import threading
 import traceback
 import time
 
-from sonoscdplayer.network_setup.nm import NmError, valid_password, valid_ssid
+from sonoscdplayer.network_setup.nm import NetworkManagerError, valid_password, valid_ssid
 
 HOTSPOT_SECONDS = 15 * 60
 CONNECTED_SHOW_SECONDS = 6.0
@@ -48,7 +48,7 @@ class SetupSnapshot:
     password: str = ''
     address: str = ''
     url: str = ''
-    target: str = ''             # WLAN being connected / connected to
+    network_ssid: str = ''       # WLAN being connected / connected to
     error: str = ''              # '', 'connect_failed', 'hotspot_failed', 'no_wifi'
     remaining: int = 0           # seconds until the hotspot ends
     networks: tuple = ()
@@ -60,12 +60,12 @@ class SetupSession:
     """One WLAN setup: hotspot, network list, connecting, timeout.
 
     Started with CONNECT (held 10 s) or from the menu, driven by the display service
-    and the setup web page. NetworkManager work goes through ``Nm``.
+    and the setup web page. NetworkManager work goes through ``NetworkManagerCommands``.
     """
-    def __init__(self, nm, *, clock=time.monotonic, web_factory=None,
+    def __init__(self, network_manager, *, clock=time.monotonic, web_factory=None,
                  password_factory=new_password, hotspot_seconds=HOTSPOT_SECONDS, log=print,
                  sleep=time.sleep):
-        self._nm = nm
+        self._network_manager = network_manager
         self._clock = clock
         self._web_factory = web_factory
         self._password_factory = password_factory
@@ -78,7 +78,7 @@ class SetupSession:
         self._shown_until = 0.0
         self._web = None
         self._worker = None
-        self._generation = 0
+        self._setup_generation = 0
         self._sleep = sleep
         self._identity = None        # (hotspot ssid, password, networks)
 
@@ -103,10 +103,10 @@ class SetupSession:
         with self._lock:
             if self._snap.state not in ('idle', 'unavailable'):
                 return False
-            self._generation += 1
-            generation = self._generation
+            self._setup_generation += 1
+            setup_generation = self._setup_generation
             self._snap = SetupSnapshot(state='preparing')
-        self._spawn(self._prepare, generation)
+        self._spawn(self._prepare, setup_generation)
         return True
 
     def cancel(self):
@@ -114,7 +114,7 @@ class SetupSession:
         with self._lock:
             if self._snap.state in ('idle',):
                 return False
-            self._generation += 1
+            self._setup_generation += 1
             self._snap = SetupSnapshot()
         self._spawn(self._teardown, None)
         return True
@@ -128,12 +128,12 @@ class SetupSession:
         with self._lock:
             if self._snap.state != 'hotspot':
                 return 'not_ready'
-            self._generation += 1
-            generation = self._generation
-            hidden = ssid not in {n.ssid for n in self._snap.networks}
+            self._setup_generation += 1
+            setup_generation = self._setup_generation
+            hidden = ssid not in {network.ssid for network in self._snap.networks}
             self._snap = SetupSnapshot(**{**self._snap.__dict__, 'state': 'connecting',
-                                          'target': ssid, 'error': ''})
-        self._spawn(self._connect, generation, ssid, password, hidden)
+                                          'network_ssid': ssid, 'error': ''})
+        self._spawn(self._connect, setup_generation, ssid, password, hidden)
         return ''
 
     # ---- on-device entry ----------------------------------------
@@ -142,11 +142,11 @@ class SetupSession:
         with self._lock:
             if self._snap.state != 'hotspot':
                 return False
-            self._generation += 1
-            generation = self._generation
+            self._setup_generation += 1
+            setup_generation = self._setup_generation
             previous = self._snap.networks
             self._snap = SetupSnapshot(state='scanning', manual=True)
-        self._spawn(self._scan_manual, generation, previous)
+        self._spawn(self._scan_manual, setup_generation, previous)
         return True
 
     def rescan(self):
@@ -154,11 +154,11 @@ class SetupSession:
         with self._lock:
             if self._snap.state != 'choosing':
                 return False
-            self._generation += 1
-            generation = self._generation
+            self._setup_generation += 1
+            setup_generation = self._setup_generation
             previous = self._snap.networks
             self._snap = SetupSnapshot(state='scanning', manual=True)
-        self._spawn(self._scan_manual, generation, previous, False)
+        self._spawn(self._scan_manual, setup_generation, previous, False)
         return True
 
     def back_to_hotspot(self):
@@ -166,10 +166,10 @@ class SetupSession:
         with self._lock:
             if self._snap.state != 'choosing' or self._identity is None:
                 return False
-            self._generation += 1
-            generation = self._generation
+            self._setup_generation += 1
+            setup_generation = self._setup_generation
             self._snap = SetupSnapshot(state='preparing')
-        self._spawn(self._restart_hotspot, generation)
+        self._spawn(self._restart_hotspot, setup_generation)
         return True
 
     def connect_manual(self, ssid, password=None, *, hidden=False):
@@ -181,11 +181,11 @@ class SetupSession:
         with self._lock:
             if self._snap.state != 'choosing':
                 return 'not_ready'
-            self._generation += 1
-            generation = self._generation
+            self._setup_generation += 1
+            setup_generation = self._setup_generation
             self._snap = SetupSnapshot(**{**self._snap.__dict__, 'state': 'connecting',
-                                          'target': ssid, 'error': ''})
-        self._spawn(self._connect_manual, generation, ssid, password, hidden)
+                                          'network_ssid': ssid, 'error': ''})
+        self._spawn(self._connect_manual, setup_generation, ssid, password, hidden)
         return ''
 
     def touch(self):
@@ -218,14 +218,14 @@ class SetupSession:
         if worker is not None:
             worker.join(timeout)
 
-    def _spawn(self, target, *args):
-        worker = threading.Thread(target=self._run_guarded, args=(target, *args),
+    def _spawn(self, step, *args):
+        worker = threading.Thread(target=self._run_guarded, args=(step, *args),
                                   name='netsetup', daemon=True)
         with self._lock:
             self._worker = worker
             worker.start()
 
-    def _run_guarded(self, target, *args):
+    def _run_guarded(self, step, *args):
         """Run one worker step; any error it did not expect ends the setup cleanly.
 
         The steps handle NetworkManager errors themselves. Anything else (for
@@ -234,52 +234,52 @@ class SetupSession:
         hotspot running and a new start ignored.
         """
         try:
-            target(*args)
+            step(*args)
         except Exception as exc:
             self._log(f'[netsetup] setup failed: {type(exc).__name__}: {exc}')
             self._log(traceback.format_exc().rstrip())
-            generation = args[0] if args and type(args[0]) is int else None
-            if generation is not None:
-                self._failed(generation, 'hotspot_failed')
+            setup_generation = args[0] if args and type(args[0]) is int else None
+            if setup_generation is not None:
+                self._failed(setup_generation, 'hotspot_failed')
             try:
                 self._teardown(None)
             except Exception as cleanup:
                 self._log(f'[netsetup] cleanup failed: {type(cleanup).__name__}')
 
-    def _current(self, generation):
+    def _current(self, setup_generation):
         with self._lock:
-            return generation == self._generation
+            return setup_generation == self._setup_generation
 
-    def _prepare(self, generation):
+    def _prepare(self, setup_generation):
         try:
-            device = self._nm.wifi_device()
+            device = self._network_manager.wifi_device()
             if device is None:
                 with self._lock:
-                    if self._current(generation):
+                    if self._current(setup_generation):
                         self._snap = SetupSnapshot(state='unavailable', error='no_wifi')
                         self._shown_until = self._clock() + CONNECTED_SHOW_SECONDS
                 return
             self._device = device
             # Scan first: the WLAN chip cannot scan while it is the hotspot.
-            networks = tuple(self._nm.scan(device))
-            ssid = SSID_PREFIX + self._nm.hardware_suffix(device)
+            networks = tuple(self._network_manager.scan(device))
+            ssid = SSID_PREFIX + self._network_manager.hardware_suffix(device)
             password = self._password_factory()
-            self._start_hotspot(generation, ssid, password, networks, error='')
-        except NmError as exc:
+            self._start_hotspot(setup_generation, ssid, password, networks, error='')
+        except NetworkManagerError as exc:
             self._log(f'[netsetup] {exc}')
             with self._lock:
-                if self._current(generation):
+                if self._current(setup_generation):
                     self._snap = SetupSnapshot(state='unavailable', error='hotspot_failed')
                     self._shown_until = self._clock() + CONNECTED_SHOW_SECONDS
             self._stop_web()
 
-    def _start_hotspot(self, generation, ssid, password, networks, *, error):
+    def _start_hotspot(self, setup_generation, ssid, password, networks, *, error):
         self._identity = (ssid, password, networks)
-        self._nm.start_hotspot(self._device, ssid, password)
-        address = self._nm.hotspot_address(self._device)
+        self._network_manager.start_hotspot(self._device, ssid, password)
+        address = self._network_manager.hotspot_address(self._device)
         url = self._start_web(address)
         with self._lock:
-            if not self._current(generation):
+            if not self._current(setup_generation):
                 stale = True
             else:
                 stale = False
@@ -292,98 +292,98 @@ class SetupSession:
         else:
             self._log('[netsetup] hotspot active')
 
-    def _connect(self, generation, ssid, password, hidden=False):
+    def _connect(self, setup_generation, ssid, password, hidden=False):
         snap = self.snapshot()
         self._sleep(HANDOVER_SECONDS)  # let the answer page reach the phone first
-        if not self._current(generation):
+        if not self._current(setup_generation):
             return                     # cancelled meanwhile: change nothing
         self._stop_web()
         try:
-            self._nm.stop_hotspot()
-            self._nm.connect(self._device, ssid, password, hidden=hidden)
-        except NmError as exc:
+            self._network_manager.stop_hotspot()
+            self._network_manager.connect(self._device, ssid, password, hidden=hidden)
+        except NetworkManagerError as exc:
             self._log(f'[netsetup] {exc}')
-            if not self._current(generation):
+            if not self._current(setup_generation):
                 return
             try:  # back to the hotspot with the same name and password
-                self._start_hotspot(generation, snap.hotspot_ssid, snap.password,
+                self._start_hotspot(setup_generation, snap.hotspot_ssid, snap.password,
                                     snap.networks, error='connect_failed')
-            except NmError as again:
+            except NetworkManagerError as again:
                 self._log(f'[netsetup] {again}')
                 with self._lock:
-                    if self._current(generation):
+                    if self._current(setup_generation):
                         self._snap = SetupSnapshot(state='unavailable', error='hotspot_failed')
                         self._shown_until = self._clock() + CONNECTED_SHOW_SECONDS
             return
         with self._lock:
-            if self._current(generation):
-                self._snap = SetupSnapshot(state='connected', target=ssid)
+            if self._current(setup_generation):
+                self._snap = SetupSnapshot(state='connected', network_ssid=ssid)
                 self._shown_until = self._clock() + CONNECTED_SHOW_SECONDS
         self._log('[netsetup] connected to the new network')
 
-    def _failed(self, generation, error):
+    def _failed(self, setup_generation, error):
         with self._lock:
-            if self._current(generation):
+            if self._current(setup_generation):
                 self._snap = SetupSnapshot(state='unavailable', error=error)
                 self._shown_until = self._clock() + CONNECTED_SHOW_SECONDS
 
-    def _scan_manual(self, generation, previous, end_hotspot=True):
+    def _scan_manual(self, setup_generation, previous, end_hotspot=True):
         if end_hotspot:
             self._stop_web()
             try:
-                self._nm.stop_hotspot()
-            except NmError as exc:
+                self._network_manager.stop_hotspot()
+            except NetworkManagerError as exc:
                 self._log(f'[netsetup] {exc}')
         self._sleep(RADIO_SETTLE_SECONDS)
-        networks = tuple(self._nm.scan(self._device))
+        networks = tuple(self._network_manager.scan(self._device))
         if not networks:
             # Right after the hotspot the radio may still be busy: one more try,
             # then keep the old list.
             self._sleep(SCAN_RETRY_SECONDS)
-            networks = tuple(self._nm.scan(self._device)) or previous
-        saved = tuple(sorted(self._nm.saved_profiles()))
+            networks = tuple(self._network_manager.scan(self._device)) or previous
+        saved = tuple(sorted(self._network_manager.saved_profiles()))
         with self._lock:
-            if self._current(generation):
+            if self._current(setup_generation):
                 self._deadline = self._clock() + self._hotspot_seconds
                 self._snap = SetupSnapshot(state='choosing', manual=True,
                                            networks=networks, saved=saved)
 
-    def _restart_hotspot(self, generation):
+    def _restart_hotspot(self, setup_generation):
         ssid, password, networks = self._identity
         try:
-            self._start_hotspot(generation, ssid, password, networks, error='')
-        except NmError as exc:
+            self._start_hotspot(setup_generation, ssid, password, networks, error='')
+        except NetworkManagerError as exc:
             self._log(f'[netsetup] {exc}')
-            self._failed(generation, 'hotspot_failed')
+            self._failed(setup_generation, 'hotspot_failed')
             self._stop_web()
 
-    def _connect_manual(self, generation, ssid, password, hidden):
-        if not self._current(generation):
+    def _connect_manual(self, setup_generation, ssid, password, hidden):
+        if not self._current(setup_generation):
             return                     # cancelled before the worker ran
         try:
             if password is None:
-                self._nm.connect_saved(self._device, ssid)
+                self._network_manager.connect_saved(self._device, ssid)
             else:
-                self._nm.connect(self._device, ssid, password, hidden=hidden)
-        except NmError as exc:
+                self._network_manager.connect(self._device, ssid, password, hidden=hidden)
+        except NetworkManagerError as exc:
             self._log(f'[netsetup] {exc}')
             with self._lock:
-                if self._current(generation):
+                if self._current(setup_generation):
                     self._deadline = self._clock() + self._hotspot_seconds
                     self._snap = SetupSnapshot(**{**self._snap.__dict__, 'state': 'choosing',
                                                   'error': 'connect_failed'})
             return
         with self._lock:
-            if self._current(generation):
-                self._snap = SetupSnapshot(state='connected', target=ssid)
+            if self._current(setup_generation):
+                self._snap = SetupSnapshot(state='connected', network_ssid=ssid)
                 self._shown_until = self._clock() + CONNECTED_SHOW_SECONDS
         self._log('[netsetup] connected to the chosen network')
 
     def _teardown(self, _unused):
         self._stop_web()
         try:
-            self._nm.stop_hotspot()
-        except NmError as exc:
+            self._network_manager.stop_hotspot()
+        except NetworkManagerError as exc:
             self._log(f'[netsetup] {exc}')
 
     # ---- web page ----------------------------------------------------------

@@ -2,7 +2,8 @@
 import time
 import unittest
 
-from sonoscdplayer.network_setup.nm import NEW_PRIORITY, OLDER_PRIORITY, Nm, NmError, WifiNetwork
+from sonoscdplayer.network_setup.nm import (NEW_PRIORITY, OLDER_PRIORITY, NetworkManagerCommands,
+                                            NetworkManagerError, WifiNetwork)
 from sonoscdplayer.ui.menu.interactive_menu import InteractiveMenu
 from sonoscdplayer.ui.menu.text_input import DONE
 
@@ -12,7 +13,7 @@ HOME = WifiNetwork('Home', 80, True)
 CAFE = WifiNetwork('Cafe', 60, False)
 
 
-class NmSavedTests(unittest.TestCase):
+class NetworkManagerSavedProfileTests(unittest.TestCase):
     def runner(self, up_code=0):
         return FakeRunner({
             'NAME,TYPE connection show': (0, 'Imager\\:wifi:802-11-wireless\n'
@@ -26,12 +27,12 @@ class NmSavedTests(unittest.TestCase):
         })
 
     def test_saved_profiles_maps_ssid_without_hotspot(self):
-        profiles = Nm(runner=self.runner()).saved_profiles()
+        profiles = NetworkManagerCommands(runner=self.runner()).saved_profiles()
         self.assertEqual(profiles, {'Home ': 'Imager:wifi', 'Office': 'sonoscdplayer-wifi-1'})
 
     def test_connect_saved_activates_without_password(self):
         runner = self.runner()
-        Nm(runner=runner).connect_saved('wlan0', 'Office')
+        NetworkManagerCommands(runner=runner).connect_saved('wlan0', 'Office')
         calls = runner.joined()
         self.assertTrue(any('connection up id sonoscdplayer-wifi-1 ifname wlan0' in c
                             for c in calls))
@@ -42,18 +43,18 @@ class NmSavedTests(unittest.TestCase):
 
     def test_foreign_profile_is_only_activated(self):
         runner = self.runner()
-        Nm(runner=runner).connect_saved('wlan0', 'Home ')
+        NetworkManagerCommands(runner=runner).connect_saved('wlan0', 'Home ')
         self.assertFalse(any('modify' in c for c in runner.joined()))
 
     def test_connect_saved_failure_and_unknown(self):
-        with self.assertRaises(NmError):
-            Nm(runner=self.runner(up_code=4)).connect_saved('wlan0', 'Office')
-        with self.assertRaises(NmError):
-            Nm(runner=self.runner()).connect_saved('wlan0', 'Unknown')
+        with self.assertRaises(NetworkManagerError):
+            NetworkManagerCommands(runner=self.runner(up_code=4)).connect_saved('wlan0', 'Office')
+        with self.assertRaises(NetworkManagerError):
+            NetworkManagerCommands(runner=self.runner()).connect_saved('wlan0', 'Unknown')
 
     def test_hidden_network_profile(self):
         runner = FakeRunner()
-        Nm(runner=runner).connect('wlan0', 'Secret', 'secret123', hidden=True)
+        NetworkManagerCommands(runner=runner).connect('wlan0', 'Secret', 'secret123', hidden=True)
         add = next(c for c in runner.joined() if 'connection add' in c)
         self.assertIn('802-11-wireless.hidden yes', add)
 
@@ -115,7 +116,7 @@ class SessionManualTests(unittest.TestCase):
         self.assertEqual(session.connect_manual('Home', None), '')
         session.join()
         snap = session.snapshot()
-        self.assertEqual((snap.state, snap.error, snap.target), ('choosing', 'connect_failed', 'Home'))
+        self.assertEqual((snap.state, snap.error, snap.network_ssid), ('choosing', 'connect_failed', 'Home'))
         self.assertEqual(session.connect_manual('Home', 'secret123'), '')
         session.join()
         self.assertEqual(session.snapshot().state, 'connected')

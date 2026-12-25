@@ -80,7 +80,7 @@ def _setup_frame(snapshot, capabilities, now, language):
         text = tr(key)
     elif snapshot.state in ("connecting", "connected"):
         key = "netsetup.connecting" if snapshot.state == "connecting" else "netsetup.connected"
-        text = tr(key, ssid=snapshot.target)
+        text = tr(key, ssid=snapshot.network_ssid)
     else:
         raise ValueError("unsupported WLAN setup state")
     return _render(SemanticScreen("notice", message=text,

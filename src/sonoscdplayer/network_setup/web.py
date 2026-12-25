@@ -15,20 +15,20 @@ from urllib.parse import parse_qs
 MAX_BODY = 2048
 
 
-class _T:
+class _PageTranslator:
     """Callable view on a ui.i18n Translator (language follows the menu)."""
     def __init__(self, translator):
         self._translator = translator() if callable(translator) else translator
         self.language = self._translator.language
 
-    def __call__(self, key, **values):
-        return self._translator.tr(key, **values)
+    def __call__(self, translation_key, **values):
+        return self._translator.tr(translation_key, **values)
 PORTS = (80, 8080)   # 80 needs CAP_NET_BIND_SERVICE; 8080 is the fallback
 
 
 def page(translator, snapshot, *, message_key=''):
     """HTML of the setup page: network list, password field and status."""
-    t = _T(translator)
+    translate = _PageTranslator(translator)
     options = []
     for index, network in enumerate(snapshot.networks):
         lock = ' &#128274;' if network.secure else ''
@@ -37,14 +37,14 @@ def page(translator, snapshot, *, message_key=''):
             f'<label><input type="radio" name="ssid" value="{escape(network.ssid)}"{checked}> '
             f'{escape(network.ssid)}{lock} <small>{network.signal}%</small></label>')
     if not options:
-        options.append(f'<p>{escape(t("netsetup.web.no_networks"))}</p>')
+        options.append(f'<p>{escape(translate("netsetup.web.no_networks"))}</p>')
     message = ''
     if message_key:
-        message = f'<p class="msg">{escape(t(message_key))}</p>'
+        message = f'<p class="msg">{escape(translate(message_key))}</p>'
     elif snapshot.error == 'connect_failed':
-        message = f'<p class="msg">{escape(t("netsetup.web.failed"))}</p>'
+        message = f'<p class="msg">{escape(translate("netsetup.web.failed"))}</p>'
     return f'''<!DOCTYPE html>
-<html lang="{escape(t.language)}"><head><meta charset="utf-8">
+<html lang="{escape(translate.language)}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SonosCDPlayer</title>
 <style>
@@ -53,30 +53,30 @@ h1{{font-size:1.3rem}} label{{display:block;padding:.45rem 0;border-bottom:1px s
 input[type=text],input[type=password]{{width:100%;padding:.5rem;margin:.3rem 0 1rem;box-sizing:border-box;font-size:1rem}}
 button{{width:100%;padding:.7rem;font-size:1rem}} small{{color:#777}} .msg{{color:#a00;font-weight:600}}
 </style></head><body>
-<h1>{escape(t("netsetup.web.title"))}</h1>
+<h1>{escape(translate("netsetup.web.title"))}</h1>
 {message}
 <form method="post" action="/">
-<p>{escape(t("netsetup.web.choose"))}</p>
+<p>{escape(translate("netsetup.web.choose"))}</p>
 {"".join(options)}
-<p>{escape(t("netsetup.web.hidden"))}</p>
+<p>{escape(translate("netsetup.web.hidden"))}</p>
 <input type="text" name="hidden" maxlength="32" autocomplete="off">
-<p>{escape(t("netsetup.web.password"))}</p>
+<p>{escape(translate("netsetup.web.password"))}</p>
 <input type="password" name="password" maxlength="63" autocomplete="off">
-<button type="submit">{escape(t("netsetup.web.connect"))}</button>
+<button type="submit">{escape(translate("netsetup.web.connect"))}</button>
 </form>
-<p><small>{escape(t("netsetup.web.note"))}</small></p>
+<p><small>{escape(translate("netsetup.web.note"))}</small></p>
 </body></html>'''
 
 
 def done_page(translator, ssid):
     """HTML shown after the network was chosen."""
-    t = _T(translator)
+    translate = _PageTranslator(translator)
     return f'''<!DOCTYPE html>
-<html lang="{escape(t.language)}"><head><meta charset="utf-8">
+<html lang="{escape(translate.language)}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>SonosCDPlayer</title>
 <style>body{{font-family:system-ui,sans-serif;max-width:28rem;margin:1.5rem auto;padding:0 1rem}}</style>
-</head><body><h1>{escape(t("netsetup.web.title"))}</h1>
-<p>{escape(t("netsetup.web.connecting", ssid=ssid))}</p></body></html>'''
+</head><body><h1>{escape(translate("netsetup.web.title"))}</h1>
+<p>{escape(translate("netsetup.web.connecting", ssid=ssid))}</p></body></html>'''
 
 
 class SetupWebServer:
@@ -115,13 +115,13 @@ class SetupWebServer:
                 pass  # never log form contents
 
             def _send(self, body, status=200):
-                data = body.encode('utf-8')
+                body_bytes = body.encode('utf-8')
                 self.send_response(status)
                 self.send_header('Content-Type', 'text/html; charset=utf-8')
-                self.send_header('Content-Length', str(len(data)))
+                self.send_header('Content-Length', str(len(body_bytes)))
                 self.send_header('Cache-Control', 'no-store')
                 self.end_headers()
-                self.wfile.write(data)
+                self.wfile.write(body_bytes)
 
             def do_GET(self):
                 # Any path shows the form, so phones' connectivity checks land here too.

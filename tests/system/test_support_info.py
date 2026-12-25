@@ -67,8 +67,8 @@ def fake_root(tmp_path):
 @pytest.fixture
 def facts(tmp_path):
     fact_sources = info.FactSources(root=fake_root(tmp_path), runner=runner,
-                           connect=lambda *_a, **_k: open(os.devnull),
-                           throttled_file=tmp_path / 'root/throttled')
+                                    connect=lambda *_a, **_k: open(os.devnull),
+                                    throttled_file=tmp_path / 'root/throttled')
     player = tmp_path / 'player.toml'
     player.write_text('[display]\ncontroller = "gc9a01"\ndc_pin = 22\nrst_pin = 27\n'
                       'backlight_pin = 9\n\n[fan]\nenabled = true\npin = 16\n',
@@ -127,7 +127,7 @@ def test_failing_readings_give_unknown(tmp_path):
     def broken(command, **_):
         raise OSError('missing')
     fact_sources = info.FactSources(root=tmp_path, runner=broken, throttled_file=tmp_path / 'none',
-                           connect=lambda *_a, **_k: (_ for _ in ()).throw(OSError()))
+                                    connect=lambda *_a, **_k: (_ for _ in ()).throw(OSError()))
     facts = info.collect(player_config=tmp_path / 'none.toml', fact_sources=fact_sources,
                          interface_config=tmp_path / 'none.toml', ui_config=tmp_path / 'x')
     text = info.about_text(facts, Translator('de').tr)
@@ -209,8 +209,8 @@ def test_values_of_unexpected_type_cost_only_their_own_rows(tmp_path):
     odd_status = {'ok': True, 'state': {'player': {'mode': 'STOPPED'},
                                         'disc': {'mode': 'READY', 'device': 42}}}
     fact_sources = info.FactSources(root=fake_root(tmp_path), runner=runner,
-                           connect=lambda *_a, **_k: open(os.devnull),
-                           throttled_file=tmp_path / 'root/throttled')
+                                    connect=lambda *_a, **_k: open(os.devnull),
+                                    throttled_file=tmp_path / 'root/throttled')
     for config, status in ((player, STATUS), (odd_display, odd_status)):
         facts = info.collect(status=status, player_config=config,
                              interface_config=ROOT / 'config/interface.example.toml',

@@ -46,10 +46,10 @@ def wifi_setup_screen(snapshot, *, language='de') -> SemanticScreen | None:
     if state == 'preparing':
         message = tr('netsetup.preparing')
     elif state == 'connecting':
-        message = (tr('netsetup.connecting', ssid=snapshot.target) if snapshot.target
+        message = (tr('netsetup.connecting', ssid=snapshot.network_ssid) if snapshot.network_ssid
                    else tr('netsetup.connecting_unnamed'))
     elif state == 'connected':
-        message = (tr('netsetup.connected', ssid=snapshot.target) if snapshot.target
+        message = (tr('netsetup.connected', ssid=snapshot.network_ssid) if snapshot.network_ssid
                    else tr('netsetup.connected_unnamed'))
     elif state == 'unavailable':
         message = tr({'no_wifi': 'netsetup.no_wifi',

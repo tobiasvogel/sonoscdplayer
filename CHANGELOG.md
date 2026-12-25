@@ -6,6 +6,11 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Code audit (network_setup package): clearer names from the project
+  glossary (e.g. NetworkManagerCommands). If NetworkManager cannot rename
+  a newly working WLAN profile to its final name, the player now keeps and
+  reports the profile under its temporary name and writes a warning to the
+  log, instead of silently assuming the rename worked.
 - Code audit (sonos package): clearer names from the project glossary
   (e.g. SelectedPlaybackTarget, PlaybackTargetStore); the "speaker not
   found" error no longer contains the speaker's UID. No other change in

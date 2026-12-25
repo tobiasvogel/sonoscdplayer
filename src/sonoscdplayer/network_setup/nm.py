@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import logging
 import os
 import subprocess
 
@@ -22,7 +23,7 @@ CONNECT_WAIT_SECONDS = 30
 MAX_NETWORKS = 30
 
 
-class NmError(RuntimeError):
+class NetworkManagerError(RuntimeError):
     """nmcli failed; the message never contains a password."""
 
 
@@ -62,7 +63,7 @@ def valid_password(password):
     if password == '':
         return True
     return (isinstance(password, str) and 8 <= len(password) <= 63
-            and all(32 <= ord(c) < 127 for c in password))
+            and all(32 <= ord(character) < 127 for character in password))
 
 
 def profile_name(ssid):
@@ -70,7 +71,7 @@ def profile_name(ssid):
     return WIFI_PROFILE_PREFIX + hashlib.sha256(ssid.encode('utf-8')).hexdigest()[:8]
 
 
-class Nm:
+class NetworkManagerCommands:
     """Runs the nmcli commands of the WLAN setup, each with a timeout."""
     def __init__(self, runner=subprocess.run, timeout=15):
         self._run_command = runner
@@ -82,17 +83,17 @@ class Nm:
                 [NMCLI, *args], capture_output=True, text=True, check=False,
                 timeout=timeout or self._timeout, env={**os.environ, 'LC_ALL': 'C'})
         except (OSError, subprocess.TimeoutExpired) as exc:
-            raise NmError(f'nmcli {args[0]} failed: {type(exc).__name__}') from None
+            raise NetworkManagerError(f'nmcli {args[0]} failed: {type(exc).__name__}') from None
         if check and result.returncode != 0:
-            raise NmError(f'nmcli {args[0]} {args[1] if len(args) > 1 else ""} '
-                          f'failed with exit code {result.returncode}')
+            raise NetworkManagerError(f'nmcli {args[0]} {args[1] if len(args) > 1 else ""} '
+                                      f'failed with exit code {result.returncode}')
         return result
 
     def wifi_device(self):
         """Name of the first WLAN device, or None (no WLAN hardware)."""
-        out = self._run('--terse', '--escape', 'yes', '--fields', 'DEVICE,TYPE',
-                        'device', 'status').stdout
-        for line in out.splitlines():
+        command_output = self._run('--terse', '--escape', 'yes', '--fields', 'DEVICE,TYPE',
+                                   'device', 'status').stdout
+        for line in command_output.splitlines():
             fields = split_terse(line)
             if len(fields) == 2 and fields[1] == 'wifi' and fields[0]:
                 return fields[0]
@@ -100,20 +101,23 @@ class Nm:
 
     def hardware_suffix(self, device):
         """Last 4 hex digits of the WLAN MAC address (stable per device)."""
-        out = self._run('--get-values', 'GENERAL.HWADDR', 'device', 'show', device).stdout
-        digits = ''.join(c for c in out.strip() if c in '0123456789abcdefABCDEF')
+        command_output = self._run('--get-values', 'GENERAL.HWADDR', 'device', 'show',
+                                   device).stdout
+        digits = ''.join(character for character in command_output.strip()
+                         if character in '0123456789abcdefABCDEF')
         return digits[-4:].upper() if len(digits) >= 4 else '0000'
 
     def scan(self, device):
         """Visible WLANs, strongest first; best effort (empty on failure)."""
         try:
-            out = self._run('--terse', '--escape', 'yes', '--fields', 'SSID,SIGNAL,SECURITY',
-                            'device', 'wifi', 'list', 'ifname', device, '--rescan', 'yes',
-                            timeout=30).stdout
-        except NmError:
+            command_output = self._run('--terse', '--escape', 'yes',
+                                       '--fields', 'SSID,SIGNAL,SECURITY',
+                                       'device', 'wifi', 'list', 'ifname', device,
+                                       '--rescan', 'yes', timeout=30).stdout
+        except NetworkManagerError:
             return []
         best = {}
-        for line in out.splitlines():
+        for line in command_output.splitlines():
             fields = split_terse(line)
             if len(fields) != 3 or not valid_ssid(fields[0]):
                 continue
@@ -138,8 +142,8 @@ class Nm:
 
     def hotspot_address(self, device):
         """IPv4 address of the hotspot (NetworkManager shared mode), e.g. 10.42.0.1."""
-        out = self._run('--get-values', 'IP4.ADDRESS', 'device', 'show', device).stdout
-        for line in out.splitlines():
+        command_output = self._run('--get-values', 'IP4.ADDRESS', 'device', 'show', device).stdout
+        for line in command_output.splitlines():
             address = line.strip().split('/')[0]
             if address.count('.') == 3:
                 return address
@@ -153,7 +157,7 @@ class Nm:
     def connect(self, device, ssid, password, *, hidden=False):
         """Add (or replace) the player's profile for ssid, prefer it, activate it."""
         if not valid_ssid(ssid) or not valid_password(password):
-            raise NmError('invalid network name or password')
+            raise NetworkManagerError('invalid network name or password')
         name = profile_name(ssid)
         # Try the new settings under a temporary name: a wrong password must
         # not cost the profile that worked so far for this network.
@@ -171,22 +175,31 @@ class Nm:
                            timeout=CONNECT_WAIT_SECONDS + 10, check=False)
         if result.returncode != 0:
             self._run('connection', 'delete', 'id', trial, check=False)
-            raise NmError('could not connect to the network')
+            raise NetworkManagerError('could not connect to the network')
         # It works: replace the old profile of this network by the new one.
         self._run('connection', 'delete', 'id', name, check=False)
-        self._run('connection', 'modify', 'id', trial, 'connection.id', name, check=False)
+        rename_result = self._run('connection', 'modify', 'id', trial, 'connection.id', name,
+                                  check=False)
+        if rename_result.returncode != 0:
+            # The connection is up and its profile is stored, only under the
+            # trial name: keep using that name rather than report one that
+            # does not exist.
+            logging.warning('Network setup: renaming WLAN profile %s to %s failed '
+                            '(exit code %s); keeping the trial name',
+                            trial, name, rename_result.returncode)
+            name = trial
         self._demote_older(name)
         return name
 
     def saved_profiles(self):
         """{ssid: profile name} of all stored WLAN profiles (not the hotspot)."""
         try:
-            out = self._run('--terse', '--escape', 'yes', '--fields', 'NAME,TYPE',
-                            'connection', 'show').stdout
-        except NmError:
+            command_output = self._run('--terse', '--escape', 'yes', '--fields', 'NAME,TYPE',
+                                       'connection', 'show').stdout
+        except NetworkManagerError:
             return {}
         found = {}
-        for line in out.splitlines():
+        for line in command_output.splitlines():
             fields = split_terse(line)
             if len(fields) != 2 or fields[1] != '802-11-wireless' or \
                     fields[0] == HOTSPOT_PROFILE:
@@ -194,7 +207,7 @@ class Nm:
             try:
                 value = self._run('--escape', 'no', '--get-values', '802-11-wireless.ssid',
                                   'connection', 'show', 'id', fields[0]).stdout
-            except NmError:
+            except NetworkManagerError:
                 continue
             ssid = value.rstrip('\n')
             if valid_ssid(ssid):
@@ -207,11 +220,11 @@ class Nm:
         """Activate an existing profile for ssid without asking for its password."""
         name = self.saved_profiles().get(ssid)
         if name is None:
-            raise NmError('no saved profile for this network')
+            raise NetworkManagerError('no saved profile for this network')
         result = self._run('--wait', str(CONNECT_WAIT_SECONDS), 'connection', 'up', 'id', name,
                            'ifname', device, timeout=CONNECT_WAIT_SECONDS + 10, check=False)
         if result.returncode != 0:
-            raise NmError('could not connect with the saved profile')
+            raise NetworkManagerError('could not connect with the saved profile')
         if name.startswith(WIFI_PROFILE_PREFIX):
             self._run('connection', 'modify', 'id', name,
                       'connection.autoconnect-priority', str(NEW_PRIORITY), check=False)
@@ -220,11 +233,11 @@ class Nm:
 
     def _demote_older(self, keep):
         try:
-            out = self._run('--terse', '--escape', 'yes', '--fields', 'NAME',
-                            'connection', 'show').stdout
-        except NmError:
+            command_output = self._run('--terse', '--escape', 'yes', '--fields', 'NAME',
+                                       'connection', 'show').stdout
+        except NetworkManagerError:
             return
-        for line in out.splitlines():
+        for line in command_output.splitlines():
             name = split_terse(line)[0]
             if name.startswith(WIFI_PROFILE_PREFIX) and name != keep:
                 self._run('connection', 'modify', 'id', name,
@@ -232,6 +245,6 @@ class Nm:
 
     def hotspot_active(self):
         """True while the setup hotspot profile is active (for the connection LED)."""
-        out = self._run('--terse', '--escape', 'yes', '--fields', 'NAME',
-                        'connection', 'show', '--active').stdout
-        return any(split_terse(line)[0] == HOTSPOT_PROFILE for line in out.splitlines())
+        command_output = self._run('--terse', '--escape', 'yes', '--fields', 'NAME',
+                                   'connection', 'show', '--active').stdout
+        return any(split_terse(line)[0] == HOTSPOT_PROFILE for line in command_output.splitlines())

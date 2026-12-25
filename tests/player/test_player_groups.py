@@ -147,7 +147,7 @@ class LifecycleTests(unittest.TestCase):
     def test_selection_keeps_the_playing_coordinator(self):
         self.start()
         selection = SelectedPlaybackTarget(verify=lambda uid: None,
-                                   find_many=lambda uids: {u: self.topo.devices[u] for u in uids})
+                                           find_many=lambda uids: {u: self.topo.devices[u] for u in uids})
         selection.set(self.player, 'B', ['A', 'C'])      # menu order put B first
         self.assertEqual(selection.speakers(), ['A', 'B', 'C'])
         self.assertEqual(self.a.stop_calls, 0)
@@ -563,7 +563,7 @@ class StagedGroupTests(unittest.TestCase):
         member._group=NS(coordinator=member,members=(member,))
         checked=[]
         sel=SelectedPlaybackTarget(verify=lambda uid:checked.append(uid),
-                           find_many=lambda uids:{'B':member})
+                                   find_many=lambda uids:{'B':member})
         reply=handle_command(FakeController(),{'command':'set-target','uid':'A','members':['B']},sel)
         self.assertTrue(reply['ok'],reply)
         self.assertEqual(checked,['A'])
