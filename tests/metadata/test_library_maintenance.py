@@ -11,7 +11,7 @@ from sonoscdplayer.metadata.library_maintenance import (
     LibraryMaintenance, LibraryMaintenanceWorkflow, validate_maintenance,
     CONFIRM_ALL, CONFIRM_COVERS,
 )
-from sonoscdplayer.metadata.manual_edits import disc_token
+from sonoscdplayer.metadata.manual_edits import disc_token_from_identity
 from sonoscdplayer.metadata.musicbrainz import DiscIdentity
 
 
@@ -38,7 +38,7 @@ def setup(tmp_path):
              RELEASE if i < 2 else None, 'manual', None,0,1))
         db.execute('INSERT INTO manual_metadata VALUES (?,?,?)',
             (disc_id,toc,json.dumps({'album':f'Hand {i}'})))
-        ids.append(disc_token(DiscIdentity(disc_id, toc)))
+        ids.append(disc_token_from_identity(DiscIdentity(disc_id, toc)))
     db.commit()
     db.close()
     (cover / (sha256(RELEASE.encode()).hexdigest()+'.jpg')).write_bytes(b'keep-release')
@@ -48,20 +48,20 @@ def setup(tmp_path):
 
 
 def test_validate_strict_fail_closed():
-    for kwargs in ({'action':'unknown'}, {'action':'bulk-delete','tokens':[]},
-                   {'action':'bulk-delete','tokens':['a'*32]*2},
-                   {'action':'bulk-delete','tokens':['a'*32]*41},
-                   {'action':'bulk-delete','tokens':['a'*31]},
+    for kwargs in ({'action':'unknown'}, {'action':'bulk-delete','disc_tokens':[]},
+                   {'action':'bulk-delete','disc_tokens':['a'*32]*2},
+                   {'action':'bulk-delete','disc_tokens':['a'*32]*41},
+                   {'action':'bulk-delete','disc_tokens':['a'*31]},
                    {'action':'clear-all','confirmation':'yes'},
                    {'action':'prune-auto','confirmation':'DELETE ALL METADATA'},
-                   {'action':'stats','tokens':[]}):
+                   {'action':'stats','disc_tokens':[]}):
         with pytest.raises(ValueError): validate_maintenance(**kwargs)
     assert validate_maintenance('clear-all', confirmation=CONFIRM_ALL)[0]=='clear-all'
     assert validate_maintenance('prune-auto', confirmation=CONFIRM_COVERS)[0]=='prune-auto'
 
 
 def test_stats_counts_discs_and_files(tmp_path):
-    obj, tokens, path, cover = setup(tmp_path)
+    obj, disc_tokens, path, cover = setup(tmp_path)
     stats = obj.stats()
     assert stats['disc_count']==3
     assert stats['auto_cover_count']==2 and stats['manual_cover_count']==1
@@ -73,21 +73,21 @@ def test_stats_counts_discs_and_files(tmp_path):
 
 
 def test_bulk_delete_is_atomic_and_keeps_all_covers(tmp_path):
-    obj, tokens, path, cover = setup(tmp_path)
+    obj, disc_tokens, path, cover = setup(tmp_path)
     with pytest.raises(ValueError):
-        obj.apply(action='bulk-delete', tokens=[tokens[0], 'e'*32])
+        obj.apply(action='bulk-delete', disc_tokens=[disc_tokens[0], 'e'*32])
     assert obj.stats()['disc_count']==3
-    result = obj.apply(action='bulk-delete', tokens=[tokens[0],tokens[2]])
+    result = obj.apply(action='bulk-delete', disc_tokens=[disc_tokens[0],disc_tokens[2]])
     assert result['changed_count']==2
     assert result['stats']['disc_count']==1
     with sqlite3.connect(path) as db:
         assert db.execute('SELECT COUNT(*) FROM discs').fetchone()[0] == 1
         assert db.execute('SELECT COUNT(*) FROM manual_metadata').fetchone()[0] == 1
-    assert (cover / ('manual-'+tokens[0]+'.jpg')).exists()
+    assert (cover / ('manual-'+disc_tokens[0]+'.jpg')).exists()
 
 
 def test_clear_all_preserves_all_cover_files(tmp_path):
-    obj, tokens, path, cover = setup(tmp_path)
+    obj, disc_tokens, path, cover = setup(tmp_path)
     names = {p.name for p in cover.iterdir()}
     assert obj.apply(action='clear-all', confirmation=CONFIRM_ALL)['changed_count']==3
     assert obj.stats()['disc_count']==0
@@ -95,13 +95,13 @@ def test_clear_all_preserves_all_cover_files(tmp_path):
 
 
 def test_prune_keeps_used_and_manual_and_unknown(tmp_path):
-    obj, tokens, path, cover = setup(tmp_path)
+    obj, disc_tokens, path, cover = setup(tmp_path)
     (cover / 'unknown.jpg').write_bytes(b'never-delete')
     used = sha256(RELEASE.encode()).hexdigest()+'.jpg'
     result = obj.apply(action='prune-auto', confirmation=CONFIRM_COVERS)
     assert result['changed_count']==1
     assert (cover / used).exists()
-    assert (cover / ('manual-'+tokens[0]+'.jpg')).exists()
+    assert (cover / ('manual-'+disc_tokens[0]+'.jpg')).exists()
     assert (cover / 'unknown.jpg').exists()
 
 
@@ -128,7 +128,7 @@ def test_prune_refuses_missing_library_without_deleting_covers(tmp_path):
 def test_current_guard_prevents_write(tmp_path):
     obj, _, path, _ = setup(tmp_path)
     with pytest.raises(ValueError):
-        obj.apply(action='clear-all', confirmation=CONFIRM_ALL, current=lambda: False)
+        obj.apply(action='clear-all', confirmation=CONFIRM_ALL, is_still_current=lambda: False)
     assert obj.stats()['disc_count']==3
 
 
@@ -139,7 +139,7 @@ def test_old_missing_db_returns_empty_stats(tmp_path):
 
 
 def test_workflow_is_asynchronous_and_must_eject_for_full_reset(tmp_path):
-    obj, tokens, path, cover = setup(tmp_path)
+    obj, disc_tokens, path, cover = setup(tmp_path)
     class Parent:
         def library_snapshot(self): return {'ok': True, 'library': {'status':'ready'}}
     class Worker(LibraryMaintenanceWorkflow, Parent):
@@ -157,7 +157,7 @@ def test_workflow_is_asynchronous_and_must_eject_for_full_reset(tmp_path):
         with pytest.raises(ValueError, match='eject'):
             w.enqueue_library_maintenance(action='clear-all',confirmation=CONFIRM_ALL)
         with pytest.raises(ValueError, match='inserted'):
-            w.enqueue_library_maintenance(action='bulk-delete',tokens=[tokens[0]])
+            w.enqueue_library_maintenance(action='bulk-delete',disc_tokens=[disc_tokens[0]])
         w._last_toc=None
         w.enqueue_library_maintenance(action='stats')
         assert w.library_snapshot()['library']['maintenance']['status']=='working'

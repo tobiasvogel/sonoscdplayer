@@ -47,15 +47,15 @@ def read_cover_preferences(path: Path | None = None, *, state_dir=None) -> Cover
     filename = ui_config() if path is None else Path(path)
     try:
         with filename.open('rb') as handle:
-            data = tomllib.load(handle)
+            ui_toml = tomllib.load(handle)
     except FileNotFoundError:
-        data = {}
-    if not isinstance(data, dict):
+        ui_toml = {}
+    if not isinstance(ui_toml, dict):
         raise ValueError('ui.toml must be a table')
-    ui = data.get('ui', {})
-    if not isinstance(ui, dict):
+    ui_section = ui_toml.get('ui', {})
+    if not isinstance(ui_section, dict):
         raise ValueError('[ui] must be a table')
-    cover = ui.get('cover', {})
+    cover = ui_section.get('cover', {})
     if not isinstance(cover, dict):
         raise ValueError('[ui.cover] must be a table')
     preferences = CoverPreferences(mode=cover.get('mode', 'auto'),

@@ -9,7 +9,7 @@ from sonoscdplayer.metadata.library_index import LibraryIndex, LibraryWorkflow
 from sonoscdplayer.metadata.library_manage import (
     LibraryManageWorkflow, StoredLibraryManager, validate_manage,
 )
-from sonoscdplayer.metadata.manual_edits import disc_token
+from sonoscdplayer.metadata.manual_edits import disc_token_from_identity
 from sonoscdplayer.metadata.musicbrainz import DiscIdentity
 
 
@@ -39,18 +39,18 @@ def database(tmp_path):
 
 def test_atomic_batch_changes_both_fields_and_does_not_touch_base_cache(tmp_path):
     path, identity, other = database(tmp_path)
-    token = disc_token(identity)
+    disc_token = disc_token_from_identity(identity)
     manager = StoredLibraryManager(path)
-    _, _, fields = validate_manage(token, 'edit', [
+    _, _, fields = validate_manage(disc_token, 'edit', [
         {'field':'album', 'value':'Korrigiertes Album'},
         {'field':'track_title', 'track':1, 'value':'Mein Lied'},
     ])
-    manager.apply(token=token, action='edit', changes=fields)
+    manager.apply(disc_token=disc_token, action='edit', changes=fields)
     idx = LibraryIndex(path)
-    detail = idx.detail(token)
+    detail = idx.detail(disc_token)
     assert detail['album'] == 'Korrigiertes Album'
     assert detail['tracks'][0]['title'] == 'Mein Lied'
-    assert idx.detail(disc_token(other))['album'] == 'Second CD'
+    assert idx.detail(disc_token_from_identity(other))['album'] == 'Second CD'
     with sqlite3.connect(path) as db:
         assert json.loads(db.execute('SELECT local_json FROM discs WHERE disc_id=?',
                                      (identity.disc_id,)).fetchone()[0])['album'] == 'First CD'
@@ -59,9 +59,9 @@ def test_atomic_batch_changes_both_fields_and_does_not_touch_base_cache(tmp_path
 def test_invalid_edit_rolls_back_every_field(tmp_path):
     path, identity, _ = database(tmp_path)
     manager = StoredLibraryManager(path)
-    token = disc_token(identity)
+    disc_token = disc_token_from_identity(identity)
     with pytest.raises(ValueError, match='track not in'):
-        manager.apply(token=token, action='edit', changes=(
+        manager.apply(disc_token=disc_token, action='edit', changes=(
             ('album', None, 'Would have changed'), ('track_title', 3, 'Wrong track')))
     with sqlite3.connect(path) as db:
         assert db.execute('SELECT COUNT(*) FROM manual_metadata').fetchone()[0] == 0
@@ -69,14 +69,14 @@ def test_invalid_edit_rolls_back_every_field(tmp_path):
 
 def test_reset_preserves_manual_edits_and_cover(tmp_path):
     path, identity, _ = database(tmp_path)
-    token = disc_token(identity)
+    disc_token = disc_token_from_identity(identity)
     store = StoredLibraryManager(path)
-    store.apply(token=token, action='edit', changes=(('album', None, 'Keep me'),))
+    store.apply(disc_token=disc_token, action='edit', changes=(('album', None, 'Keep me'),))
     covers = tmp_path / 'covers'; covers.mkdir()
-    file = covers / f'manual-{token}.jpg'; file.write_bytes(b'cover')
-    store.apply(token=token, action='reset')
+    file = covers / f'manual-{disc_token}.jpg'; file.write_bytes(b'cover')
+    store.apply(disc_token=disc_token, action='reset')
     assert file.read_bytes() == b'cover'
-    detail = LibraryIndex(path, covers).detail(token)
+    detail = LibraryIndex(path, covers).detail(disc_token)
     assert detail['album'] == 'Keep me' and detail['cached'] is False
     assert detail['release_id'] is None
     assert detail['manual_cover'] is True
@@ -84,27 +84,27 @@ def test_reset_preserves_manual_edits_and_cover(tmp_path):
 
 def test_clear_manual_preserves_cached_entry(tmp_path):
     path, identity, _ = database(tmp_path)
-    token = disc_token(identity)
+    disc_token = disc_token_from_identity(identity)
     manager = StoredLibraryManager(path)
-    manager.apply(token=token, action='edit', changes=(('artist', None, 'Other artist'),))
-    manager.apply(token=token, action='clear-manual')
-    result = LibraryIndex(path).detail(token)
+    manager.apply(disc_token=disc_token, action='edit', changes=(('artist', None, 'Other artist'),))
+    manager.apply(disc_token=disc_token, action='clear-manual')
+    result = LibraryIndex(path).detail(disc_token)
     assert result['artist'] == 'Original' and result['cached'] is True
 
 
 def test_delete_exact_entry_and_leave_shared_cover_files(tmp_path):
     path, identity, other = database(tmp_path)
-    token = disc_token(identity)
+    disc_token = disc_token_from_identity(identity)
     manager = StoredLibraryManager(path)
-    manager.apply(token=token, action='edit', changes=(('artist', None, 'Manual'),))
+    manager.apply(disc_token=disc_token, action='edit', changes=(('artist', None, 'Manual'),))
     covers = tmp_path / 'covers'; covers.mkdir()
-    (covers / f'manual-{token}.jpg').write_bytes(b'manual cover')
+    (covers / f'manual-{disc_token}.jpg').write_bytes(b'manual cover')
     (covers / 'shared.jpg').write_bytes(b'other cover')
-    manager.apply(token=token, action='delete')
+    manager.apply(disc_token=disc_token, action='delete')
     with pytest.raises(ValueError, match='not found'):
-        LibraryIndex(path).detail(token)
-    assert LibraryIndex(path).detail(disc_token(other))['album'] == 'Second CD'
-    assert (covers / f'manual-{token}.jpg').is_file()
+        LibraryIndex(path).detail(disc_token)
+    assert LibraryIndex(path).detail(disc_token_from_identity(other))['album'] == 'Second CD'
+    assert (covers / f'manual-{disc_token}.jpg').is_file()
     assert (covers / 'shared.jpg').is_file()
 
 
@@ -112,21 +112,21 @@ def test_untrusted_tokens_cannot_delete_anything(tmp_path):
     path, identity, _ = database(tmp_path)
     store = StoredLibraryManager(path)
     with pytest.raises(ValueError):
-        store.apply(token='0' * 32, action='delete')
-    assert LibraryIndex(path).detail(disc_token(identity))['cached']
+        store.apply(disc_token='0' * 32, action='delete')
+    assert LibraryIndex(path).detail(disc_token_from_identity(identity))['cached']
 
 
 def test_validation_rejects_extra_fields_duplicate_tracks_and_invalid_actions():
-    token = 'a' * 32
+    disc_token = 'a' * 32
     for action in ('wipe', '', None, True):
-        with pytest.raises(ValueError): validate_manage(token, action)
-    with pytest.raises(ValueError): validate_manage(token, 'delete', [])
-    with pytest.raises(ValueError): validate_manage(token, 'edit', [])
-    with pytest.raises(ValueError): validate_manage(token, 'edit', [
+        with pytest.raises(ValueError): validate_manage(disc_token, action)
+    with pytest.raises(ValueError): validate_manage(disc_token, 'delete', [])
+    with pytest.raises(ValueError): validate_manage(disc_token, 'edit', [])
+    with pytest.raises(ValueError): validate_manage(disc_token, 'edit', [
         {'field':'album','value':'First'}, {'field':'album','value':'Second'}])
-    with pytest.raises(ValueError): validate_manage(token, 'edit', [
+    with pytest.raises(ValueError): validate_manage(disc_token, 'edit', [
         {'field':'album','value':'Title','path':'private'}])
-    with pytest.raises(ValueError): validate_manage(token, 'edit', [
+    with pytest.raises(ValueError): validate_manage(disc_token, 'edit', [
         {'field':'track_title','track':True,'value':'Title'}])
 
 
@@ -142,12 +142,12 @@ def test_async_status_and_active_disc_rejection(tmp_path):
         worker._last_toc = object()
         worker._identify = lambda _: identity
         with pytest.raises(ValueError, match='inserted disc'):
-            worker.enqueue_library_manage(token=disc_token(identity), action='delete')
+            worker.enqueue_library_manage(disc_token=disc_token_from_identity(identity), action='delete')
         worker._last_toc = None
-        worker.enqueue_library_manage(token=disc_token(identity), action='edit',
+        worker.enqueue_library_manage(disc_token=disc_token_from_identity(identity), action='edit',
                                       changes=[{'field':'album','value':'Async edit'}])
         assert worker.library_snapshot()['library']['manage']['status'] == 'saving'
         assert worker._library_manage_job.result(timeout=3)['action'] == 'edit'
         assert worker._poll_library_manage()
         assert worker.library_snapshot()['library']['manage']['status'] == 'ready'
-        assert LibraryIndex(path).detail(disc_token(identity))['album'] == 'Async edit'
+        assert LibraryIndex(path).detail(disc_token_from_identity(identity))['album'] == 'Async edit'

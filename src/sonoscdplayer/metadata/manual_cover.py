@@ -17,7 +17,7 @@ from threading import Lock
 from sonoscdplayer.metadata.cover_store import CoverBudgetFull, CoverStore, DEFAULT_COVER_DIR
 from sonoscdplayer.metadata.cover_lock import locked_cover_directory
 from sonoscdplayer.metadata.cover_preferences import read_cover_preferences
-from sonoscdplayer.metadata.manual_edits import disc_token
+from sonoscdplayer.metadata.manual_edits import disc_token_from_identity
 
 MAX_UPLOAD_BYTES = 4 * 1024 * 1024
 MAX_PIXELS = 20_000_000
@@ -39,7 +39,7 @@ class ManualCoverStore:
         self.preferences = read_cover_preferences(ui_path)
 
     def path(self, identity):
-        return self.cover_dir / ('manual-' + disc_token(identity) + '.jpg')
+        return self.cover_dir / ('manual-' + disc_token_from_identity(identity) + '.jpg')
 
     def find(self, identity):
         path = self.path(identity)
@@ -71,58 +71,60 @@ class ManualCoverStore:
         except (OSError, ValueError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
             raise ValueError('invalid cover image') from exc
 
-    def save(self, identity, upload_id, *, current, guarded_replace=None):
+    def save(self, identity, upload_id, *, is_still_current, guarded_replace=None):
         """Consume the staged file exactly once, even on error or stale CD."""
         if not valid_upload_id(upload_id):
             raise ValueError('invalid upload identifier')
         staged = self.staging_dir / (upload_id + '.upload')
         try:
-            fd = os.open(staged, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
-            with os.fdopen(fd, 'rb') as source:
-                info = os.fstat(source.fileno())
-                if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= MAX_UPLOAD_BYTES:
+            file_descriptor = os.open(staged, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+            with os.fdopen(file_descriptor, 'rb') as source:
+                file_status = os.fstat(source.fileno())
+                if (not stat.S_ISREG(file_status.st_mode)
+                        or not 0 < file_status.st_size <= MAX_UPLOAD_BYTES):
                     raise ValueError('invalid staged cover')
-                data = source.read(MAX_UPLOAD_BYTES + 1)
-            encoded = self._jpeg(data)
-            if not current():
+                upload_bytes = source.read(MAX_UPLOAD_BYTES + 1)
+            encoded = self._jpeg(upload_bytes)
+            if not is_still_current():
                 raise ValueError('disc changed')
             self.cover_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
             # CoverStore downloads and prune-auto use this same advisory lock.
             with locked_cover_directory(self.cover_dir):
-                if not current():
+                if not is_still_current():
                     raise ValueError('disc changed')
                 path = self.path(identity)
                 existing_size = path.stat().st_size if path.is_file() else 0
                 budget = self.preferences.budget_mb * 1024 * 1024
                 if (CoverStore(self.cover_dir).used_bytes() - existing_size + len(encoded) > budget):
                     raise CoverBudgetFull('cover storage budget reached')
-                fd, temp_name = tempfile.mkstemp(prefix='.manual-cover-', dir=self.cover_dir)
+                file_descriptor, temporary_path = tempfile.mkstemp(prefix='.manual-cover-',
+                                                                   dir=self.cover_dir)
                 try:
-                    with os.fdopen(fd, 'wb') as target:
-                        target.write(encoded)
-                        target.flush()
-                        os.fsync(target.fileno())
+                    with os.fdopen(file_descriptor, 'wb') as output:
+                        output.write(encoded)
+                        output.flush()
+                        os.fsync(output.fileno())
                     if guarded_replace is not None:
-                        guarded_replace(lambda: os.replace(temp_name, path))
+                        guarded_replace(lambda: os.replace(temporary_path, path))
                     else:
-                        if not current():
+                        if not is_still_current():
                             raise ValueError('disc changed')
-                        os.replace(temp_name, path)
+                        os.replace(temporary_path, path)
                 finally:
-                    if os.path.exists(temp_name):
-                        os.unlink(temp_name)
+                    if os.path.exists(temporary_path):
+                        os.unlink(temporary_path)
             return str(path)
         finally:
             staged.unlink(missing_ok=True)
 
-    def remove(self, identity, *, current, guarded_remove=None):
+    def remove(self, identity, *, is_still_current, guarded_remove=None):
         def action():
             with locked_cover_directory(self.cover_dir):
                 self.path(identity).unlink(missing_ok=True)
         if guarded_remove is not None:
             guarded_remove(action)
         else:
-            if not current():
+            if not is_still_current():
                 raise ValueError('disc changed')
             action()
         return None
@@ -137,59 +139,62 @@ class ManualCoverWorkflow:
         self._cover_path = None
         self._cover_seq = 0
         self._cover_error = None
-        self._cover_session = 0
+        self._manual_cover_generation = 0
         self._cover_gate = Lock()
 
     def _reset_manual_covers(self):
         with self._cover_gate:
-            self._cover_session += 1
+            self._manual_cover_generation += 1
         self._cover_path = None
         self._cover_error = None
         self._cover_seq += 1
 
-    def _cover_identity(self, token):
-        if type(token) is not str or not _UPLOAD_ID.fullmatch(token):
+    def _cover_identity(self, disc_token):
+        if type(disc_token) is not str or not _UPLOAD_ID.fullmatch(disc_token):
             raise ValueError('invalid disc token')
         if self._last_toc is None or self._result is None:
             raise ValueError('no identified disc ready')
         identity = self._identify(self._last_toc)
-        if disc_token(identity) != token or self._result.get('edit_token') != token:
+        if (disc_token_from_identity(identity) != disc_token
+                or self._result.get('edit_token') != disc_token):
             raise ValueError('disc changed; reload metadata')
         return identity
 
-    def enqueue_cover(self, *, token, upload_id=None, remove=False):
-        identity = self._cover_identity(token)
+    def enqueue_cover(self, *, disc_token, upload_id=None, remove=False):
+        identity = self._cover_identity(disc_token)
         if type(remove) is not bool or (remove == (upload_id is not None)):
             raise ValueError('select upload or removal')
         if upload_id is not None and not valid_upload_id(upload_id):
             raise ValueError('invalid upload identifier')
         if self._cover_pending is not None:
             raise RuntimeError('cover operation already pending')
-        session = self._cover_session
-        def current():
-            return self._cover_session == session
+        manual_cover_generation = self._manual_cover_generation
+        def is_still_current():
+            return self._manual_cover_generation == manual_cover_generation
         def work():
-            guarded = lambda action: self._cover_commit(session, action)
+            commit_if_same_disc = lambda action: self._cover_commit(manual_cover_generation, action)
             if remove:
-                return self._manual_covers.remove(identity, current=current, guarded_remove=guarded)
-            return self._manual_covers.save(identity, upload_id, current=current, guarded_replace=guarded)
-        self._cover_pending = (token, self._executor.submit(work), session)
+                return self._manual_covers.remove(identity, is_still_current=is_still_current,
+                                                  guarded_remove=commit_if_same_disc)
+            return self._manual_covers.save(identity, upload_id, is_still_current=is_still_current,
+                                            guarded_replace=commit_if_same_disc)
+        self._cover_pending = (disc_token, self._executor.submit(work), manual_cover_generation)
 
-    def _cover_commit(self, session, action):
+    def _cover_commit(self, manual_cover_generation, action):
         with self._cover_gate:
-            if self._cover_session != session:
+            if self._manual_cover_generation != manual_cover_generation:
                 raise ValueError('disc changed')
             return action()
 
     def _poll_manual_covers(self):
         if self._cover_pending is None or not self._cover_pending[1].done():
             return False
-        token, future, session = self._cover_pending
+        disc_token, future, manual_cover_generation = self._cover_pending
         self._cover_pending = None
         # A disc token is identical after eject and reinsertion of the same CD.
         # Reject results and errors from an earlier cover session as well.
-        if (session != self._cover_session or self._result is None or
-                self._result.get('edit_token') != token):
+        if (manual_cover_generation != self._manual_cover_generation or self._result is None or
+                self._result.get('edit_token') != disc_token):
             return False
         try:
             self._cover_path = future.result()
@@ -201,13 +206,13 @@ class ManualCoverWorkflow:
         self._cover_seq += 1
         return True
 
-    def _manual_cover_snapshot(self, data):
-        if data is None:
+    def _manual_cover_snapshot(self, snapshot):
+        if snapshot is None:
             return None
         if self._cover_path is not None:
-            data['cover_file'] = self._cover_path
-            data['cover_status'] = 'manual'
-        data['cover_manual'] = self._cover_path is not None
-        data['cover_seq'] = self._cover_seq
-        data['cover_error'] = self._cover_error
-        return data
+            snapshot['cover_file'] = self._cover_path
+            snapshot['cover_status'] = 'manual'
+        snapshot['cover_manual'] = self._cover_path is not None
+        snapshot['cover_seq'] = self._cover_seq
+        snapshot['cover_error'] = self._cover_error
+        return snapshot

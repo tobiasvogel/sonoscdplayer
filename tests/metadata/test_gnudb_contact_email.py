@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 from sonoscdplayer.metadata.gnudb import (hello_for_contact, valid_contact_email,
                                            identity_from_toc, query_disc)
 from sonoscdplayer.audio.table_of_contents import DiscTOC, Track
+from sonoscdplayer.metadata.client_identity import PROGRAM_VERSION
 from sonoscdplayer.metadata.worker import (gnudb_settings_from_config,
     gnudb_contact_from_config, MetadataWorker)
 
@@ -47,7 +48,7 @@ class ContactTests(unittest.TestCase):
         result = query_disc(identity, opener=opener, contact_email='tester@example.org')
         self.assertEqual(result.status, 'not_found')
         self.assertEqual(parse_qs(urlsplit(seen[0]).query)['hello'][0],
-                         'tester example.org SonosCDPlayer 0.9')
+                         f'tester example.org SonosCDPlayer {PROGRAM_VERSION}')
 
     def test_worker_validates_contact_without_network(self):
         with tempfile.TemporaryDirectory() as tmp:

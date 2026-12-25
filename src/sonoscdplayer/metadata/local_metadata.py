@@ -69,9 +69,9 @@ def parse_cd_info_cdtext(output: str) -> tuple[dict[str, str], dict[int, dict[st
             continue
         field = _FIELD.fullmatch(line)
         if section is not None and field:
-            key, value = field.group(1).upper().replace(' ', '_'), field.group(2).strip()
-            if key in ('TITLE', 'PERFORMER', 'ISRC') and value:
-                section[key] = value
+            field_name, value = field.group(1).upper().replace(' ', '_'), field.group(2).strip()
+            if field_name in ('TITLE', 'PERFORMER', 'ISRC') and value:
+                section[field_name] = value
     return disc, tracks
 
 

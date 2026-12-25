@@ -11,7 +11,7 @@ import unicodedata
 
 from sonoscdplayer.metadata.local_metadata import LocalDiscMetadata
 from sonoscdplayer.metadata.musicbrainz import LookupResult, ReleaseCandidate
-from sonoscdplayer.metadata.language_rules import LanguageRules, normalize_key
+from sonoscdplayer.metadata.language_rules import LanguageRules, normalized_for_comparison
 
 
 # Only exact, final parenthesized/bracketed descriptors are configurable.
@@ -20,7 +20,7 @@ _TRAILING_DESCRIPTOR = re.compile(r'\s*[\[(]\s*([^\]\)]+?)\s*[\])]\s*$')
 
 
 def _clean_descriptor(value: str) -> str:
-    return normalize_key(value)
+    return normalized_for_comparison(value)
 
 
 def _validate_descriptors(name: str, values: tuple[str, ...]) -> tuple[str, ...]:
@@ -28,12 +28,13 @@ def _validate_descriptors(name: str, values: tuple[str, ...]) -> tuple[str, ...]
         raise ValueError(f'{name} must be a tuple of at most 100 terms')
     normalized = []
     for term in values:
-        if type(term) is not str or not 1 <= len(term) <= 80 or any(c in term for c in '[]()'):
+        if (type(term) is not str or not 1 <= len(term) <= 80
+                or any(character in term for character in '[]()')):
             raise ValueError(f'{name} terms must be short plain strings')
-        key = _clean_descriptor(term)
-        if not key or key in normalized:
+        cleaned_descriptor = _clean_descriptor(term)
+        if not cleaned_descriptor or cleaned_descriptor in normalized:
             raise ValueError(f'{name} has empty or duplicate terms')
-        normalized.append(key)
+        normalized.append(cleaned_descriptor)
     return tuple(normalized)
 
 
@@ -102,10 +103,10 @@ def _normalize(text: str | None, rules: LanguageRules = LanguageRules()) -> str:
 
 def _similarity(left: str | None, right: str | None,
                 rules: LanguageRules = LanguageRules()) -> float:
-    a, b = _normalize(left, rules), _normalize(right, rules)
-    if not a or not b:
+    normalized_left, normalized_right = _normalize(left, rules), _normalize(right, rules)
+    if not normalized_left or not normalized_right:
         return 0.0
-    return SequenceMatcher(None, a, b, autojunk=False).ratio()
+    return SequenceMatcher(None, normalized_left, normalized_right, autojunk=False).ratio()
 
 
 def _split_qualifier(text: str | None, policy: MatchingPolicy) -> tuple[str, str | None, str | None]:
@@ -124,19 +125,19 @@ def _split_qualifier(text: str | None, policy: MatchingPolicy) -> tuple[str, str
 
 def _compare_titles(left: str | None, right: str | None,
                     policy: MatchingPolicy) -> tuple[float, bool]:
-    a, a_term, a_kind = _split_qualifier(left, policy)
-    b, b_term, b_kind = _split_qualifier(right, policy)
+    left_base, left_qualifier_term, left_qualifier_kind = _split_qualifier(left, policy)
+    right_base, right_qualifier_term, right_qualifier_kind = _split_qualifier(right, policy)
     # A protected descriptor is an identity constraint, not stopword noise.
-    incompatible = (a_kind == 'protected' or b_kind == 'protected') and (
-        a_kind != b_kind or a_term != b_term)
+    incompatible = (left_qualifier_kind == 'protected' or right_qualifier_kind == 'protected') and (
+        left_qualifier_kind != right_qualifier_kind or left_qualifier_term != right_qualifier_term)
     if incompatible:
-        return min(_similarity(a, b, policy.language_rules), 0.65), True
-    if not a or not b:
+        return min(_similarity(left_base, right_base, policy.language_rules), 0.65), True
+    if not left_base or not right_base:
         return 0.0, False
-    base = _similarity(a, b, policy.language_rules)
-    if a_kind == 'soft' or b_kind == 'soft':
+    base = _similarity(left_base, right_base, policy.language_rules)
+    if left_qualifier_kind == 'soft' or right_qualifier_kind == 'soft':
         # Treat descriptor differences as weak evidence, not exact equivalence.
-        if a_term != b_term:
+        if left_qualifier_term != right_qualifier_term:
             base *= 0.96
     return base, False
 
@@ -148,7 +149,7 @@ def score_release(local: LocalDiscMetadata, release: ReleaseCandidate, policy: M
                                     policy.language_rules))
     album_similarity, _album_conflict = _compare_titles(local.album, release.title, policy)
     album = round(20 * album_similarity)
-    local_titles = [(index, t.title) for index, t in enumerate(local.tracks) if t.title]
+    local_titles = [(index, track.title) for index, track in enumerate(local.tracks) if track.title]
     matching_structure = len(release.track_titles) == len(local.tracks) and len(local.tracks) > 0
     if matching_structure and local_titles:
         ratio = sum(_compare_titles(title, release.track_titles[index], policy)[0]
@@ -183,7 +184,8 @@ def decide_release(local: LocalDiscMetadata, lookup: LookupResult,
     """
     ranked = tuple(sorted((score_release(local, release, policy)
                            for release in lookup.releases),
-                          key=lambda item: (-item.score, item.release.release_id)))
+                          key=lambda scored_release: (-scored_release.score,
+                                                      scored_release.release.release_id)))
     if lookup.status not in ('unique', 'ambiguous') or not ranked:
         return MatchDecision('not_found', None, None, None, ranked, 'no release available')
     best = ranked[0]
@@ -234,34 +236,38 @@ def majority_release(ranked, track_count, policy: MatchingPolicy = MatchingPolic
     edition with the majority album name, or None if not even the album or
     one title has a majority.
     """
-    key = policy.language_rules.normalize
-    fitting = [item.release for item in ranked
-               if item.structure_score == 10 and len(item.release.track_titles) == track_count]
+    comparison_form = policy.language_rules.normalize
+    fitting = [scored_release.release for scored_release in ranked
+               if scored_release.structure_score == 10
+               and len(scored_release.release.track_titles) == track_count]
     if len(fitting) < 3:
         return None
 
     def pick(values):
         counts, spellings = {}, {}
         for value in values:
-            k = key(value) if value else ''
-            if not k:
+            folded_value = comparison_form(value) if value else ''
+            if not folded_value:
                 continue
-            counts[k] = counts.get(k, 0) + 1
-            spellings.setdefault(k, {})
-            spellings[k][value] = spellings[k].get(value, 0) + 1
-        for k, n in counts.items():
-            if 2 * n > len(fitting):
-                return max(spellings[k].items(), key=lambda item: item[1])[0]
+            counts[folded_value] = counts.get(folded_value, 0) + 1
+            spellings.setdefault(folded_value, {})
+            spellings[folded_value][value] = spellings[folded_value].get(value, 0) + 1
+        for folded_value, occurrence_count in counts.items():
+            if 2 * occurrence_count > len(fitting):
+                return max(spellings[folded_value].items(),
+                           key=lambda spelling_and_count: spelling_and_count[1])[0]
         return None
 
-    album = pick(r.title for r in fitting)
-    artist = pick(r.artist for r in fitting)
-    titles = tuple(pick(r.track_titles[i] for r in fitting) for i in range(track_count))
-    artists = tuple(pick((r.track_artists[i] if len(r.track_artists) == track_count else None)
-                         for r in fitting) for i in range(track_count))
+    album = pick(release.title for release in fitting)
+    artist = pick(release.artist for release in fitting)
+    titles = tuple(pick(release.track_titles[i] for release in fitting) for i in range(track_count))
+    artists = tuple(pick((release.track_artists[i]
+                          if len(release.track_artists) == track_count else None)
+                         for release in fitting) for i in range(track_count))
     if album is None and not any(titles):
         return None
-    representative = next((r for r in fitting if album and key(r.title) == key(album)),
+    representative = next((release for release in fitting
+                           if album and comparison_form(release.title) == comparison_form(album)),
                           fitting[0])
     return ReleaseCandidate(representative.release_id, album, artist, representative.country,
                             representative.date, titles, artists)
@@ -275,25 +281,28 @@ def releases_agree(ranked, track_count, policy: MatchingPolicy = MatchingPolicy(
     """
     if len(ranked) < 2:
         return False
-    key = policy.language_rules.normalize
+    comparison_form = policy.language_rules.normalize
 
     def names(release):
-        titles = tuple(key(t) for t in release.track_titles)
-        return key(release.title), key(release.artist), titles
+        titles = tuple(comparison_form(track_title) for track_title in release.track_titles)
+        return comparison_form(release.title), comparison_form(release.artist), titles
 
     first = names(ranked[0].release)
     album, artist, titles = first
     if not album or not artist or len(titles) != track_count or not all(titles):
         return False
-    return all(item.structure_score == 10 and names(item.release) == first for item in ranked)
+    return all(scored_release.structure_score == 10 and names(scored_release.release) == first
+               for scored_release in ranked)
 
 
 def merged_metadata(local: LocalDiscMetadata, decision: MatchDecision) -> LocalDiscMetadata:
     """Supplement only missing local fields. Do not alter CD-TEXT or ISRC."""
     if not decision.selected_release_id:
         return local
-    chosen = decision.chosen or next((item.release for item in decision.candidates
-                                      if item.release.release_id == decision.selected_release_id),
+    chosen = decision.chosen or next((scored_release.release
+                                      for scored_release in decision.candidates
+                                      if scored_release.release.release_id
+                                      == decision.selected_release_id),
                                      None)
     if chosen is None:
         return local

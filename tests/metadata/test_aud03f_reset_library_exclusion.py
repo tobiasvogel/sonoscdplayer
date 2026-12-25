@@ -3,7 +3,7 @@ from functools import partial
 
 import pytest
 
-from sonoscdplayer.metadata.manual_edits import disc_token
+from sonoscdplayer.metadata.manual_edits import disc_token_from_identity
 from sonoscdplayer.metadata.musicbrainz import DiscIdentity
 from sonoscdplayer.metadata.worker import MetadataWorker
 from test_metadata_worker import FakeToc, ManualExecutor
@@ -31,12 +31,12 @@ def test_pending_reset_blocks_library_manage_and_destructive_maintenance(tmp_pat
 
     # An offline library entry is editable even with a disc inserted, but
     # must not be modified while that disc's reset is still queued.
-    other = disc_token(DiscIdentity('B' * 28, 'offline'))
+    other = disc_token_from_identity(DiscIdentity('B' * 28, 'offline'))
     with pytest.raises(RuntimeError, match='disc reset still pending'):
-        worker.enqueue_library_manage(token=other, action='delete')
-    with pytest.raises(RuntimeError, match='metadata write pending'):
+        worker.enqueue_library_manage(disc_token=other, action='delete')
+    with pytest.raises(RuntimeError, match='disc reset still pending'):
         worker.enqueue_library_maintenance(
-            action='bulk-delete', tokens=[other])
+            action='bulk-delete', disc_tokens=[other])
 
     # Neither rejected request may enqueue a database operation.
     assert len(executor.jobs) == 2

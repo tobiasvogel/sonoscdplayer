@@ -13,10 +13,10 @@ import urllib.parse
 import urllib.request
 
 from sonoscdplayer.audio.table_of_contents import DiscTOC
+from sonoscdplayer.metadata.client_identity import USER_AGENT
 from sonoscdplayer.metadata.track_titles import without_redundant_track_numbers
 
 BASE_URL = 'https://musicbrainz.org/ws/2/discid/'
-USER_AGENT = 'SonosCDPlayer/0.1 (https://github.com/tobiasvogel/sonoscdplayer)'
 _DISC_ID = re.compile(r'^[A-Za-z0-9._-]{28}$')
 
 
@@ -72,22 +72,23 @@ def artist_credit(value):
     if not isinstance(value, list):
         return None
     parts = []
-    for item in value:
-        if isinstance(item, str):
-            parts.append(item)
-        elif isinstance(item, dict) and isinstance(item.get('name'), str):
-            parts.append(item['name'])
-            if isinstance(item.get('joinphrase'), str):
-                parts.append(item['joinphrase'])
+    for credit_part in value:
+        if isinstance(credit_part, str):
+            parts.append(credit_part)
+        elif isinstance(credit_part, dict) and isinstance(credit_part.get('name'), str):
+            parts.append(credit_part['name'])
+            if isinstance(credit_part.get('joinphrase'), str):
+                parts.append(credit_part['joinphrase'])
     return ''.join(parts) or None
 
 
-def parse_release_candidates(data, *, track_count):
+def parse_release_candidates(response_json, *, track_count):
     """Retain candidates; only attach titles when the medium is unambiguous."""
-    if not isinstance(data, dict) or not isinstance(data.get('releases', []), list):
+    if (not isinstance(response_json, dict)
+            or not isinstance(response_json.get('releases', []), list)):
         raise ValueError('invalid MusicBrainz response')
     candidates, seen = [], set()
-    for release in data.get('releases', [])[:100]:
+    for release in response_json.get('releases', [])[:100]:
         if not isinstance(release, dict):
             continue
         release_id, title = release.get('id'), release.get('title')
@@ -153,10 +154,10 @@ def lookup_disc(identity: DiscIdentity, *, track_count: int, timeout_seconds=8,
         headers={'User-Agent': USER_AGENT, 'Accept': 'application/json'})
     try:
         with opener(request, timeout=timeout_seconds) as response:
-            raw = response.read(1_000_001)
-        if len(raw) > 1_000_000:
+            response_bytes = response.read(1_000_001)
+        if len(response_bytes) > 1_000_000:
             return LookupResult('error', error='MusicBrainz response too large')
-        candidates = parse_release_candidates(json.loads(raw.decode('utf-8')),
+        candidates = parse_release_candidates(json.loads(response_bytes.decode('utf-8')),
                                               track_count=track_count)
     except urllib.error.HTTPError as exc:
         if exc.code == 404:

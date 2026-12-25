@@ -1,12 +1,12 @@
 """Strict public projection of WEB-04a read-only CD library responses."""
 from __future__ import annotations
 
-from sonoscdplayer.metadata.library_index import MAX_PAGE_SIZE, clean_text, valid_token
+from sonoscdplayer.metadata.library_index import MAX_PAGE_SIZE, clean_text, is_valid_disc_token
 from sonoscdplayer.metadata.release_selection import valid_release_id
 
 
 def _entry(raw, *, detail=False):
-    if type(raw) is not dict or not valid_token(raw.get('token')):
+    if type(raw) is not dict or not is_valid_disc_token(raw.get('token')):
         return None
     count = raw.get('track_count')
     if count is not None and (type(count) is not int or not 1 <= count <= 99):
@@ -50,7 +50,7 @@ def _manage(raw):
     action = raw.get('action')
     if action not in ('edit', 'reset', 'clear-manual', 'delete'):
         action = None
-    token = raw.get('token') if valid_token(raw.get('token')) else None
+    token = raw.get('token') if is_valid_disc_token(raw.get('token')) else None
     return {'status': status, 'seq': seq if type(seq) is int and 0 <= seq <= 1_000_000_000 else 0,
             'token': token, 'action': action,
             'error': clean_text(raw.get('error'), 100)}

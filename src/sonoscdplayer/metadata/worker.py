@@ -1,7 +1,7 @@
 """Fetch metadata for the inserted CD in the background.
 
-Order: CD-TEXT (already read with the TOC), the SQLite cache, MusicBrainz,
-then the cover.
+Order: CD-TEXT (already read with the TOC), the SQLite cache, MusicBrainz
+(GnuDB if MusicBrainz finds nothing), then the cover.
 
 No optical-drive reads or Sonos operations. A single background worker handles
 SQLite, MusicBrainz and optional cover files. The player worker alone applies
@@ -11,26 +11,27 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-
-from sonoscdplayer.metadata.cache import DiscCache, DEFAULT_DB_PATH
-from sonoscdplayer.metadata.cover_store import CoverBudgetFull, CoverStore, DEFAULT_COVER_DIR
 import time
 
-from sonoscdplayer.metadata.local_metadata import local_metadata_from_cdtext
-from sonoscdplayer.metadata.release_matching import MatchingPolicy, decide_release, merged_metadata
-from sonoscdplayer.metadata.language_rules import load_language_rules
-from sonoscdplayer.metadata.musicbrainz import identity_from_toc, lookup_disc
+from sonoscdplayer.metadata.cache import DEFAULT_DB_PATH, DiscCache
 from sonoscdplayer.metadata.cover_preferences import read_cover_preferences
+from sonoscdplayer.metadata.cover_store import DEFAULT_COVER_DIR, CoverBudgetFull, CoverStore
 from sonoscdplayer.metadata.gnudb import (ENDPOINT as GNUDB_ENDPOINT,
-    query_disc as query_gnudb, read_entry as read_gnudb)
+                                          query_disc as query_gnudb, read_entry as read_gnudb)
 from sonoscdplayer.metadata.gnudb_fallback import resolve_fallback
-from sonoscdplayer.metadata.manual_edits import ManualEdits, apply_edits, disc_token, validate_edit
-from sonoscdplayer.metadata.release_workflow import ReleaseWorkflow
-from sonoscdplayer.metadata.manual_cover import ManualCoverWorkflow, DEFAULT_STAGING
+from sonoscdplayer.metadata.language_rules import load_language_rules
 from sonoscdplayer.metadata.library_index import LibraryWorkflow
-from sonoscdplayer.metadata.library_manage import LibraryManageWorkflow
 from sonoscdplayer.metadata.library_maintenance import LibraryMaintenanceWorkflow
-from sonoscdplayer.metadata.library_transfer import LibraryTransferWorkflow, DEFAULT_IMPORT_STAGING
+from sonoscdplayer.metadata.library_manage import LibraryManageWorkflow
+from sonoscdplayer.metadata.library_transfer import DEFAULT_IMPORT_STAGING, LibraryTransferWorkflow
+from sonoscdplayer.metadata.local_metadata import local_metadata_from_cdtext
+from sonoscdplayer.metadata.manual_cover import DEFAULT_STAGING, ManualCoverWorkflow
+from sonoscdplayer.metadata.manual_edits import (ManualEdits, apply_edits, disc_token_from_identity,
+                                                 validate_edit)
+from sonoscdplayer.metadata.musicbrainz import identity_from_toc, lookup_disc
+from sonoscdplayer.metadata.pending_writes import refuse_if_metadata_write_pending
+from sonoscdplayer.metadata.release_matching import MatchingPolicy, decide_release, merged_metadata
+from sonoscdplayer.metadata.release_workflow import ReleaseWorkflow
 
 
 def gnudb_settings_from_config(metadata):
@@ -82,12 +83,14 @@ def matching_policy_from_config(metadata):
 
     def suffixes(name, fallback):
         supplied = values.get(name, list(fallback))
-        if type(supplied) is not list or any(type(s) is not str for s in supplied):
+        if type(supplied) is not list or any(type(listed_value) is not str
+                                             for listed_value in supplied):
             raise ValueError(f'metadata.matching.{name} must be a list')
         return tuple(supplied)
 
     languages = values.get('rule_languages', [])
-    if type(languages) is not list or any(type(s) is not str for s in languages):
+    if type(languages) is not list or any(type(listed_value) is not str
+                                          for listed_value in languages):
         raise ValueError('metadata.matching.rule_languages must be a list')
     return MatchingPolicy(
         auto_match=metadata.get('auto_match', defaults.auto_match),
@@ -139,7 +142,7 @@ def describe(snapshot):
     """One journal line per disc: how the names and the cover were found."""
     if not isinstance(snapshot, dict):
         return '[metadata] none'
-    titles = sum(1 for t in snapshot.get('tracks') or () if t.get('title'))
+    titles = sum(1 for track in snapshot.get('tracks') or () if track.get('title'))
     release = snapshot.get('release_id') or '-'
     return ('[metadata] disc={disc} match={match} source={source} cdtext={cdtext} lookup={lookup} '
             'release={release} titles={titles}/{count} cover={cover}{error}').format(
@@ -153,8 +156,9 @@ def describe(snapshot):
 
 def _compatible_cached_gnudb(local, cached):
     """Refuse stored CDDB names that conflict with current CD-TEXT."""
-    def same(a, b):
-        return not a or ' '.join(a.casefold().split()) == ' '.join((b or '').casefold().split())
+    def same(left_text, right_text):
+        return not left_text or (' '.join(left_text.casefold().split())
+                                 == ' '.join((right_text or '').casefold().split()))
     return (len(local.tracks) == len(cached.tracks) and
             same(local.album, cached.album) and same(local.artist, cached.artist) and
             all(same(left.title, right.title) for left, right in
@@ -220,10 +224,11 @@ def _safe_result(toc, cdtext=None, *, cache, cover_cache, cover_policy, online, 
                     same_album = (decision.chosen.title if decision.chosen is not None else None)
                     album_confirmed = decision.chosen is None or bool(same_album)
                     alternatives = tuple(
-                        item.release.release_id for item in decision.candidates
-                        if item.release.release_id != release_id
-                        and (same_album is None or policy.language_rules.normalize(
-                            item.release.title) == policy.language_rules.normalize(same_album)))
+                        scored_release.release.release_id for scored_release in decision.candidates
+                        if scored_release.release.release_id != release_id
+                        and (same_album is None
+                             or policy.language_rules.normalize(scored_release.release.title)
+                             == policy.language_rules.normalize(same_album)))
                     if release_id:
                         try:
                             cache.put(identity, effective, release_id=release_id,
@@ -272,9 +277,9 @@ def _safe_result(toc, cdtext=None, *, cache, cover_cache, cover_policy, online, 
         'disc_id': identity.disc_id,
         'album': effective.album,
         'artist': effective.artist,
-        'tracks': [{'number': t.number, 'title': t.title,
-                    'artist': t.artist, 'duration_seconds': t.duration_seconds}
-                   for t in effective.tracks],
+        'tracks': [{'number': track.number, 'title': track.title,
+                    'artist': track.artist, 'duration_seconds': track.duration_seconds}
+                   for track in effective.tracks],
         'release_id': release_id,
         'match_status': match,
         'metadata_source': ('gnudb' if match == 'gnudb' else
@@ -286,7 +291,7 @@ def _safe_result(toc, cdtext=None, *, cache, cover_cache, cover_policy, online, 
         'cdtext_status': local.cdtext_status,
         'lookup_status': lookup_status,
         'lookup_error': lookup_error,
-        'edit_token': disc_token(identity),
+        'edit_token': disc_token_from_identity(identity),
     }
     try:
         edits = ManualEdits(cache.path).get(identity)
@@ -343,7 +348,7 @@ class MetadataWorker(LibraryTransferWorkflow, LibraryMaintenanceWorkflow, Librar
         self._pending_toc = None
         self._reset_job = None
         self._reset_toc = None
-        self._reset_generation = None
+        self._reset_disc_generation = None
         self._disc_generation = 0
         self._last_toc = None
         self._last_cdtext = None
@@ -413,50 +418,51 @@ class MetadataWorker(LibraryTransferWorkflow, LibraryMaintenanceWorkflow, Librar
             # Even corrupt caches or inaccessible services must not block PLAY.
             return None
 
-    def enqueue_edit(self, *, token, field, track=None, value=None):
+    def enqueue_edit(self, *, disc_token, field, track=None, value=None):
         """Queue a disc-qualified edit without blocking player or audio control."""
         field, track, value = validate_edit(field, track, value)
-        if not isinstance(token, str) or len(token) != 32:
+        if not isinstance(disc_token, str) or len(disc_token) != 32:
             raise ValueError('invalid disc token')
         if self._last_toc is None or self._result is None:
             raise ValueError('no identified disc ready for editing')
         identity = self._identify(self._last_toc)  # cached TOC only; no drive I/O
-        if disc_token(identity) != token or self._result.get('edit_token') != token:
+        if (disc_token_from_identity(identity) != disc_token
+                or self._result.get('edit_token') != disc_token):
             raise ValueError('disc changed; reload metadata')
         if track is not None and track not in {entry['number'] for entry in self._result.get('tracks', ())}:
             raise ValueError('track not on this disc')
         if len(self._edit_jobs) >= 8:
             raise RuntimeError('too many pending metadata edits')
         toc = self._last_toc
-        generation = getattr(self, '_disc_generation', 0)
-        def current():
-            return self._last_toc == toc and getattr(self, '_disc_generation', 0) == generation
+        disc_generation = getattr(self, '_disc_generation', 0)
+        def is_still_current():
+            return self._last_toc == toc and getattr(self, '_disc_generation', 0) == disc_generation
         def work():
             return self._manual.set(identity, field=field, track=track, value=value,
-                                    current=current)
+                                    is_still_current=is_still_current)
         future = self._executor.submit(work)
-        self._edit_jobs.append((token, generation, future))
+        self._edit_jobs.append((disc_token, disc_generation, future))
 
     def _consume_edits(self):
         changed = False
         pending = []
-        for token, generation, future in self._edit_jobs:
+        for disc_token, disc_generation, future in self._edit_jobs:
             if not future.done():
-                pending.append((token, generation, future))
+                pending.append((disc_token, disc_generation, future))
                 continue
             # A stale job must not update even a reinserted copy of the same CD.
-            if generation != getattr(self, '_disc_generation', 0):
+            if disc_generation != getattr(self, '_disc_generation', 0):
                 continue
             try:
                 fields = future.result()
             except Exception as exc:
                 print(f'[metadata] manual edit failed: {type(exc).__name__}', flush=True)
-                if self._result is not None and self._result.get('edit_token') == token:
+                if self._result is not None and self._result.get('edit_token') == disc_token:
                     self._result['edit_error'] = 'metadata.error.edit_save_failed'
                     self._result['edit_seq'] = self._result.get('edit_seq', 0) + 1
                     changed = True
                 continue
-            if self._result is not None and self._result.get('edit_token') == token:
+            if self._result is not None and self._result.get('edit_token') == disc_token:
                 self._result = apply_edits(self._result, fields)
                 self._result['edit_seq'] = self._result.get('edit_seq', 0) + 1
                 self._result['edit_error'] = None
@@ -465,9 +471,9 @@ class MetadataWorker(LibraryTransferWorkflow, LibraryMaintenanceWorkflow, Librar
         return changed
 
     @staticmethod
-    def _delete_reset_entry(manual, cache, identity, current):
+    def _delete_reset_entry(manual, cache, identity, is_still_current):
         """Skip a reset superseded before this executor task starts."""
-        if not current():
+        if not is_still_current():
             return
         manual.delete(identity)
         cache.delete(identity)
@@ -478,8 +484,8 @@ class MetadataWorker(LibraryTransferWorkflow, LibraryMaintenanceWorkflow, Librar
             return False
         self._reset_job = None
         expected = self._reset_toc
-        generation = self._reset_generation
-        self._reset_toc = self._reset_generation = None
+        disc_generation = self._reset_disc_generation
+        self._reset_toc = self._reset_disc_generation = None
         try:
             job.result()
         except Exception as exc:
@@ -487,7 +493,7 @@ class MetadataWorker(LibraryTransferWorkflow, LibraryMaintenanceWorkflow, Librar
         # Whether deletion succeeded or not, reload the current disc to
         # recover a valid snapshot. Never resurrect an obsolete CD session.
         if (toc == expected and toc == self._last_toc
-                and generation == self._disc_generation):
+                and disc_generation == self._disc_generation):
             self._submit(toc)
             return True
         return False
@@ -536,25 +542,16 @@ class MetadataWorker(LibraryTransferWorkflow, LibraryMaintenanceWorkflow, Librar
         toc = self._last_toc
         if toc is None:
             raise ValueError('no disc inserted')
-        if self._reset_job is not None:
-            raise RuntimeError('disc reset still pending')
-        if self._edit_jobs:
-            raise RuntimeError('manual edits still pending')
-        if self._release_selection is not None:
-            raise RuntimeError('release selection still pending')
-        if self._cover_pending is not None:
-            raise RuntimeError('cover operation still pending')
-        if self._maintenance_job is not None or self._library_manage_job is not None:
-            raise RuntimeError('library write still pending')
+        refuse_if_metadata_write_pending(self)
         identity = self._identify(toc)
         self._reset_releases()
         self._reset_toc = toc
-        self._reset_generation = self._disc_generation
-        generation = self._reset_generation
-        def still_current():
-            return self._last_toc == toc and self._disc_generation == generation
+        self._reset_disc_generation = self._disc_generation
+        disc_generation = self._reset_disc_generation
+        def is_still_current():
+            return self._last_toc == toc and self._disc_generation == disc_generation
         self._reset_job = self._executor.submit(
-            self._delete_reset_entry, self._manual, self._cache, identity, still_current)
+            self._delete_reset_entry, self._manual, self._cache, identity, is_still_current)
         # A previously queued lookup may have already persisted old values,
         # but the reset job runs after it on the single metadata executor.
         self._pending = self._pending_toc = None

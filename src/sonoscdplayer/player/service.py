@@ -679,7 +679,7 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                         reply = response(controller, ok=False, error='metadata unavailable')
                     else:
                         try:
-                            metadata_worker.enqueue_edit(token=request['token'],
+                            metadata_worker.enqueue_edit(disc_token=request['token'],
                                 field=request['field'], track=request.get('track'),
                                 value=request['value'])
                             reply = response(controller, ok=True)
@@ -697,20 +697,20 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                     else:
                         try:
                             if name == 'lookup-releases' and set(request) == {'command', 'token'}:
-                                metadata_worker.enqueue_release_search(token=request['token'])
+                                metadata_worker.enqueue_release_search(disc_token=request['token'])
                                 reply = response(controller, ok=True)
                                 reply['queued'] = True
                             elif name == 'select-release' and set(request) == {
                                     'command', 'token', 'release_id', 'keep_manual'}:
                                 metadata_worker.enqueue_release_selection(
-                                    token=request['token'], release_id=request['release_id'],
+                                    disc_token=request['token'], release_id=request['release_id'],
                                     keep_manual=request['keep_manual'])
                                 reply = response(controller, ok=True)
                                 reply['queued'] = True
                             elif name == 'release-detail' and set(request) == {
                                     'command', 'token', 'release_id'}:
                                 detail = metadata_worker.release_detail_for(
-                                    token=request['token'], release_id=request['release_id'])
+                                    disc_token=request['token'], release_id=request['release_id'])
                                 reply = response(controller, ok=True)
                                 reply['release_detail'] = detail
                             else:
@@ -728,12 +728,13 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                         try:
                             if request['command'] == 'upload-cover' and set(request) == {
                                     'command', 'token', 'upload_id'}:
-                                metadata_worker.enqueue_cover(token=request['token'],
+                                metadata_worker.enqueue_cover(disc_token=request['token'],
                                                               upload_id=request['upload_id'])
                                 reply = response(controller, ok=True)
                                 reply['queued'] = True
                             elif request['command'] == 'remove-cover' and set(request) == {'command', 'token'}:
-                                metadata_worker.enqueue_cover(token=request['token'], remove=True)
+                                metadata_worker.enqueue_cover(disc_token=request['token'],
+                                                              remove=True)
                                 reply = response(controller, ok=True)
                                 reply['queued'] = True
                             else:
@@ -753,7 +754,7 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                             required = {'command', 'action'}
                             if set(request) not in (required, required | {'tokens'}, required | {'confirmation'}):
                                 raise ValueError('invalid maintenance request')
-                            action, tokens, confirmation = validate_maintenance(
+                            action, disc_tokens, confirmation = validate_maintenance(
                                 request['action'], request.get('tokens'), request.get('confirmation'))
                             if action != 'stats':
                                 mode = getattr(getattr(controller, 'state', None), 'mode', None)
@@ -762,7 +763,8 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                                         getattr(controller, '_group_uncertain', False)):
                                     raise ValueError('stop playback and finish group cleanup first')
                             metadata_worker.enqueue_library_maintenance(
-                                action=action, tokens=list(tokens) if action == 'bulk-delete' else None,
+                                action=action,
+                                disc_tokens=list(disc_tokens) if action == 'bulk-delete' else None,
                                 confirmation=confirmation)
                             reply = response(controller, ok=True)
                             reply['queued'] = True
@@ -796,10 +798,10 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                             required = {'command', 'token', 'action'}
                             if set(request) not in (required, required | {'changes'}):
                                 raise ValueError('invalid library manage fields')
-                            token, action, changes = validate_manage(
+                            disc_token, action, changes = validate_manage(
                                 request['token'], request['action'], request.get('changes'))
                             metadata_worker.enqueue_library_manage(
-                                token=token, action=action,
+                                disc_token=disc_token, action=action,
                                 changes=([{'field': f, **({'track': n} if n else {}), 'value': v}
                                           for f, n, v in changes] if action == 'edit' else None))
                             reply = response(controller, ok=True)
@@ -821,7 +823,7 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                                     offset=request['offset'], limit=request['limit'])
                             elif request['command'] == 'library-detail' and set(request) == {
                                     'command', 'token'}:
-                                metadata_worker.enqueue_library(token=request['token'])
+                                metadata_worker.enqueue_library(disc_token=request['token'])
                             else:
                                 raise ValueError('invalid library request')
                             reply = response(controller, ok=True)

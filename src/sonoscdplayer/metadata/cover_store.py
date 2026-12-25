@@ -19,6 +19,7 @@ import tempfile
 import urllib.error
 import urllib.request
 
+from sonoscdplayer.metadata.client_identity import USER_AGENT
 from sonoscdplayer.metadata.cover_lock import locked_cover_directory
 
 DEFAULT_COVER_DIR = Path('/var/lib/sonoscdplayer/covers')
@@ -76,9 +77,9 @@ class CoverStore:
             for entry in entries:
                 if not entry.name.lower().endswith('.jpg'):
                     continue
-                info = entry.stat(follow_symlinks=False)
-                if stat.S_ISREG(info.st_mode):
-                    used += info.st_size
+                file_status = entry.stat(follow_symlinks=False)
+                if stat.S_ISREG(file_status.st_mode):
+                    used += file_status.st_size
         return used
 
     def find(self, release_id: str) -> Path | None:
@@ -101,8 +102,7 @@ class CoverStore:
         except ImportError as exc:
             raise RuntimeError('Pillow is needed only for cover downloads') from exc
         url = 'https://coverartarchive.org/release/' + release_id + '/front'
-        request = urllib.request.Request(
-            url, headers={'User-Agent': 'SonosCDPlayer/0.1 (https://github.com/tobiasvogel/sonoscdplayer)'})
+        request = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
         try:
             with opener(request, timeout=timeout) as response:
                 payload = response.read(8_000_001)
@@ -125,14 +125,15 @@ class CoverStore:
                     # Full budget: keep every stored cover, store no new one.
                     raise CoverBudgetFull()
                 path = self._path(release_id)
-                fd, temp_name = tempfile.mkstemp(prefix='.cover-', dir=self.directory)
+                file_descriptor, temporary_path = tempfile.mkstemp(prefix='.cover-',
+                                                                   dir=self.directory)
                 try:
-                    with os.fdopen(fd, 'wb') as output:
+                    with os.fdopen(file_descriptor, 'wb') as output:
                         output.write(encoded.getvalue())
-                    os.replace(temp_name, path)
+                    os.replace(temporary_path, path)
                 finally:
-                    if os.path.exists(temp_name):
-                        os.unlink(temp_name)
+                    if os.path.exists(temporary_path):
+                        os.unlink(temporary_path)
             return path
         except (urllib.error.URLError, TimeoutError, OSError,
                 UnidentifiedImageError, ValueError, Image.DecompressionBombError):

@@ -8,7 +8,7 @@ import pytest
 from sonoscdplayer.audio.table_of_contents import DiscTOC, Track
 from sonoscdplayer.metadata.cache import DiscCache
 from sonoscdplayer.metadata.local_metadata import LocalDiscMetadata, LocalTrackMetadata
-from sonoscdplayer.metadata.manual_edits import ManualEdits, disc_token
+from sonoscdplayer.metadata.manual_edits import ManualEdits, disc_token_from_identity
 from sonoscdplayer.metadata.musicbrainz import DiscIdentity
 from sonoscdplayer.metadata.release_matching import MatchingPolicy
 from sonoscdplayer.metadata.release_selection import (
@@ -55,7 +55,7 @@ def test_manual_confirmation_can_change_a_previously_confirmed_release(tmp_path)
     cache = DiscCache(tmp_path / 'cache.sqlite3')
     confirm_release(cache, identity, local(), candidate(FIRST), keep_manual=True)
     confirm_release(cache, identity, local(), candidate(SECOND), keep_manual=True)
-    with cache._connect() as db:
+    with cache.connect() as db:
         row = db.execute('SELECT release_id,match_method,confirmed_by_user FROM discs').fetchone()
     assert row == (SECOND, 'manual', 1)
 
@@ -92,7 +92,7 @@ def test_releases_have_valid_identifiers_and_bounded_details():
 
 def workflow(tmp_path, *, overrides=()):
     identity = DiscIdentity('A'*28, 'toc-a')
-    token = disc_token(identity)
+    disc_token = disc_token_from_identity(identity)
     w = ReleaseWorkflow()
     w._init_releases()
     # Realistic, fully qualified TOC: 120 s + 130 s, consecutive tracks.
@@ -101,7 +101,7 @@ def workflow(tmp_path, *, overrides=()):
         Track(2, 9000, 18750, 2, False),
     ), 18750)
     w._last_cdtext = None
-    w._result = {'edit_token': token, 'manual_fields': list(overrides),
+    w._result = {'edit_token': disc_token, 'manual_fields': list(overrides),
                  '_automatic': {'tracks': [{'number':1,'title':'Release 1'}, {'number':2,'title':'Release 2'}]}}
     w._identify = lambda toc: identity
     w._timeout = 8
@@ -114,7 +114,7 @@ def workflow(tmp_path, *, overrides=()):
     w.reload_called = False
     w._lookup = lambda identity, **kw: SimpleNamespace(
         status='ambiguous', releases=(candidate(), candidate(SECOND)))
-    return w, token
+    return w, disc_token
 
 
 def finish(w):
@@ -126,40 +126,40 @@ def finish(w):
 
 
 def test_worker_lookups_are_async_and_disc_qualified(tmp_path):
-    w, token = workflow(tmp_path)
+    w, disc_token = workflow(tmp_path)
     with ThreadPoolExecutor(max_workers=1) as executor:
         w._executor = executor
         with pytest.raises(ValueError, match='disc changed'):
-            w.enqueue_release_search(token='0'*32)
-        w.enqueue_release_search(token=token)
-        assert w._release_info['status'] == 'searching'
+            w.enqueue_release_search(disc_token='0'*32)
+        w.enqueue_release_search(disc_token=disc_token)
+        assert w._release_search_state['status'] == 'searching'
         finish(w)
-        assert w._release_info['status'] == 'ready'
-        assert len(w._release_info['candidates']) == 2
-        assert w.release_detail_for(token=token, release_id=SECOND)['title'] == 'Release album'
+        assert w._release_search_state['status'] == 'ready'
+        assert len(w._release_search_state['candidates']) == 2
+        assert w.release_detail_for(disc_token=disc_token, release_id=SECOND)['title'] == 'Release album'
         with pytest.raises(ValueError):
-            w.release_detail_for(token=token, release_id='0'*36)
+            w.release_detail_for(disc_token=disc_token, release_id='0'*36)
 
 
 def test_worker_requires_manual_edit_decision_and_preserves_disc_identity(tmp_path):
-    w, token = workflow(tmp_path, overrides=('1:track_title',))
+    w, disc_token = workflow(tmp_path, overrides=('1:track_title',))
     with ThreadPoolExecutor(max_workers=1) as executor:
         w._executor = executor
-        w.enqueue_release_search(token=token)
+        w.enqueue_release_search(disc_token=disc_token)
         finish(w)
-        w._release_items[FIRST] = candidate(titles=('only one',))
+        w._release_candidates_by_id[FIRST] = candidate(titles=('only one',))
         with pytest.raises(ValueError, match='cannot safely map track edits'):
-            w.enqueue_release_selection(token=token, release_id=FIRST, keep_manual=True)
+            w.enqueue_release_selection(disc_token=disc_token, release_id=FIRST, keep_manual=True)
         with pytest.raises(ValueError, match='manual corrections'):
-            w.enqueue_release_selection(token=token, release_id=FIRST, keep_manual='yes')
-        w.enqueue_release_selection(token=token, release_id=FIRST, keep_manual=False)
+            w.enqueue_release_selection(disc_token=disc_token, release_id=FIRST, keep_manual='yes')
+        w.enqueue_release_selection(disc_token=disc_token, release_id=FIRST, keep_manual=False)
         finish(w)
         assert w.reload_called is True
         assert w._result is None
 
 
 def test_worker_disc_change_discards_old_search_completion(tmp_path):
-    w, token = workflow(tmp_path)
+    w, disc_token = workflow(tmp_path)
     import threading
     gate = threading.Event()
     def lookup(identity, **kw):
@@ -168,37 +168,37 @@ def test_worker_disc_change_discards_old_search_completion(tmp_path):
     w._lookup = lookup
     with ThreadPoolExecutor(max_workers=1) as executor:
         w._executor = executor
-        w.enqueue_release_search(token=token)
+        w.enqueue_release_search(disc_token=disc_token)
         w._reset_releases()  # observe() does this on a verified TOC change
         w._result = {'edit_token': 'b'*32}
         gate.set()
         executor.shutdown(wait=True)
         assert w._poll_releases(w._last_toc) is False
-        assert w._release_items == {}
+        assert w._release_candidates_by_id == {}
 
 
 def test_track_manual_edits_are_not_silently_mapped_to_reordered_titles(tmp_path):
-    w, token = workflow(tmp_path, overrides=('1:track_title',))
-    w._release_items = {FIRST: candidate(titles=('Release 1', 'Release 2'))}
-    assert w._can_keep_track_edits(w._release_items[FIRST]) is True
+    w, disc_token = workflow(tmp_path, overrides=('1:track_title',))
+    w._release_candidates_by_id = {FIRST: candidate(titles=('Release 1', 'Release 2'))}
+    assert w._can_keep_track_edits(w._release_candidates_by_id[FIRST]) is True
     swapped = candidate(titles=('Release 2', 'Release 1'))
     assert w._can_keep_track_edits(swapped) is False
     with pytest.raises(ValueError, match='manual corrections'):
-        w.enqueue_release_selection(token=token, release_id=FIRST, keep_manual='yes')
-    w._release_items[FIRST] = swapped
+        w.enqueue_release_selection(disc_token=disc_token, release_id=FIRST, keep_manual='yes')
+    w._release_candidates_by_id[FIRST] = swapped
     with pytest.raises(ValueError, match='cannot safely map'):
-        w.enqueue_release_selection(token=token, release_id=FIRST, keep_manual=True)
+        w.enqueue_release_selection(disc_token=disc_token, release_id=FIRST, keep_manual=True)
 
 
 def test_offline_lookup_returns_public_error_without_releasing_private_data(tmp_path):
-    w, token = workflow(tmp_path)
+    w, disc_token = workflow(tmp_path)
     w._lookup = lambda identity, **kw: SimpleNamespace(status='offline', releases=(), error='private details')
     with ThreadPoolExecutor(max_workers=1) as executor:
         w._executor = executor
-        w.enqueue_release_search(token=token)
+        w.enqueue_release_search(disc_token=disc_token)
         with pytest.raises(RuntimeError, match='still pending'):
-            w.enqueue_release_search(token=token)
+            w.enqueue_release_search(disc_token=disc_token)
         finish(w)
-        assert w._release_info['status'] == 'error'
+        assert w._release_search_state['status'] == 'error'
         assert 'private details' not in str(w._release_snapshot())
-        assert w._release_info['candidates'] == []
+        assert w._release_search_state['candidates'] == []

@@ -11,6 +11,7 @@ import json
 import re
 import time
 
+from sonoscdplayer.metadata.cache import has_manual_metadata_table
 from sonoscdplayer.metadata.local_metadata import LocalDiscMetadata
 from sonoscdplayer.metadata.release_matching import score_release
 
@@ -23,18 +24,19 @@ def valid_release_id(value):
 
 def release_summaries(releases, local, policy):
     """Only bounded, display-worthy labels; track details stay on the player."""
-    scored = sorted((score_release(local, item, policy) for item in releases
-                     if valid_release_id(item.release_id)),
-                    key=lambda item: (-item.score, item.release.release_id))
+    scored = sorted((score_release(local, release, policy) for release in releases
+                     if valid_release_id(release.release_id)),
+                    key=lambda scored_release: (-scored_release.score,
+                                                scored_release.release.release_id))
     return [{
-        'release_id': item.release.release_id,
-        'title': item.release.title[:160],
-        'artist': (item.release.artist or '')[:160],
-        'country': (item.release.country or '')[:40],
-        'date': (item.release.date or '')[:40],
-        'score': item.score,
-        'track_count': len(item.release.track_titles),
-    } for item in scored[:100]]
+        'release_id': scored_release.release.release_id,
+        'title': scored_release.release.title[:160],
+        'artist': (scored_release.release.artist or '')[:160],
+        'country': (scored_release.release.country or '')[:40],
+        'date': (scored_release.release.date or '')[:40],
+        'score': scored_release.score,
+        'track_count': len(scored_release.release.track_titles),
+    } for scored_release in scored[:100]]
 
 
 def release_detail(candidate):
@@ -82,7 +84,7 @@ def selected_metadata(cdtext_local: LocalDiscMetadata, candidate):
 
 
 def confirm_release(cache, identity, cdtext_local, candidate, *, keep_manual,
-                    current=lambda: True):
+                    is_still_current=lambda: True):
     """Atomically rebind a disc, explicitly allowing re-selection of a manual ID.
 
     `DiscCache.put` rightly refuses an *automatic* overwrite of a confirmed
@@ -92,18 +94,17 @@ def confirm_release(cache, identity, cdtext_local, candidate, *, keep_manual,
     """
     if type(keep_manual) is not bool:
         raise ValueError('explicit manual correction decision required')
-    if not current():
+    if not is_still_current():
         raise ValueError('disc changed before release selection')
     local = selected_metadata(cdtext_local, candidate)
-    db = cache._connect(write=True)
+    database = cache.connect(write=True)
     try:
-        db.execute('BEGIN IMMEDIATE')
+        database.execute('BEGIN IMMEDIATE')
         if not keep_manual:
-            found = db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='manual_metadata'").fetchone()
-            if found:
-                db.execute('DELETE FROM manual_metadata WHERE disc_id=? AND toc=?',
-                           (identity.disc_id, identity.toc))
-        db.execute('''INSERT INTO discs
+            if has_manual_metadata_table(database):
+                database.execute('DELETE FROM manual_metadata WHERE disc_id=? AND toc=?',
+                                 (identity.disc_id, identity.toc))
+        database.execute('''INSERT INTO discs
             (disc_id,toc,local_json,release_id,match_method,confidence_score,
              confirmed_by_user,updated_at) VALUES (?,?,?,?,?,?,?,?)
             ON CONFLICT(disc_id,toc) DO UPDATE SET
@@ -116,12 +117,12 @@ def confirm_release(cache, identity, cdtext_local, candidate, *, keep_manual,
             (identity.disc_id, identity.toc,
              json.dumps(asdict(local), ensure_ascii=False, separators=(',', ':')),
              candidate.release_id, 'manual', None, 1, int(time.time())))
-        if not current():
+        if not is_still_current():
             raise ValueError('disc changed during release selection')
-        db.commit()
+        database.commit()
     except Exception:
-        db.rollback()
+        database.rollback()
         raise
     finally:
-        db.close()
+        database.close()
     return candidate.release_id

@@ -12,7 +12,7 @@ MAX_TEXT = 160
 def _text(value):
     if not isinstance(value, str) or not value.strip():
         return None
-    value = ''.join(ch for ch in value if ch.isprintable()).strip()
+    value = ''.join(character for character in value if character.isprintable()).strip()
     return value[:MAX_TEXT] or None
 
 

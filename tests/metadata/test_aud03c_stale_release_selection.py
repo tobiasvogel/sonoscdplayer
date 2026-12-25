@@ -32,7 +32,7 @@ def test_release_selection_rollback_if_disc_changes_before_commit(tmp_path):
     checks = iter((True, False))
     with pytest.raises(ValueError, match='disc changed'):
         confirm_release(cache, identity, original, candidate(),
-                        keep_manual=False, current=lambda: next(checks))
+                        keep_manual=False, is_still_current=lambda: next(checks))
     assert cache.get(identity).release_id == OLD_RELEASE
     assert manual.get(identity) == {'album': 'Protected'}
 
@@ -51,10 +51,10 @@ def test_queued_release_selection_does_not_write_after_disc_change(
     worker.observe(original)
     executor.finish(0)
     worker.poll(original)
-    token = worker.snapshot['edit_token']
-    worker._release_items = {NEW_RELEASE: candidate()}
+    disc_token = worker.snapshot['edit_token']
+    worker._release_candidates_by_id = {NEW_RELEASE: candidate()}
     before = DiscCache(cache_file).get(DiscIdentity('A' * 28, 'disc-A'))
-    worker.enqueue_release_selection(token=token, release_id=NEW_RELEASE,
+    worker.enqueue_release_selection(disc_token=disc_token, release_id=NEW_RELEASE,
                                      keep_manual=False)
     # The scheduled selection has not run yet.
     assert len(executor.jobs) == 2
@@ -77,6 +77,6 @@ def test_release_selection_can_commit_when_disc_is_current(tmp_path):
     cache.put(identity, original, release_id=OLD_RELEASE, match_method='manual',
               confirmed_by_user=True)
     result = confirm_release(cache, identity, original, candidate(),
-                             keep_manual=False, current=lambda: True)
+                             keep_manual=False, is_still_current=lambda: True)
     assert result == NEW_RELEASE
     assert cache.get(identity).release_id == NEW_RELEASE

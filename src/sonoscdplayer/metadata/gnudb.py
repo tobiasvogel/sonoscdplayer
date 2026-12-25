@@ -1,9 +1,10 @@
-"""Standalone, read-only GnuDB/CDDB client. Not connected to the player yet.
+"""Read-only GnuDB/CDDB client, the fallback when MusicBrainz finds nothing.
 
-M4c.1: calculate the legacy CDDB ID from an already verified DiscTOC;
-query and read GnuDB records through an injectable HTTP opener. No drive,
-cache, playback or Sonos access. Entries are *untrusted suggestions*; CDDB IDs
-can collide and are not MusicBrainz release IDs.
+Calculates the legacy CDDB ID from an already verified DiscTOC, then queries
+and reads GnuDB records through an injectable HTTP opener. The metadata worker
+calls it via gnudb_fallback. No drive, cache, playback or Sonos access.
+Entries are *untrusted suggestions*; CDDB IDs can collide and are not
+MusicBrainz release IDs.
 """
 from __future__ import annotations
 
@@ -15,10 +16,12 @@ import urllib.parse
 import urllib.request
 
 from sonoscdplayer.audio.table_of_contents import DiscTOC
+from sonoscdplayer.metadata.client_identity import USER_AGENT, cddb_hello
 
 ENDPOINT = 'https://gnudb.gnudb.org/~cddb/cddb.cgi'
-USER_AGENT = 'SonosCDPlayer/0.1 (https://github.com/tobiasvogel/sonoscdplayer)'
-HELLO = 'anonymous localhost SonosCDPlayer 0.1'
+HELLO = cddb_hello('anonymous', 'localhost')
+_CONTACT_EMAIL = re.compile(
+    r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 
 
 def hello_for_contact(contact_email: str = '') -> str:
@@ -28,7 +31,7 @@ def hello_for_contact(contact_email: str = '') -> str:
     if not contact_email:
         return HELLO  # Legacy configurations preserve their existing behaviour.
     username, domain = contact_email.rsplit('@', 1)
-    return f'{username} {domain} SonosCDPlayer 0.9'
+    return cddb_hello(username, domain)
 
 
 def valid_contact_email(value) -> bool:
@@ -36,13 +39,13 @@ def valid_contact_email(value) -> bool:
     return (type(value) is str and len(value) <= 254 and
             (value == '' or (
                 value.isascii() and value.count('@') == 1 and
-                not any(c.isspace() for c in value) and
-                __import__('re').fullmatch(
-                    r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+",
-                    value) is not None)))
+                not any(character.isspace() for character in value) and
+                _CONTACT_EMAIL.fullmatch(value) is not None)))
+
+
 MAX_RESPONSE_BYTES = 256_000
 MAX_MATCHES = 20
-_ID = re.compile(r'[0-9a-fA-F]{8}\Z')
+_CDDB_DISC_ID = re.compile(r'[0-9a-fA-F]{8}\Z')
 _CATEGORY = re.compile(r'[a-z0-9_-]{1,32}\Z')
 _TRACK_TITLE = re.compile(r'TTITLE(0|[1-9][0-9]{0,2})\Z')
 
@@ -118,14 +121,14 @@ class CDDBEntry:
     year: str | None = None
 
 
-def _response_lines(raw: bytes) -> list[str]:
-    if len(raw) > MAX_RESPONSE_BYTES:
+def _response_lines(response_bytes: bytes) -> list[str]:
+    if len(response_bytes) > MAX_RESPONSE_BYTES:
         raise CDDBError('CDDB response too large')
     try:
-        text = raw.decode('utf-8-sig')
+        text = response_bytes.decode('utf-8-sig')
     except UnicodeDecodeError:
         # Protocol 6 normally returns UTF-8; older entries can be Latin-1.
-        text = raw.decode('latin-1')
+        text = response_bytes.decode('latin-1')
     lines = text.splitlines()
     if not lines or any(len(line) > 8192 for line in lines):
         raise CDDBError('invalid CDDB response')
@@ -142,14 +145,14 @@ def _status_and_body(lines: list[str]) -> tuple[int, str, list[str]]:
 def _parse_match(line: str) -> CDDBMatch:
     parts = line.split(None, 2)
     if (len(parts) != 3 or not _CATEGORY.fullmatch(parts[0]) or
-            not _ID.fullmatch(parts[1]) or not parts[2].strip()):
+            not _CDDB_DISC_ID.fullmatch(parts[1]) or not parts[2].strip()):
         raise CDDBError('invalid CDDB match')
     return CDDBMatch(parts[0], parts[1].lower(), parts[2].strip())
 
 
-def parse_query(raw: bytes) -> CDDBQueryResult:
+def parse_query(response_bytes: bytes) -> CDDBQueryResult:
     """Parse codes 200/210/211/202; reject truncation and unknown formats."""
-    code, header, body = _status_and_body(_response_lines(raw))
+    code, header, body = _status_and_body(_response_lines(response_bytes))
     if code == 202:
         return CDDBQueryResult('not_found')
     if code == 200:
@@ -175,10 +178,10 @@ def _unescape(text: str) -> str:
     return re.sub(r'\\([nt\\])', lambda m: {'n': '\n', 't': '\t', '\\': '\\'}[m[1]], text)
 
 
-def parse_entry(raw: bytes, *, identity: CDDBIdentity,
+def parse_entry(response_bytes: bytes, *, identity: CDDBIdentity,
                 match: CDDBMatch) -> CDDBEntry:
     """Accept xmcd only if its embedded TOC matches the inserted disc exactly."""
-    code, _header, body = _status_and_body(_response_lines(raw))
+    code, _header, body = _status_and_body(_response_lines(response_bytes))
     if code != 210:
         raise CDDBError(f'CDDB read status {code}')
     if '.' not in body:
@@ -207,13 +210,15 @@ def parse_entry(raw: bytes, *, identity: CDDBIdentity,
             continue
         if '=' not in line:
             raise CDDBError('invalid xmcd field')
-        key, value = line.split('=', 1)
-        if key in ('DISCID', 'DTITLE', 'DYEAR') or _TRACK_TITLE.fullmatch(key):
-            values[key] = values.get(key, '') + value
+        field_name, value = line.split('=', 1)
+        if field_name in ('DISCID', 'DTITLE', 'DYEAR') or _TRACK_TITLE.fullmatch(field_name):
+            values[field_name] = values.get(field_name, '') + value
     if tuple(offsets) != identity.offsets or disc_length != identity.duration_seconds:
         raise CDDBError('CDDB entry TOC mismatch')
-    ids = [item.strip().lower() for item in values.get('DISCID', '').split(',')]
-    if match.disc_id not in ids or not all(_ID.fullmatch(item) for item in ids):
+    listed_disc_ids = [listed_disc_id.strip().lower()
+                       for listed_disc_id in values.get('DISCID', '').split(',')]
+    if match.disc_id not in listed_disc_ids or not all(
+            _CDDB_DISC_ID.fullmatch(listed_disc_id) for listed_disc_id in listed_disc_ids):
         raise CDDBError('CDDB entry ID mismatch')
     title = _unescape(values.get('DTITLE', '')).strip()
     if not title:
@@ -226,10 +231,10 @@ def parse_entry(raw: bytes, *, identity: CDDBIdentity,
         raise CDDBError('empty CDDB album')
     titles, artists = [], []
     for index in range(len(identity.offsets)):
-        key = f'TTITLE{index}'
-        if key not in values:
+        field_name = f'TTITLE{index}'
+        if field_name not in values:
             raise CDDBError('incomplete CDDB track list')
-        title = _unescape(values[key]).strip()
+        title = _unescape(values[field_name]).strip()
         if not title:
             raise CDDBError('empty CDDB track title')
         if ' / ' in title:
@@ -238,8 +243,8 @@ def parse_entry(raw: bytes, *, identity: CDDBIdentity,
             track_artist, track_title = None, title
         titles.append(track_title.strip())
         artists.append(track_artist.strip() if track_artist else None)
-    if any(_TRACK_TITLE.fullmatch(key) and int(key[6:]) >= len(titles)
-           for key in values):
+    if any(_TRACK_TITLE.fullmatch(field_name) and int(field_name[6:]) >= len(titles)
+           for field_name in values):
         raise CDDBError('extra CDDB tracks')
     year = _unescape(values.get('DYEAR', '')).strip() or None
     return CDDBEntry(match.category, match.disc_id, album.strip(),
@@ -261,10 +266,10 @@ def _get(command: str, *, opener, timeout_seconds: int, endpoint: str,
                                      headers={'User-Agent': USER_AGENT,
                                               'Accept': 'text/plain'})
     with opener(request, timeout=timeout_seconds) as response:
-        raw = response.read(MAX_RESPONSE_BYTES + 1)
-    if len(raw) > MAX_RESPONSE_BYTES:
+        response_bytes = response.read(MAX_RESPONSE_BYTES + 1)
+    if len(response_bytes) > MAX_RESPONSE_BYTES:
         raise CDDBError('CDDB response too large')
-    return raw
+    return response_bytes
 
 
 def query_disc(identity: CDDBIdentity, *, timeout_seconds=5,
@@ -292,7 +297,8 @@ def read_entry(identity: CDDBIdentity, match: CDDBMatch, *, timeout_seconds=5,
                contact_email='') -> CDDBEntry:
     """Fetch a selected record; caller must still decide if names are trustworthy."""
     if (not isinstance(identity, CDDBIdentity) or not isinstance(match, CDDBMatch)
-            or not _CATEGORY.fullmatch(match.category) or not _ID.fullmatch(match.disc_id)):
+            or not _CATEGORY.fullmatch(match.category)
+            or not _CDDB_DISC_ID.fullmatch(match.disc_id)):
         raise ValueError('invalid CDDB entry request')
     command = f'cddb read {match.category} {match.disc_id}'
     return parse_entry(_get(command, opener=opener,

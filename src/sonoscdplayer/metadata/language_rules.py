@@ -18,7 +18,7 @@ _RULE_DIR = Path(__file__).resolve().parent / 'language_rules_data'
 _CODE = re.compile(r'[a-z]{2,3}(?:-[a-z0-9]{2,8})?')
 
 
-def normalize_key(text: str | None) -> str:
+def normalized_for_comparison(text: str | None) -> str:
     """NFKC, casefold and Latin accent tolerance; preserve non-Latin marks.
 
     No transliteration between scripts. Original text is left untouched.
@@ -30,14 +30,14 @@ def normalize_key(text: str | None) -> str:
     chars = []
     latin_base = False
     for char in decomposed:
-        cat = unicodedata.category(char)
-        if cat.startswith('M'):
-            if latin_base and cat == 'Mn':
+        unicode_category = unicodedata.category(char)
+        if unicode_category.startswith('M'):
+            if latin_base and unicode_category == 'Mn':
                 continue
             chars.append(char)
             continue
         latin_base = unicodedata.name(char, '').startswith('LATIN ')
-        chars.append(char if cat.startswith(('L', 'N')) else ' ')
+        chars.append(char if unicode_category.startswith(('L', 'N')) else ' ')
     return ' '.join(unicodedata.normalize('NFC', ''.join(chars)).split())
 
 
@@ -45,29 +45,29 @@ def normalize_key(text: str | None) -> str:
 class LanguageRules:
     """Equivalent words and soft/protected qualifiers of the enabled packs."""
     languages: tuple[str, ...] = ()
-    token_aliases: tuple[tuple[str, ...], ...] = ()
+    word_aliases: tuple[tuple[str, ...], ...] = ()
     soft_suffixes: tuple[str, ...] = ()
     protected_suffixes: tuple[str, ...] = ()
 
     def normalize(self, text: str | None) -> str:
         """Comparison key for a title: case, accents, punctuation and aliases folded."""
-        words = normalize_key(text).split()
-        replacements = {token: group[0]
-                        for group in self.token_aliases for token in group}
+        words = normalized_for_comparison(text).split()
+        replacements = {alias: group[0]
+                        for group in self.word_aliases for alias in group}
         return ' '.join(replacements.get(word, word) for word in words)
 
 
-def _list(data, field, *, max_items=100):
-    if type(data) is not list or len(data) > max_items:
+def _list(listed_values, field, *, max_items=100):
+    if type(listed_values) is not list or len(listed_values) > max_items:
         raise ValueError(f'{field} must be a list of at most {max_items} strings')
     result = []
-    for value in data:
+    for value in listed_values:
         if type(value) is not str or not 1 <= len(value) <= 80:
             raise ValueError(f'{field} contains invalid text')
-        key = normalize_key(value)
-        if not key:
+        normalized_value = normalized_for_comparison(value)
+        if not normalized_value:
             raise ValueError(f'{field} contains an empty value')
-        result.append(key)
+        result.append(normalized_value)
     if len(result) != len(set(result)):
         raise ValueError(f'{field} contains duplicates')
     return result
@@ -87,16 +87,16 @@ def load_language_rules(languages: tuple[str, ...], *,
     for code in languages:
         try:
             with (base / (code + '.toml')).open('rb') as handle:
-                data = tomllib.load(handle)
+                rules_toml = tomllib.load(handle)
         except (OSError, tomllib.TOMLDecodeError) as exc:
             raise ValueError(f'cannot load matching rules for {code}') from exc
-        if type(data) is not dict or set(data) - {
+        if type(rules_toml) is not dict or set(rules_toml) - {
                 'aliases', 'soft_suffixes', 'protected_suffixes'}:
             raise ValueError(f'invalid matching rules for {code}')
-        soft.extend(_list(data.get('soft_suffixes', []), 'soft_suffixes'))
-        protected.extend(_list(data.get('protected_suffixes', []),
+        soft.extend(_list(rules_toml.get('soft_suffixes', []), 'soft_suffixes'))
+        protected.extend(_list(rules_toml.get('protected_suffixes', []),
                                'protected_suffixes'))
-        groups = data.get('aliases', [])
+        groups = rules_toml.get('aliases', [])
         if type(groups) is not list or len(groups) > 100:
             raise ValueError('aliases must be a list of groups')
         for group in groups:

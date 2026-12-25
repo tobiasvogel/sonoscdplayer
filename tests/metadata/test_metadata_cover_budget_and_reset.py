@@ -159,7 +159,8 @@ class ResetDiscTests(unittest.TestCase):
         for attribute, error in (
                 ('_cover_pending', 'cover operation still pending'),
                 ('_maintenance_job', 'library write still pending'),
-                ('_library_manage_job', 'library write still pending')):
+                ('_library_manage_job', 'library write still pending'),
+                ('_import_job', 'library import still pending')):
             with self.subTest(attribute=attribute):
                 setattr(self.worker, attribute, object())
                 with self.assertRaisesRegex(RuntimeError, error):

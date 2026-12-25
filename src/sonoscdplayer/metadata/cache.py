@@ -18,6 +18,23 @@ from sonoscdplayer.metadata.musicbrainz import DiscIdentity
 DEFAULT_DB_PATH = Path('/var/lib/sonoscdplayer/metadata.sqlite3')
 
 
+def has_manual_metadata_table(database) -> bool:
+    """Whether the table of manual corrections exists.
+
+    It came after the first version of the cache and is created with the first
+    correction, so a cache without it is normal.
+    """
+    return database.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                            "AND name='manual_metadata'").fetchone() is not None
+
+
+def create_manual_metadata_table(database) -> None:
+    """Create the table of manual corrections if it does not exist yet."""
+    database.execute('''CREATE TABLE IF NOT EXISTS manual_metadata (
+        disc_id TEXT NOT NULL, toc TEXT NOT NULL,
+        fields_json TEXT NOT NULL, PRIMARY KEY (disc_id,toc))''')
+
+
 @dataclass(frozen=True)
 class CachedDisc:
     """A cache entry: local metadata plus the chosen MusicBrainz release."""
@@ -35,50 +52,56 @@ class DiscCache:
     def __init__(self, path=DEFAULT_DB_PATH):
         self.path = Path(path)
 
-    def _connect(self, *, write=False):
+    def connect(self, *, write=False):
+        """An SQLite connection to the cache; the caller closes it.
+
+        Read-only by default, then None while there is no cache file yet.
+        With write=True the file and the discs table are created when missing.
+        """
         if write:
             self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             previous_mask = os.umask(0o077)
             try:
-                db = sqlite3.connect(self.path, timeout=3, isolation_level=None)
+                database = sqlite3.connect(self.path, timeout=3, isolation_level=None)
             finally:
                 os.umask(previous_mask)
-            db.execute('PRAGMA journal_mode=DELETE')
-            db.execute('''CREATE TABLE IF NOT EXISTS discs (
+            database.execute('PRAGMA journal_mode=DELETE')
+            database.execute('''CREATE TABLE IF NOT EXISTS discs (
                 disc_id TEXT NOT NULL, toc TEXT NOT NULL,
                 local_json TEXT NOT NULL, release_id TEXT, match_method TEXT,
                 confidence_score INTEGER, confirmed_by_user INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL, PRIMARY KEY(disc_id,toc))''')
-            db.execute('PRAGMA user_version=1')
-            return db
+            database.execute('PRAGMA user_version=1')
+            return database
         if not self.path.is_file():
             return None
-        db = sqlite3.connect(f'file:{self.path}?mode=ro', uri=True, timeout=3)
-        if db.execute('PRAGMA user_version').fetchone()[0] != 1:
-            db.close()
+        database = sqlite3.connect(f'file:{self.path}?mode=ro', uri=True, timeout=3)
+        if database.execute('PRAGMA user_version').fetchone()[0] != 1:
+            database.close()
             raise ValueError('unsupported metadata cache schema')
-        return db
+        return database
 
     def get(self, identity: DiscIdentity) -> CachedDisc | None:
         """The entry for this disc, or None."""
-        db = self._connect()
-        if db is None:
+        database = self.connect()
+        if database is None:
             return None
         try:
-            row = db.execute('''SELECT local_json,release_id,match_method,
+            row = database.execute('''SELECT local_json,release_id,match_method,
                 confidence_score,confirmed_by_user,updated_at FROM discs
                 WHERE disc_id=? AND toc=?''',
                 (identity.disc_id, identity.toc)).fetchone()
         finally:
-            db.close()
+            database.close()
         if row is None:
             return None
         try:
-            data = json.loads(row[0])
+            stored_metadata = json.loads(row[0])
             local = LocalDiscMetadata(
-                data['album'], data['artist'],
-                tuple(LocalTrackMetadata(**track) for track in data['tracks']),
-                data['cdtext_status'], data.get('cdtext_error'), data.get('mcn'))
+                stored_metadata['album'], stored_metadata['artist'],
+                tuple(LocalTrackMetadata(**track) for track in stored_metadata['tracks']),
+                stored_metadata['cdtext_status'], stored_metadata.get('cdtext_error'),
+                stored_metadata.get('mcn'))
         except (ValueError, KeyError, TypeError) as exc:
             raise ValueError('invalid cached disc metadata') from exc
         return CachedDisc(local, row[1], row[2], row[3], bool(row[4]), row[5])
@@ -87,14 +110,14 @@ class DiscCache:
         """Remove this disc's entry, also a manually confirmed one."""
         if not self.path.is_file():
             return False
-        db = self._connect(write=True)
+        database = self.connect(write=True)
         try:
-            with db:
-                cursor = db.execute('DELETE FROM discs WHERE disc_id=? AND toc=?',
-                                    (identity.disc_id, identity.toc))
+            with database:
+                cursor = database.execute('DELETE FROM discs WHERE disc_id=? AND toc=?',
+                                          (identity.disc_id, identity.toc))
             return cursor.rowcount > 0
         finally:
-            db.close()
+            database.close()
 
     def put(self, identity: DiscIdentity, local: LocalDiscMetadata, *,
             release_id=None, match_method=None, confidence_score=None,
@@ -114,25 +137,25 @@ class DiscCache:
             raise ValueError('invalid confidence score')
         if release_id is not None and (type(release_id) is not str or not release_id):
             raise ValueError('invalid release ID')
-        data = json.dumps(asdict(local), ensure_ascii=False, separators=(',', ':'))
-        db = self._connect(write=True)
+        local_json = json.dumps(asdict(local), ensure_ascii=False, separators=(',', ':'))
+        database = self.connect(write=True)
         try:
-            db.execute('BEGIN IMMEDIATE')
-            old = db.execute('''SELECT release_id,match_method,confidence_score,
+            database.execute('BEGIN IMMEDIATE')
+            old = database.execute('''SELECT release_id,match_method,confidence_score,
                 confirmed_by_user FROM discs WHERE disc_id=? AND toc=?''',
                 (identity.disc_id, identity.toc)).fetchone()
             # A lower-trust CDDB match must never replace an established
             # MusicBrainz binding, including an automatically selected one.
             if match_method == 'gnudb' and old and (old[0] is not None or old[3]):
-                db.rollback()
+                database.rollback()
                 return False
             if old and old[3] and release_id != old[0]:
-                db.rollback()
+                database.rollback()
                 return False
             if old and old[3]:
                 match_method, confirmed_by_user = 'manual', True
                 confidence_score = old[2]
-            db.execute('''INSERT INTO discs
+            database.execute('''INSERT INTO discs
                 (disc_id,toc,local_json,release_id,match_method,confidence_score,
                  confirmed_by_user,updated_at) VALUES (?,?,?,?,?,?,?,?)
                 ON CONFLICT(disc_id,toc) DO UPDATE SET
@@ -142,12 +165,12 @@ class DiscCache:
                 confidence_score=excluded.confidence_score,
                 confirmed_by_user=excluded.confirmed_by_user,
                 updated_at=excluded.updated_at''',
-                (identity.disc_id, identity.toc, data, release_id, match_method,
+                (identity.disc_id, identity.toc, local_json, release_id, match_method,
                  confidence_score, int(confirmed_by_user), int(time.time())))
-            db.commit()
+            database.commit()
             return True
         except Exception:
-            db.rollback()
+            database.rollback()
             raise
         finally:
-            db.close()
+            database.close()

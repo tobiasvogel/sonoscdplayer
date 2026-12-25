@@ -2,7 +2,7 @@
 from concurrent.futures import Future
 
 from sonoscdplayer.metadata.manual_cover import ManualCoverWorkflow
-from sonoscdplayer.metadata.manual_edits import disc_token
+from sonoscdplayer.metadata.manual_edits import disc_token_from_identity
 
 
 class ManualExecutor:
@@ -24,16 +24,16 @@ class StubCover(ManualCoverWorkflow):
             'disc_id': 'A' * 28, 'toc': 'same-toc'})()
         self._init_manual_covers(tmp_path / 'covers',
                                  tmp_path / 'ui.toml', tmp_path / 'stage')
-        self._result = {'edit_token': disc_token(self._identify(None))}
+        self._result = {'edit_token': disc_token_from_identity(self._identify(None))}
 
 
 def test_old_cover_error_is_not_applied_after_same_disc_reinsertion(tmp_path):
     worker = StubCover(tmp_path)
-    token = worker._result['edit_token']
-    worker.enqueue_cover(token=token, remove=True)
+    disc_token = worker._result['edit_token']
+    worker.enqueue_cover(disc_token=disc_token, remove=True)
     stale, work = worker._executor.jobs[0]
     worker._reset_manual_covers()
-    worker._result = {'edit_token': token}  # Identical CD, new insertion.
+    worker._result = {'edit_token': disc_token}  # Identical CD, new insertion.
     try:
         work()
     except ValueError as exc:
@@ -48,7 +48,7 @@ def test_old_cover_error_is_not_applied_after_same_disc_reinsertion(tmp_path):
 
 def test_current_cover_completion_still_applies(tmp_path):
     worker = StubCover(tmp_path)
-    worker.enqueue_cover(token=worker._result['edit_token'], remove=True)
+    worker.enqueue_cover(disc_token=worker._result['edit_token'], remove=True)
     future, work = worker._executor.jobs[0]
     future.set_result(work())
     assert worker._poll_manual_covers() is True

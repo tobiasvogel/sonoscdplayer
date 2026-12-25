@@ -7,9 +7,9 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from sonoscdplayer.metadata.library_index import (
-    LibraryIndex, LibraryWorkflow, validate_page, valid_token,
+    LibraryIndex, LibraryWorkflow, validate_page, is_valid_disc_token,
 )
-from sonoscdplayer.metadata.manual_edits import disc_token
+from sonoscdplayer.metadata.manual_edits import disc_token_from_identity
 from sonoscdplayer.metadata.musicbrainz import DiscIdentity
 
 
@@ -33,7 +33,7 @@ def insert(db, disc, toc, album, artist, *, ts, method='unique'):
             'tracks': tracks, 'cdtext_status': 'absent'}
     db.execute('''INSERT INTO discs VALUES (?,?,?,?,?,?,?,?)''',
                (disc,toc,json.dumps(data),None,method,None,0,ts))
-    return disc_token(DiscIdentity(disc, toc))
+    return disc_token_from_identity(DiscIdentity(disc, toc))
 
 
 def test_page_filter_pagination_and_detail_without_disc(tmp_path):
@@ -61,17 +61,17 @@ def test_page_filter_pagination_and_detail_without_disc(tmp_path):
 
 def test_manual_overlay_and_manual_cover_do_not_mutate_db(tmp_path):
     path, db = setup_db(tmp_path)
-    token = insert(db, 'A'*28, 'toc', 'Automatic', 'Original', ts=10)
+    disc_token = insert(db, 'A'*28, 'toc', 'Automatic', 'Original', ts=10)
     db.execute('INSERT INTO manual_metadata VALUES (?,?,?)',
                ('A'*28,'toc',json.dumps({'album':'Manuell','1:track_title':'Mein Lied'})))
     db.commit();db.close()
     cover = tmp_path / 'covers';cover.mkdir()
-    (cover / ('manual-'+token+'.jpg')).write_bytes(b'cover')
+    (cover / ('manual-'+disc_token+'.jpg')).write_bytes(b'cover')
     idx = LibraryIndex(path,cover)
     page = idx.page(query='Manuell')
     assert page['total'] == 1
     assert page['entries'][0]['manual_cover'] is True
-    detail = idx.detail(token)
+    detail = idx.detail(disc_token)
     assert detail['tracks'][0]['title'] == 'Mein Lied'
     assert detail['album'] == 'Manuell'
     with sqlite3.connect(path) as con:
@@ -102,7 +102,7 @@ def test_page_rejects_invalid_params(kwargs):
 def test_invalid_detail_tokens(tmp_path):
     idx = LibraryIndex(tmp_path/'missing.sqlite3')
     for value in ('', 'A'*32, 'x'*32, 'a'*31, None, '../'+('x'*29)):
-        assert not valid_token(value)
+        assert not is_valid_disc_token(value)
         with pytest.raises(ValueError):
             idx.detail(value)
 
@@ -126,8 +126,8 @@ def test_async_library_read_is_cached_and_not_on_caller_thread(tmp_path):
             time.sleep(0.01)
         data = worker.library_snapshot()['library']
         assert data['total'] == 1
-        token = data['entries'][0]['token']
-        worker.enqueue_library(token=token)
+        disc_token = data['entries'][0]['token']
+        worker.enqueue_library(disc_token=disc_token)
         for _ in range(300):
             worker._poll_library()
             if worker.library_snapshot()['library']['status'] == 'ready':

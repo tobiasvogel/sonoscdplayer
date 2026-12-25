@@ -2,7 +2,7 @@
 from pathlib import Path
 import tempfile
 import unittest
-from sonoscdplayer.metadata.language_rules import load_language_rules, normalize_key
+from sonoscdplayer.metadata.language_rules import load_language_rules, normalized_for_comparison
 
 
 class LanguageRuleTests(unittest.TestCase):
@@ -13,11 +13,11 @@ class LanguageRuleTests(unittest.TestCase):
         self.assertEqual(rules.normalize('東京'), '東京')
 
     def test_latin_accents_and_non_latin_marks(self):
-        self.assertEqual(normalize_key('Café'), normalize_key('Cafe\u0301'))
-        self.assertEqual(normalize_key('Canción'), normalize_key('Cancion'))
-        self.assertEqual(normalize_key('Ångström'), normalize_key('Angstrom'))
-        self.assertNotEqual(normalize_key('ガラス'), normalize_key('カラス'))
-        self.assertEqual(normalize_key('ｶﾞﾗｽ'), normalize_key('ガラス'))
+        self.assertEqual(normalized_for_comparison('Café'), normalized_for_comparison('Cafe\u0301'))
+        self.assertEqual(normalized_for_comparison('Canción'), normalized_for_comparison('Cancion'))
+        self.assertEqual(normalized_for_comparison('Ångström'), normalized_for_comparison('Angstrom'))
+        self.assertNotEqual(normalized_for_comparison('ガラス'), normalized_for_comparison('カラス'))
+        self.assertEqual(normalized_for_comparison('ｶﾞﾗｽ'), normalized_for_comparison('ガラス'))
 
     def test_de_pack_word_aliases(self):
         rules = load_language_rules(('de',))

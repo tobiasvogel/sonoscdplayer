@@ -12,7 +12,7 @@ from sonoscdplayer.metadata.cover_store import CoverBudgetFull
 from sonoscdplayer.metadata.manual_cover import (
     ManualCoverStore, ManualCoverWorkflow,
 )
-from sonoscdplayer.metadata.manual_edits import disc_token
+from sonoscdplayer.metadata.manual_edits import disc_token_from_identity
 
 
 def identity(toc='1 2 3'):
@@ -35,7 +35,7 @@ def test_manual_cover_is_resized_and_per_disc(tmp_path):
     store = ManualCoverStore(tmp_path / 'covers', tmp_path / 'staged', tmp_path / 'missing-ui.toml')
     a, b = identity('disc-one'), identity('disc-two')
     upload = staged(store, image_bytes())
-    saved = store.save(a, upload, current=lambda: True)
+    saved = store.save(a, upload, is_still_current=lambda: True)
     assert Path(saved) == store.find(a)
     assert store.find(b) is None
     assert not (store.staging_dir / (upload + '.upload')).exists()
@@ -44,10 +44,10 @@ def test_manual_cover_is_resized_and_per_disc(tmp_path):
         assert image.format == 'JPEG'
         assert max(image.size) <= store.preferences.max_dimension_px
     old_bytes = Path(saved).read_bytes()
-    store.save(a, staged(store, image_bytes('JPEG', (220, 230))), current=lambda: True)
+    store.save(a, staged(store, image_bytes('JPEG', (220, 230))), is_still_current=lambda: True)
     assert store.find(a) is not None
     assert Path(saved).read_bytes() != old_bytes
-    store.remove(a, current=lambda: True)
+    store.remove(a, is_still_current=lambda: True)
     assert store.find(a) is None
 
 
@@ -57,16 +57,16 @@ def test_rejects_invalid_images_and_stale_disc(tmp_path):
     for data in (b'not an image', b'PK' + b'0' * 200):
         upload = staged(store, data)
         with pytest.raises(ValueError):
-            store.save(a, upload, current=lambda: True)
+            store.save(a, upload, is_still_current=lambda: True)
         assert store.find(a) is None
     upload = staged(store, image_bytes())
     with pytest.raises(ValueError, match='disc changed'):
-        store.save(a, upload, current=lambda: False)
+        store.save(a, upload, is_still_current=lambda: False)
     assert store.find(a) is None
     with pytest.raises(ValueError):
-        store.save(a, '../unsafe', current=lambda: True)
+        store.save(a, '../unsafe', is_still_current=lambda: True)
     with pytest.raises(ValueError, match='disc changed'):
-        store.remove(a, current=lambda: False)
+        store.remove(a, is_still_current=lambda: False)
 
 
 def test_cover_budget_includes_other_covers_and_replacements(tmp_path):
@@ -76,7 +76,7 @@ def test_cover_budget_includes_other_covers_and_replacements(tmp_path):
     # A full cache must never be automatically cleaned to make room.
     (store.cover_dir / 'cached.jpg').write_bytes(b'x' * (1024 * 1024 - 10))
     with pytest.raises(CoverBudgetFull):
-        store.save(identity(), staged(store, image_bytes()), current=lambda: True)
+        store.save(identity(), staged(store, image_bytes()), is_still_current=lambda: True)
     assert (store.cover_dir / 'cached.jpg').exists()
 
 
@@ -87,18 +87,18 @@ def test_worker_rejects_stale_token_and_ignores_old_completion(tmp_path):
             self._executor = executor
             self._identify = lambda toc: toc
             self._last_toc = a
-            self._result = {'edit_token': disc_token(a), 'cover_file': None}
+            self._result = {'edit_token': disc_token_from_identity(a), 'cover_file': None}
             self._init_manual_covers(tmp_path / 'covers', tmp_path / 'missing-ui.toml', tmp_path / 'staged')
     with ThreadPoolExecutor(max_workers=1) as executor:
         w = Dummy(executor)
         with pytest.raises(ValueError, match='disc changed'):
-            w.enqueue_cover(token=disc_token(b), remove=True)
+            w.enqueue_cover(disc_token=disc_token_from_identity(b), remove=True)
         unblock = Event()
         executor.submit(lambda: unblock.wait(5))
-        w.enqueue_cover(token=disc_token(a), upload_id=staged(w._manual_covers, image_bytes()))
+        w.enqueue_cover(disc_token=disc_token_from_identity(a), upload_id=staged(w._manual_covers, image_bytes()))
         w._last_toc = b
         w._reset_manual_covers()
-        w._result = {'edit_token': disc_token(b), 'cover_file': None}
+        w._result = {'edit_token': disc_token_from_identity(b), 'cover_file': None}
         unblock.set()
         with pytest.raises(ValueError, match='disc changed'):
             w._cover_pending[1].result(timeout=5)

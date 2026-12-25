@@ -18,7 +18,7 @@ def test_stale_edit_after_cd_change(tmp_path):
     worker.observe(first)
     executor.finish(0)
     worker.poll(first)
-    worker.enqueue_edit(token=worker.snapshot['edit_token'], field='album', value='stale')
+    worker.enqueue_edit(disc_token=worker.snapshot['edit_token'], field='album', value='stale')
     assert len(executor.jobs) == 2
     worker.observe(FakeToc('disc-b'))
     # ManualExecutor exposes the queued call so we can verify cancellation.
@@ -38,8 +38,8 @@ def test_stale_edit_does_not_touch_reinserted_cd(tmp_path):
     worker.observe(first)
     executor.finish(0)
     worker.poll(first)
-    token = worker.snapshot['edit_token']
-    worker.enqueue_edit(token=token, field='album', value='stale')
+    disc_token = worker.snapshot['edit_token']
+    worker.enqueue_edit(disc_token=disc_token, field='album', value='stale')
     worker.observe(None)
     worker.observe(FakeToc('disc-a'))
     future, work, args = executor.jobs[1]
@@ -55,5 +55,5 @@ def test_manual_edit_rolls_back_if_session_changes_before_commit(tmp_path):
     store.set(identity, field='album', value='original')
     checks = iter((True, False))
     with pytest.raises(ValueError, match='disc changed'):
-        store.set(identity, field='album', value='stale', current=lambda: next(checks))
+        store.set(identity, field='album', value='stale', is_still_current=lambda: next(checks))
     assert store.get(identity) == {'album': 'original'}

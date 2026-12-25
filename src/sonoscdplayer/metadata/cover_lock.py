@@ -15,12 +15,12 @@ from pathlib import Path
 @contextmanager
 def locked_cover_directory(directory):
     """Hold an exclusive advisory lock on an existing, non-symlink directory."""
-    fd = os.open(Path(directory), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    directory_descriptor = os.open(Path(directory), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        fcntl.flock(directory_descriptor, fcntl.LOCK_EX)
         try:
-            yield fd
+            yield directory_descriptor
         finally:
-            fcntl.flock(fd, fcntl.LOCK_UN)
+            fcntl.flock(directory_descriptor, fcntl.LOCK_UN)
     finally:
-        os.close(fd)
+        os.close(directory_descriptor)

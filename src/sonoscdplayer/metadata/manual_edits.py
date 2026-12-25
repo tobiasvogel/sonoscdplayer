@@ -10,13 +10,14 @@ from __future__ import annotations
 import hashlib
 import json
 
-from sonoscdplayer.metadata.cache import DiscCache
+from sonoscdplayer.metadata.cache import (DiscCache, create_manual_metadata_table,
+                                          has_manual_metadata_table)
 
 FIELDS = frozenset(('album', 'artist', 'track_title', 'track_artist'))
 MAX_TEXT = 160
 
 
-def disc_token(identity):
+def disc_token_from_identity(identity):
     """Opaque, disc-and-TOC-qualified token used to reject stale browser edits."""
     return hashlib.sha256((identity.disc_id + '\0' + identity.toc).encode()).hexdigest()[:32]
 
@@ -38,24 +39,25 @@ def validate_edit(field, track, value):
     return field, track, value
 
 
-def _key(field, track):
+def _manual_field_key(field, track):
     return field if track is None else f'{track}:{field}'
 
 
-def _valid_stored(data):
-    if not isinstance(data, dict) or len(data) > 200:
+def _are_valid_manual_fields(stored_fields):
+    if not isinstance(stored_fields, dict) or len(stored_fields) > 200:
         return False
-    for key, value in data.items():
-        if not isinstance(key, str):
+    for manual_field_key, value in stored_fields.items():
+        if not isinstance(manual_field_key, str):
             return False
         try:
-            if ':' in key:
-                n, field = key.split(':', 1)
-                if not n.isascii() or not n.isdecimal() or str(int(n)) != n:
+            if ':' in manual_field_key:
+                track_number_text, field = manual_field_key.split(':', 1)
+                if (not track_number_text.isascii() or not track_number_text.isdecimal()
+                        or str(int(track_number_text)) != track_number_text):
                     return False
-                validate_edit(field, int(n), value)
+                validate_edit(field, int(track_number_text), value)
             else:
-                validate_edit(key, None, value)
+                validate_edit(manual_field_key, None, value)
         except (TypeError, ValueError):
             return False
         if value is None:
@@ -70,86 +72,82 @@ class ManualEdits:
         self.cache = DiscCache(path)
 
     def get(self, identity):
-        db = self.cache._connect()
-        if db is None:
+        database = self.cache.connect()
+        if database is None:
             return {}
         try:
-            row = db.execute('''SELECT name FROM sqlite_master WHERE type='table'
-                                AND name='manual_metadata' ''').fetchone()
-            if row is None:
+            if not has_manual_metadata_table(database):
                 return {}
-            found = db.execute('''SELECT fields_json FROM manual_metadata
+            found = database.execute('''SELECT fields_json FROM manual_metadata
                                   WHERE disc_id=? AND toc=?''',
-                               (identity.disc_id, identity.toc)).fetchone()
+                                     (identity.disc_id, identity.toc)).fetchone()
         finally:
-            db.close()
+            database.close()
         if found is None:
             return {}
         try:
             value = json.loads(found[0])
         except (TypeError, ValueError) as exc:
             raise ValueError('invalid manual metadata entry') from exc
-        if not _valid_stored(value):
+        if not _are_valid_manual_fields(value):
             raise ValueError('invalid manual metadata entry')
         return value
 
-    def set(self, identity, *, field, track=None, value=None, current=lambda: True):
+    def set(self, identity, *, field, track=None, value=None, is_still_current=lambda: True):
         field, track, value = validate_edit(field, track, value)
-        if not current():
+        if not is_still_current():
             raise ValueError('disc changed before manual edit')
-        db = self.cache._connect(write=True)
+        database = self.cache.connect(write=True)
         try:
-            db.execute('BEGIN IMMEDIATE')
-            db.execute('''CREATE TABLE IF NOT EXISTS manual_metadata (
-                disc_id TEXT NOT NULL, toc TEXT NOT NULL,
-                fields_json TEXT NOT NULL, PRIMARY KEY (disc_id,toc))''')
-            row = db.execute('''SELECT fields_json FROM manual_metadata
+            database.execute('BEGIN IMMEDIATE')
+            create_manual_metadata_table(database)
+            row = database.execute('''SELECT fields_json FROM manual_metadata
                                 WHERE disc_id=? AND toc=?''',
-                             (identity.disc_id, identity.toc)).fetchone()
+                                   (identity.disc_id, identity.toc)).fetchone()
             fields = json.loads(row[0]) if row else {}
-            if not _valid_stored(fields):
+            if not _are_valid_manual_fields(fields):
                 raise ValueError('invalid manual metadata entry')
-            key = _key(field, track)
+            manual_field_key = _manual_field_key(field, track)
             if value is None:
-                fields.pop(key, None)
+                fields.pop(manual_field_key, None)
             else:
-                fields[key] = value
+                fields[manual_field_key] = value
             if fields:
-                db.execute('''INSERT INTO manual_metadata (disc_id,toc,fields_json)
+                database.execute('''INSERT INTO manual_metadata (disc_id,toc,fields_json)
                     VALUES (?,?,?) ON CONFLICT(disc_id,toc)
                     DO UPDATE SET fields_json=excluded.fields_json''',
                     (identity.disc_id, identity.toc, json.dumps(fields, ensure_ascii=False)))
             else:
-                db.execute('DELETE FROM manual_metadata WHERE disc_id=? AND toc=?',
-                           (identity.disc_id, identity.toc))
-            if not current():
+                database.execute('DELETE FROM manual_metadata WHERE disc_id=? AND toc=?',
+                                 (identity.disc_id, identity.toc))
+            if not is_still_current():
                 raise ValueError('disc changed during manual edit')
-            db.commit()
+            database.commit()
             return fields
         except Exception:
-            db.rollback()
+            database.rollback()
             raise
         finally:
-            db.close()
+            database.close()
 
     def delete(self, identity):
         """Reset-disc removes manual corrections too, without touching other CDs."""
-        db = self.cache._connect()
-        if db is None:
+        database = self.cache.connect()
+        if database is None:
             return False
         try:
-            if db.execute("SELECT name FROM sqlite_master WHERE name='manual_metadata'").fetchone() is None:
+            if not has_manual_metadata_table(database):
                 return False
         finally:
-            db.close()
-        db = self.cache._connect(write=True)
+            database.close()
+        database = self.cache.connect(write=True)
         try:
-            with db:
-                result = db.execute('DELETE FROM manual_metadata WHERE disc_id=? AND toc=?',
-                                    (identity.disc_id, identity.toc))
+            with database:
+                result = database.execute('DELETE FROM manual_metadata WHERE disc_id=? AND toc=?',
+                                          (identity.disc_id, identity.toc))
             return result.rowcount > 0
         finally:
-            db.close()
+            database.close()
 
 
 def apply_edits(snapshot, edits):
@@ -161,27 +159,27 @@ def apply_edits(snapshot, edits):
         return snapshot
     automatic = snapshot.get('_automatic')
     if not isinstance(automatic, dict):
-        automatic = {key: value for key, value in snapshot.items()
-                     if key not in ('manual_fields', '_automatic')}
+        automatic = {field_name: value for field_name, value in snapshot.items()
+                     if field_name not in ('manual_fields', '_automatic')}
     result = dict(automatic)
     result['_automatic'] = automatic
     rows = [dict(row) for row in automatic.get('tracks', ())]
     changed = []
-    for key, value in edits.items():
+    for manual_field_key, value in edits.items():
         if not isinstance(value, str):
             continue
-        if key in ('album', 'artist'):
-            result[key] = value
-            changed.append(key)
-        elif ':' in key:
-            index, field = key.split(':', 1)
+        if manual_field_key in ('album', 'artist'):
+            result[manual_field_key] = value
+            changed.append(manual_field_key)
+        elif ':' in manual_field_key:
+            track_number_text, field = manual_field_key.split(':', 1)
             if field not in ('track_title', 'track_artist'):
                 continue
-            number = int(index)
-            row = next((t for t in rows if t.get('number') == number), None)
+            number = int(track_number_text)
+            row = next((track_row for track_row in rows if track_row.get('number') == number), None)
             if row is not None:
                 row['title' if field == 'track_title' else 'artist'] = value
-                changed.append(key)
+                changed.append(manual_field_key)
     result['tracks'] = rows
     result['edit_seq'] = snapshot.get('edit_seq', 0)
     result['manual_fields'] = sorted(changed)

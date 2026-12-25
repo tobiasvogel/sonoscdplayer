@@ -25,13 +25,15 @@ import tempfile
 import time
 import zipfile
 
-from sonoscdplayer.metadata.cache import DEFAULT_DB_PATH, DiscCache
+from sonoscdplayer.metadata.cache import (DEFAULT_DB_PATH, DiscCache,
+                                          create_manual_metadata_table, has_manual_metadata_table)
 from sonoscdplayer.metadata.cover_lock import locked_cover_directory
 from sonoscdplayer.metadata.cover_preferences import read_cover_preferences
 from sonoscdplayer.metadata.cover_store import DEFAULT_COVER_DIR, CoverStore
 from sonoscdplayer.metadata.local_metadata import LocalDiscMetadata, LocalTrackMetadata
-from sonoscdplayer.metadata.manual_edits import _valid_stored, disc_token
+from sonoscdplayer.metadata.manual_edits import _are_valid_manual_fields, disc_token_from_identity
 from sonoscdplayer.metadata.musicbrainz import DiscIdentity
+from sonoscdplayer.metadata.pending_writes import refuse_if_metadata_write_pending
 
 FORMAT = 'sonoscdplayer-library'
 VERSION = 1
@@ -63,14 +65,14 @@ def _text(value):
     return value
 
 
-def _local(data):
+def _local(local_fields):
     """Rebuild LocalDiscMetadata with the same types the cache stores."""
-    if data is None:
+    if local_fields is None:
         return None
-    if type(data) is not dict or set(data) - {'album', 'artist', 'tracks', 'cdtext_status',
-                                              'cdtext_error', 'mcn'}:
+    if type(local_fields) is not dict or set(local_fields) - {
+            'album', 'artist', 'tracks', 'cdtext_status', 'cdtext_error', 'mcn'}:
         raise InvalidArchive('invalid disc metadata')
-    tracks = data.get('tracks')
+    tracks = local_fields.get('tracks')
     if type(tracks) is not list or not 1 <= len(tracks) <= 99:
         raise InvalidArchive('invalid track list')
     rows = []
@@ -87,29 +89,32 @@ def _local(data):
             raise InvalidArchive('invalid ISRC')
         rows.append(LocalTrackMetadata(number, float(duration), _text(track.get('title')),
                                        _text(track.get('artist')), isrc))
-    mcn = data.get('mcn')
+    mcn = local_fields.get('mcn')
     if mcn is not None and (type(mcn) is not str or not _MCN.fullmatch(mcn)):
         raise InvalidArchive('invalid catalog number')
-    if data.get('cdtext_status') not in _CDTEXT:
+    if local_fields.get('cdtext_status') not in _CDTEXT:
         raise InvalidArchive('invalid CD-TEXT status')
-    return LocalDiscMetadata(_text(data.get('album')), _text(data.get('artist')), tuple(rows),
-                             data['cdtext_status'], _text(data.get('cdtext_error')), mcn)
+    return LocalDiscMetadata(_text(local_fields.get('album')), _text(local_fields.get('artist')),
+                             tuple(rows), local_fields['cdtext_status'],
+                             _text(local_fields.get('cdtext_error')), mcn)
 
 
-def _entry(raw):
+def _entry(archive_entry):
     """One validated library entry; the same rules as DiscCache.put."""
     keys = {'disc_id', 'toc', 'local', 'release_id', 'match_method', 'confidence_score',
             'confirmed_by_user', 'updated_at', 'manual'}
-    if type(raw) is not dict or set(raw) != keys:
+    if type(archive_entry) is not dict or set(archive_entry) != keys:
         raise InvalidArchive('invalid library entry')
-    disc_id, toc = raw['disc_id'], raw['toc']
+    disc_id, toc = archive_entry['disc_id'], archive_entry['toc']
     if type(disc_id) is not str or not _DISC_ID.fullmatch(disc_id):
         raise InvalidArchive('invalid disc ID')
     if type(toc) is not str or not _TOC.fullmatch(toc):
         raise InvalidArchive('invalid TOC')
-    local = _local(raw['local'])
-    release_id, method = raw['release_id'], raw['match_method']
-    score, confirmed, updated = raw['confidence_score'], raw['confirmed_by_user'], raw['updated_at']
+    local = _local(archive_entry['local'])
+    release_id, method = archive_entry['release_id'], archive_entry['match_method']
+    score = archive_entry['confidence_score']
+    confirmed = archive_entry['confirmed_by_user']
+    updated = archive_entry['updated_at']
     if method not in _METHODS or type(confirmed) is not bool:
         raise InvalidArchive('invalid release binding')
     if release_id is not None and (type(release_id) is not str or not _RELEASE_ID.fullmatch(release_id)):
@@ -126,8 +131,8 @@ def _entry(raw):
         raise InvalidArchive('invalid timestamp')
     if local is None and (release_id is not None or method is not None):
         raise InvalidArchive('release binding without disc metadata')
-    manual = raw['manual']
-    if type(manual) is not dict or (manual and not _valid_stored(manual)):
+    manual = archive_entry['manual']
+    if type(manual) is not dict or (manual and not _are_valid_manual_fields(manual)):
         raise InvalidArchive('invalid manual corrections')
     if local is None and not manual:
         raise InvalidArchive('empty library entry')
@@ -141,27 +146,27 @@ def _auto_name(release_id):
 
 
 def _manual_name(identity):
-    return 'manual-' + disc_token(identity) + '.jpg'
+    return 'manual-' + disc_token_from_identity(identity) + '.jpg'
 
 
 def _regular(path):
     try:
-        info = path.lstat()
+        file_status = path.lstat()
     except FileNotFoundError:
         return False
-    return stat.S_ISREG(info.st_mode) and 0 < info.st_size <= MAX_COVER_BYTES
+    return stat.S_ISREG(file_status.st_mode) and 0 < file_status.st_size <= MAX_COVER_BYTES
 
 
 def read_library(cache_path):
     """All entries in one read transaction, as plain JSON-ready dicts."""
     cache = DiscCache(cache_path)
-    db = cache._connect()
-    if db is None:
+    database = cache.connect()
+    if database is None:
         return []
     entries = {}
     try:
-        db.execute('BEGIN')
-        for row in db.execute('''SELECT disc_id,toc,local_json,release_id,match_method,
+        database.execute('BEGIN')
+        for row in database.execute('''SELECT disc_id,toc,local_json,release_id,match_method,
                 confidence_score,confirmed_by_user,updated_at FROM discs'''):
             if len(entries) >= MAX_ENTRIES:
                 raise ValueError('library too large to export')
@@ -169,8 +174,9 @@ def read_library(cache_path):
                 'disc_id': row[0], 'toc': row[1], 'local': json.loads(row[2]),
                 'release_id': row[3], 'match_method': row[4], 'confidence_score': row[5],
                 'confirmed_by_user': bool(row[6]), 'updated_at': row[7], 'manual': {}}
-        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='manual_metadata'").fetchone():
-            for disc_id, toc, fields in db.execute('SELECT disc_id,toc,fields_json FROM manual_metadata'):
+        if has_manual_metadata_table(database):
+            for disc_id, toc, fields in database.execute(
+                    'SELECT disc_id,toc,fields_json FROM manual_metadata'):
                 entry = entries.get((disc_id, toc))
                 if entry is None:
                     if len(entries) >= MAX_ENTRIES:
@@ -181,44 +187,44 @@ def read_library(cache_path):
                         'confirmed_by_user': False, 'updated_at': 0, 'manual': {}}
                 entry['manual'] = json.loads(fields)
     finally:
-        db.close()
-    return [entries[key] for key in sorted(entries)]
+        database.close()
+    return [entries[disc_id_and_toc] for disc_id_and_toc in sorted(entries)]
 
 
-def export_archive(target, *, cache_path, cover_dir, clock=time.time):
+def export_archive(output_file, *, cache_path, cover_dir, clock=time.time):
     """Write the ZIP to an open binary file; return (entry count, cover count).
 
     Entries that would not import again (damaged rows) are left out, so an
     export can always be imported.
     """
     entries = []
-    for raw in read_library(cache_path):
+    for library_entry in read_library(cache_path):
         try:
-            _entry(raw)
+            _entry(library_entry)
         except InvalidArchive:
             continue
-        entries.append(raw)
+        entries.append(library_entry)
     cover_dir = Path(cover_dir)
     covers = []
-    for raw in entries:
-        identity = DiscIdentity(raw['disc_id'], raw['toc'])
+    for library_entry in entries:
+        identity = DiscIdentity(library_entry['disc_id'], library_entry['toc'])
         names = [_manual_name(identity)]
-        if raw['release_id']:
-            names.append(_auto_name(raw['release_id']))
+        if library_entry['release_id']:
+            names.append(_auto_name(library_entry['release_id']))
         covers.extend(name for name in names if name not in covers and _regular(cover_dir / name))
     document = {'format': FORMAT, 'version': VERSION,
                 'created': int(clock()), 'entries': entries}
-    with zipfile.ZipFile(target, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+    with zipfile.ZipFile(output_file, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr('library.json', json.dumps(document, ensure_ascii=False, indent=1))
         written = 0
         for name in covers:
             try:
-                data = (cover_dir / name).read_bytes()
+                cover_bytes = (cover_dir / name).read_bytes()
             except OSError:
                 continue
-            if 0 < len(data) <= MAX_COVER_BYTES:
+            if 0 < len(cover_bytes) <= MAX_COVER_BYTES:
                 archive.writestr(zipfile.ZipInfo('covers/' + name, time.gmtime(clock())[:6]),
-                                 data, compress_type=zipfile.ZIP_STORED)
+                                 cover_bytes, compress_type=zipfile.ZIP_STORED)
                 written += 1
     return len(entries), written
 
@@ -230,11 +236,11 @@ def read_archive(path):
         if path.stat().st_size > MAX_ARCHIVE_BYTES:
             raise InvalidArchive('archive too large')
         with zipfile.ZipFile(path) as archive:
-            members = {info.filename: info for info in archive.infolist()}
-            info = members.pop('library.json', None)
-            if info is None or info.file_size > MAX_JSON_BYTES:
+            members = {member_info.filename: member_info for member_info in archive.infolist()}
+            library_json_info = members.pop('library.json', None)
+            if library_json_info is None or library_json_info.file_size > MAX_JSON_BYTES:
                 raise InvalidArchive('missing or oversized library.json')
-            document = json.loads(archive.read(info).decode('utf-8'))
+            document = json.loads(archive.read(library_json_info).decode('utf-8'))
             if (type(document) is not dict or document.get('format') != FORMAT
                     or document.get('version') != VERSION
                     or type(document.get('entries')) is not list):
@@ -242,12 +248,12 @@ def read_archive(path):
             if len(document['entries']) > MAX_ENTRIES:
                 raise InvalidArchive('too many entries')
             entries, seen = [], set()
-            for raw in document['entries']:
-                entry = _entry(raw)
-                key = (entry['identity'].disc_id, entry['identity'].toc)
-                if key in seen:
+            for archive_entry in document['entries']:
+                entry = _entry(archive_entry)
+                disc_id_and_toc = (entry['identity'].disc_id, entry['identity'].toc)
+                if disc_id_and_toc in seen:
                     raise InvalidArchive('duplicate entry')
-                seen.add(key)
+                seen.add(disc_id_and_toc)
                 entries.append(entry)
             allowed = {_manual_name(entry['identity']): True for entry in entries}
             allowed.update({_auto_name(entry['release_id']): False
@@ -259,10 +265,10 @@ def read_archive(path):
                 short = name[len('covers/'):] if name.startswith('covers/') else None
                 if short not in allowed or not 0 < member.file_size <= MAX_COVER_BYTES:
                     raise InvalidArchive('unexpected file in archive')
-                data = archive.read(member)
-                if not data.startswith(b'\xff\xd8\xff'):
+                cover_bytes = archive.read(member)
+                if not cover_bytes.startswith(b'\xff\xd8\xff'):
                     raise InvalidArchive('cover is not a JPEG file')
-                covers[short] = data
+                covers[short] = cover_bytes
             return entries, covers
     except (OSError, UnicodeError, zipfile.BadZipFile, zipfile.LargeZipFile,
             json.JSONDecodeError, RuntimeError, NotImplementedError) as exc:
@@ -277,22 +283,20 @@ class LibraryImport:
         self.cover_dir = Path(cover_dir)
         self.ui_path = ui_path
 
-    def apply(self, path, *, current=lambda: True):
+    def apply(self, path, *, is_still_current=lambda: True):
         entries, covers = read_archive(path)
-        if not current():
+        if not is_still_current():
             raise ValueError('disc or playback state changed')
-        db = self.cache._connect(write=True)
+        database = self.cache.connect(write=True)
         try:
-            db.execute('BEGIN IMMEDIATE')
-            db.execute('''CREATE TABLE IF NOT EXISTS manual_metadata (
-                disc_id TEXT NOT NULL, toc TEXT NOT NULL,
-                fields_json TEXT NOT NULL, PRIMARY KEY (disc_id,toc))''')
+            database.execute('BEGIN IMMEDIATE')
+            create_manual_metadata_table(database)
             for entry in entries:
-                key = (entry['identity'].disc_id, entry['identity'].toc)
+                disc_id_and_toc = (entry['identity'].disc_id, entry['identity'].toc)
                 if entry['local'] is None:
-                    db.execute('DELETE FROM discs WHERE disc_id=? AND toc=?', key)
+                    database.execute('DELETE FROM discs WHERE disc_id=? AND toc=?', disc_id_and_toc)
                 else:
-                    db.execute('''INSERT INTO discs
+                    database.execute('''INSERT INTO discs
                         (disc_id,toc,local_json,release_id,match_method,confidence_score,
                          confirmed_by_user,updated_at) VALUES (?,?,?,?,?,?,?,?)
                         ON CONFLICT(disc_id,toc) DO UPDATE SET
@@ -301,25 +305,26 @@ class LibraryImport:
                         confidence_score=excluded.confidence_score,
                         confirmed_by_user=excluded.confirmed_by_user,
                         updated_at=excluded.updated_at''',
-                        (*key, json.dumps(asdict(entry['local']), ensure_ascii=False,
-                                          separators=(',', ':')),
+                        (*disc_id_and_toc, json.dumps(asdict(entry['local']), ensure_ascii=False,
+                                                      separators=(',', ':')),
                          entry['release_id'], entry['match_method'], entry['confidence_score'],
                          int(entry['confirmed_by_user']), entry['updated_at']))
                 if entry['manual']:
-                    db.execute('''INSERT INTO manual_metadata (disc_id,toc,fields_json)
+                    database.execute('''INSERT INTO manual_metadata (disc_id,toc,fields_json)
                         VALUES (?,?,?) ON CONFLICT(disc_id,toc)
                         DO UPDATE SET fields_json=excluded.fields_json''',
-                        (*key, json.dumps(entry['manual'], ensure_ascii=False)))
+                        (*disc_id_and_toc, json.dumps(entry['manual'], ensure_ascii=False)))
                 else:
-                    db.execute('DELETE FROM manual_metadata WHERE disc_id=? AND toc=?', key)
-            if not current():
+                    database.execute('DELETE FROM manual_metadata WHERE disc_id=? AND toc=?',
+                                     disc_id_and_toc)
+            if not is_still_current():
                 raise ValueError('disc or playback state changed')
-            db.commit()
+            database.commit()
         except Exception:
-            db.rollback()
+            database.rollback()
             raise
         finally:
-            db.close()
+            database.close()
         written, skipped = self._covers(covers)
         return {'imported_count': len(entries), 'cover_count': written,
                 'skipped_covers': skipped}
@@ -335,26 +340,28 @@ class LibraryImport:
         with locked_cover_directory(self.cover_dir):
             used = CoverStore(self.cover_dir).used_bytes()
             for name in order:
-                data = covers[name]
-                target = self.cover_dir / name
+                cover_bytes = covers[name]
+                destination_path = self.cover_dir / name
                 try:
-                    old = target.lstat().st_size if _regular(target) else 0
+                    old_cover_size = (destination_path.lstat().st_size
+                                      if _regular(destination_path) else 0)
                 except OSError:
-                    old = 0
-                if used - old + len(data) > budget:
+                    old_cover_size = 0
+                if used - old_cover_size + len(cover_bytes) > budget:
                     skipped += 1
                     continue
-                fd, temp = tempfile.mkstemp(prefix='.import-cover-', dir=self.cover_dir)
+                file_descriptor, temporary_path = tempfile.mkstemp(prefix='.import-cover-',
+                                                                   dir=self.cover_dir)
                 try:
-                    with os.fdopen(fd, 'wb') as output:
-                        output.write(data)
+                    with os.fdopen(file_descriptor, 'wb') as output:
+                        output.write(cover_bytes)
                         output.flush()
                         os.fsync(output.fileno())
-                    os.replace(temp, target)
+                    os.replace(temporary_path, destination_path)
                 finally:
-                    if os.path.exists(temp):
-                        os.unlink(temp)
-                used += len(data) - old
+                    if os.path.exists(temporary_path):
+                        os.unlink(temporary_path)
+                used += len(cover_bytes) - old_cover_size
                 written += 1
         return written, skipped
 
@@ -378,11 +385,7 @@ class LibraryTransferWorkflow:
             raise ValueError('invalid import identifier')
         if self._import_job is not None:
             raise RuntimeError('import already pending')
-        if (self._maintenance_job is not None or self._library_manage_job is not None or
-                self._edit_jobs or self._cover_pending is not None or
-                self._release_selection is not None or
-                getattr(self, '_reset_job', None) is not None):
-            raise RuntimeError('metadata write pending')
+        refuse_if_metadata_write_pending(self, ignored_job_attributes=('_import_job',))
         # Import neither reads the drive nor touches playback. An inserted CD keeps
         # the metadata already loaded until it is inserted again.
         path = self._import_staging / (upload_id + '.zip')
@@ -420,9 +423,9 @@ class LibraryTransferWorkflow:
         return snapshot
 
 
-def export_installed(target):
+def export_installed(output_file):
     """Export the installed library (web service, read-only)."""
-    return export_archive(target, cache_path=DEFAULT_DB_PATH, cover_dir=DEFAULT_COVER_DIR)
+    return export_archive(output_file, cache_path=DEFAULT_DB_PATH, cover_dir=DEFAULT_COVER_DIR)
 
 
 def main(argv=None):
@@ -434,8 +437,8 @@ def main(argv=None):
     parser.add_argument('--covers', type=Path, default=DEFAULT_COVER_DIR)
     args = parser.parse_args(argv)
     try:
-        with open(args.output, 'xb') as target:
-            entries, covers = export_archive(target, cache_path=args.db, cover_dir=args.covers)
+        with open(args.output, 'xb') as output_file:
+            entries, covers = export_archive(output_file, cache_path=args.db, cover_dir=args.covers)
     except (OSError, ValueError) as exc:
         parser.exit(1, f'Library export: {exc}\n')
     print(f'Exported {entries} CDs and {covers} covers to {args.output}')

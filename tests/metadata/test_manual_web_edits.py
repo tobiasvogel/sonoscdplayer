@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from sonoscdplayer.metadata.manual_edits import ManualEdits, apply_edits, disc_token, validate_edit
+from sonoscdplayer.metadata.manual_edits import ManualEdits, apply_edits, disc_token_from_identity, validate_edit
 from sonoscdplayer.metadata.musicbrainz import DiscIdentity
 from sonoscdplayer.metadata.worker import MetadataWorker
 
@@ -25,7 +25,7 @@ def test_manual_fields_are_isolated_by_disc_id_and_full_toc(tmp_path):
     store.set(a, field='track_title', track=2, value='Edited track')
     assert store.get(a) == {'album': 'Edited album', '2:track_title': 'Edited track'}
     assert store.get(b) == {} and store.get(c) == {}
-    assert len(disc_token(a)) == 32 and disc_token(a) != disc_token(b)
+    assert len(disc_token_from_identity(a)) == 32 and disc_token_from_identity(a) != disc_token_from_identity(b)
     assert ManualEdits(tmp_path / 'disc.sqlite3').get(a) == store.get(a)
 
 
@@ -68,13 +68,13 @@ def test_player_worker_schedules_edits_off_thread_and_rejects_stale_tokens(tmp_p
     worker._last_toc = object()
     worker._identify = lambda _toc: identity
     worker._manual = ManualEdits(tmp_path / 'db.sqlite3')
-    worker._result = {**sample(), 'edit_token': disc_token(identity)}
+    worker._result = {**sample(), 'edit_token': disc_token_from_identity(identity)}
     worker._edit_jobs = []
     with ThreadPoolExecutor(max_workers=1) as executor:
         worker._executor = executor
         with pytest.raises(ValueError, match='disc changed'):
-            worker.enqueue_edit(token='0' * 32, field='album', value='wrong disc')
-        worker.enqueue_edit(token=disc_token(identity), field='album', value='Corrected')
+            worker.enqueue_edit(disc_token='0' * 32, field='album', value='wrong disc')
+        worker.enqueue_edit(disc_token=disc_token_from_identity(identity), field='album', value='Corrected')
         assert worker._edit_jobs  # queued; not run synchronously on caller
         for _ in range(300):
             if worker._consume_edits():
