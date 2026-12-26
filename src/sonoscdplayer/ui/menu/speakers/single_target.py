@@ -31,11 +31,12 @@ def select_one(state: MultiSelection) -> TargetIntent:
     if len(state.applied) != 1:
         raise TargetSelectionError('exactly one speaker required')
     uid = next(iter(state.applied))
-    matches = [t for t in state.topology.targets if t.key == uid]
+    matches = [speaker_choice for speaker_choice in state.topology.targets
+               if speaker_choice.key == uid]
     if len(matches) != 1:
         raise TargetSelectionError('speaker missing from current topology')
-    target = matches[0]
+    selected_speaker = matches[0]
     # Never auto-unjoin, target the group coordinator, or attach to groups.
-    if target.members != (uid,):
+    if selected_speaker.members != (uid,):
         raise TargetSelectionError('speaker is in a Sonos group')
-    return TargetIntent(uid=uid, display_name=target.label)
+    return TargetIntent(uid=uid, display_name=selected_speaker.label)

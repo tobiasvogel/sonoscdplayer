@@ -19,7 +19,7 @@ PLAYER_STATUS_VIEWS = ('', 'idle', 'playback')
 
 def is_player_status(screen):
     """True for the player status (CD, track, title), not volume or network screens."""
-    return screen.kind in ('playback', 'idle') and screen.view in PLAYER_STATUS_VIEWS
+    return screen.kind in ('playback', 'idle') and screen.screen_name in PLAYER_STATUS_VIEWS
 
 
 def information_rows(screen):
@@ -28,18 +28,19 @@ def information_rows(screen):
     Wi-Fi setup rows already read "SSID: value"; those come with value None.
     """
     rows = []
-    for item in screen.items:
-        if item.value is None or item.label.endswith(item.value):
-            rows.append((item.label, None))
+    for screen_item in screen.items:
+        if screen_item.value is None or screen_item.label.endswith(screen_item.value):
+            rows.append((screen_item.label, None))
         else:
-            rows.append((item.label, item.value))
+            rows.append((screen_item.label, screen_item.value))
     return rows
 
 
 def volume_level(screen):
     """Volume 0..100 of the volume screen."""
-    item = screen.items[0] if screen.items else None
-    level = int(item.value) if item is not None and item.value is not None else 0
+    screen_item = screen.items[0] if screen.items else None
+    level = (int(screen_item.value)
+             if screen_item is not None and screen_item.value is not None else 0)
     if not 0 <= level <= 100:
         raise ValueError('volume must be 0..100')
     return level
@@ -51,8 +52,8 @@ def title_for_status(values, language):
         return values['track_title']
     track = values.get('track')
     if track:
-        return Translator(language).tr('label.track', number=str(track).split('/')[0])
-    return Translator(language).tr('header.no_disc')
+        return Translator(language).translate('label.track', number=str(track).split('/')[0])
+    return Translator(language).translate('header.no_disc')
 
 
 def draw_playback_symbol(draw, box, state, fill):

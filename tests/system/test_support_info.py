@@ -98,7 +98,7 @@ def test_readings(facts):
 
 
 def test_text_holds_no_private_data_and_names_problems(facts):
-    text = info.about_text(facts, Translator('en').tr)
+    text = info.about_text(facts, Translator('en').translate)
     for private in ('RINCON', '10.0.0.7', '/home/', 'Private Album'):
         assert private not in text
     assert '10.0.0.20 (eth0)' in text                      # own LAN address stays
@@ -109,15 +109,15 @@ def test_text_holds_no_private_data_and_names_problems(facts):
 
 
 def test_power_bits():
-    tr = Translator('en').tr
-    assert info.power_text(0, tr) == 'ok'
-    assert info.power_text(0x10000, tr) == 'Under-voltage since start'
-    assert info.power_text(0x40000, tr) == 'throttled'
-    assert info.power_text(None, tr) is None
+    translate = Translator('en').translate
+    assert info.power_text(0, translate) == 'ok'
+    assert info.power_text(0x10000, translate) == 'Under-voltage since start'
+    assert info.power_text(0x40000, translate) == 'throttled'
+    assert info.power_text(None, translate) is None
 
 
 def test_display_selection(facts):
-    rows = dict(info.display_rows(facts, Translator('de').tr))
+    rows = dict(info.display_rows(facts, Translator('de').translate))
     assert rows['Modell'] == 'Pi 4 Model B Rev 1.5'
     assert rows['IP-Adressen'] == '10.0.0.20'
     assert rows['Temperatur · Strom'] == '52 °C · Unterspannung!'
@@ -130,7 +130,7 @@ def test_failing_readings_give_unknown(tmp_path):
                                     connect=lambda *_a, **_k: (_ for _ in ()).throw(OSError()))
     facts = info.collect(player_config=tmp_path / 'none.toml', fact_sources=fact_sources,
                          interface_config=tmp_path / 'none.toml', ui_config=tmp_path / 'x')
-    text = info.about_text(facts, Translator('de').tr)
+    text = info.about_text(facts, Translator('de').translate)
     assert 'Modell: —' in text and 'MusicBrainz erreichbar: nein' in text
 
 
@@ -215,9 +215,9 @@ def test_values_of_unexpected_type_cost_only_their_own_rows(tmp_path):
         facts = info.collect(status=status, player_config=config,
                              interface_config=ROOT / 'config/interface.example.toml',
                              ui_config=ROOT / 'config/ui.example.toml', fact_sources=fact_sources)
-        text = info.about_text(facts, Translator('de').tr)
+        text = info.about_text(facts, Translator('de').translate)
         assert 'Modell: Raspberry Pi 4 Model B Rev 1.5' in text
-        assert info.display_rows(facts, Translator('de').tr)
+        assert info.display_rows(facts, Translator('de').translate)
 
 
 def test_a_failing_reading_becomes_unknown():

@@ -21,10 +21,10 @@ def wifi_entry_screen(controller, snapshot, *, language='de'):
     """
     if not isinstance(snapshot, SetupSnapshot):
         return None
-    tr = Translator(language).tr
+    translate = Translator(language).translate
     if snapshot.state == 'scanning' and snapshot.manual:
-        return SemanticScreen('notice', view='wifi_manual',
-                              message=tr('netsetup.scanning'),
+        return SemanticScreen('notice', screen_name='wifi_manual',
+                              message=translate('netsetup.scanning'),
                               severity='info')
     if snapshot.state != 'choosing' or controller is None:
         return None
@@ -35,26 +35,26 @@ def wifi_entry_screen(controller, snapshot, *, language='de'):
         if type(focus) is not int or not 0 <= focus < len(entries):
             return None
         rows = []
-        for index, item in enumerate(entries):
-            if item is RESCAN:
-                label = tr('netsetup.rescan')
-            elif item is HIDDEN:
-                label = tr('netsetup.hidden')
-            elif item is BACK:
-                label = tr('netsetup.back_hotspot')
+        for index, entry in enumerate(entries):
+            if entry is RESCAN:
+                label = translate('netsetup.rescan')
+            elif entry is HIDDEN:
+                label = translate('netsetup.hidden')
+            elif entry is BACK:
+                label = translate('netsetup.back_hotspot')
             else:
-                label = getattr(item, 'ssid', None)
+                label = getattr(entry, 'ssid', None)
                 if not isinstance(label, str) or not label:
                     return None
-                if getattr(item, 'secure', False):
+                if getattr(entry, 'secure', False):
                     label += '  [*]'
-                elif item.ssid in snapshot.saved:
-                    label += '  [' + tr('netsetup.kind.saved') + ']'
+                elif entry.ssid in snapshot.saved:
+                    label += '  [' + translate('netsetup.kind.saved') + ']'
             rows.append(ScreenItem(f'wifi:{index}', label, focused=index == focus,
                                    intent='wifi_preview_only'))
-        return SemanticScreen('menu', heading=tr('netsetup.choose'),
-                              view='wifi_manual', items=tuple(rows),
-                              status=tr('footer.select'))
+        return SemanticScreen('menu', heading=translate('netsetup.choose'),
+                              screen_name='wifi_manual', items=tuple(rows),
+                              status=translate('footer.select'))
     if mode not in ('ssid', 'password'):
         return None
     entry = getattr(controller, 'entry', None)
@@ -62,9 +62,9 @@ def wifi_entry_screen(controller, snapshot, *, language='de'):
         return None
     cursor = getattr(entry, 'current', None)
     action_labels = {
-        DONE: tr('textinput.done'),
-        DELETE: tr('textinput.delete'),
-        CANCEL: tr('textinput.cancel'),
+        DONE: translate('textinput.done'),
+        DELETE: translate('textinput.delete'),
+        CANCEL: translate('textinput.cancel'),
     }
     if not isinstance(cursor, str):
         return None
@@ -73,14 +73,14 @@ def wifi_entry_screen(controller, snapshot, *, language='de'):
         return None
     secret = mode == 'password'
     typed = '*' * len(entry.text) if secret else entry.text
-    title = tr('netsetup.password_title' if secret else 'netsetup.ssid_title')
+    title = translate('netsetup.password_title' if secret else 'netsetup.ssid_title')
     rows = (
-        ScreenItem('wifi:value', tr('textinput.input') + ': ' + (typed or '—'),
+        ScreenItem('wifi:value', translate('textinput.input') + ': ' + (typed or '—'),
                    value=typed),
         ScreenItem('wifi:cursor', selection, focused=True, intent='wifi_preview_only'),
     )
     # Do not copy entry.error parameters or password data to status/messages.
-    status = tr('textinput.check') if entry.error else tr('textinput.footer')
-    return SemanticScreen('menu', heading=title, view='wifi_manual', items=rows,
-                          subheading=getattr(controller, 'target', '') if secret else '',
+    status = translate('textinput.check') if entry.error else translate('textinput.footer')
+    return SemanticScreen('menu', heading=title, screen_name='wifi_manual', items=rows,
+                          subheading=getattr(controller, 'network_ssid', '') if secret else '',
                           status=status)

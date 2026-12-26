@@ -34,7 +34,7 @@ class OverlayViewTests(unittest.TestCase):
         self.assertFalse(is_player_status(volume_screen(20)))
         self.assertFalse(is_player_status(network_status_screen(NetworkStatus())))
         self.assertEqual(volume_level(volume_screen(35)), 35)
-        rows = information_rows(SemanticScreen('idle', view='x', items=(
+        rows = information_rows(SemanticScreen('idle', screen_name='x', items=(
             ScreenItem('ssid', 'SSID: Player', value='Player'),
             ScreenItem('lan', 'Ethernet', value='up'))))
         self.assertEqual(rows, [('SSID: Player', None), ('Ethernet', 'up')])

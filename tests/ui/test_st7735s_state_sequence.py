@@ -69,20 +69,20 @@ class StateSequenceTests(unittest.TestCase):
         self.menu.netsetup_snapshot.return_value = SetupSnapshot(
             state='hotspot', hotspot_ssid='Test-Network', password=PASSWORD)
         hotspot = self.router.frame(status('STOPPED', waking=True), menu=self.menu, now=3)
-        self.assertEqual((hotspot.kind, hotspot.view), ('menu', 'wifi_setup'))
+        self.assertEqual((hotspot.kind, hotspot.screen_name), ('menu', 'wifi_setup'))
 
         entry = WifiEntryController(Mock())
         entry.mode, entry.focus = 'list', 0
         self.menu.wifi_entry = entry
         self.menu.netsetup_snapshot.return_value = SetupSnapshot(state='choosing', manual=True)
         chooser = self.router.frame(status('STOPPED', fault=True), menu=self.menu, now=4)
-        self.assertEqual((chooser.kind, chooser.view), ('menu', 'wifi_manual'))
+        self.assertEqual((chooser.kind, chooser.screen_name), ('menu', 'wifi_manual'))
 
         entry.mode = 'password'
-        entry.target = 'Test-Network'
+        entry.network_ssid = 'Test-Network'
         entry.entry = TextEntry(text=PASSWORD)
         password_screen = self.router.frame(status('STOPPED', fault=True), menu=self.menu, now=5)
-        self.assertEqual(password_screen.view, 'wifi_manual')
+        self.assertEqual(password_screen.screen_name, 'wifi_manual')
         self.assertNotIn(PASSWORD, str(password_screen))
         self.assertEqual(password_screen.items[0].value, '*' * len(PASSWORD))
 
@@ -124,7 +124,7 @@ class StateSequenceTests(unittest.TestCase):
     def test_scanning_and_manual_password_keep_wifi_ownership(self):
         self.menu.netsetup_snapshot.return_value = SetupSnapshot(state='scanning', manual=True)
         screen = self.router.frame(status('STOPPED', waking=True), menu=self.menu, now=1)
-        self.assertEqual(screen.view, 'wifi_manual')
+        self.assertEqual(screen.screen_name, 'wifi_manual')
         self.menu.netsetup_snapshot.return_value = SetupSnapshot(state='choosing', manual=True)
         self.assertIsNone(self.router.frame(status('PLAYING'), menu=self.menu, now=2))
         self.bridge.from_player_status.assert_not_called()

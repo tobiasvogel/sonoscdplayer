@@ -25,7 +25,7 @@ def wifi_setup_screen(snapshot, *, language='de') -> SemanticScreen | None:
     """
     if not isinstance(snapshot, SetupSnapshot):
         return None
-    tr = Translator(language).tr
+    translate = Translator(language).translate
     state = snapshot.state
     if state in ('idle', 'scanning', 'choosing') or snapshot.manual:
         return None  # external interactive entry owns these screens
@@ -34,28 +34,30 @@ def wifi_setup_screen(snapshot, *, language='de') -> SemanticScreen | None:
         # device setup view. Do not log, persist or transmit them.
         rows = (
             ('ssid', 'SSID', snapshot.hotspot_ssid),
-            ('password', tr('netsetup.password_title'), snapshot.password),
-            ('url', tr('netsetup.address'), snapshot.url),
+            ('password', translate('netsetup.password_title'), snapshot.password),
+            ('url', translate('netsetup.address'), snapshot.url),
         )
-        items = tuple(ScreenItem(key, f'{label}: {value}', value=value, focused=i == 0)
-                      for i, (key, label, value) in enumerate(
+        items = tuple(ScreenItem(item_key, f'{label}: {value}', value=value, focused=i == 0)
+                      for i, (item_key, label, value) in enumerate(
                           (row for row in rows if row[2])))
-        return SemanticScreen('menu', heading=tr('netsetup.title'), view='wifi_setup',
-                              items=items, status=tr('netsetup.display_only'))
+        return SemanticScreen('menu', heading=translate('netsetup.title'), screen_name='wifi_setup',
+                              items=items, status=translate('netsetup.display_only'))
     # The same texts as the setup screens of the OLED.
     if state == 'preparing':
-        message = tr('netsetup.preparing')
+        message = translate('netsetup.preparing')
     elif state == 'connecting':
-        message = (tr('netsetup.connecting', ssid=snapshot.network_ssid) if snapshot.network_ssid
-                   else tr('netsetup.connecting_unnamed'))
+        message = (translate('netsetup.connecting', ssid=snapshot.network_ssid)
+                   if snapshot.network_ssid
+                   else translate('netsetup.connecting_unnamed'))
     elif state == 'connected':
-        message = (tr('netsetup.connected', ssid=snapshot.network_ssid) if snapshot.network_ssid
-                   else tr('netsetup.connected_unnamed'))
+        message = (translate('netsetup.connected', ssid=snapshot.network_ssid)
+                   if snapshot.network_ssid
+                   else translate('netsetup.connected_unnamed'))
     elif state == 'unavailable':
-        message = tr({'no_wifi': 'netsetup.no_wifi',
-                      'connect_failed': 'netsetup.failed'}.get(snapshot.error,
-                                                               'netsetup.hotspot_failed'))
+        message = translate({'no_wifi': 'netsetup.no_wifi',
+                             'connect_failed': 'netsetup.failed'}.get(snapshot.error,
+                                                                      'netsetup.hotspot_failed'))
     else:
         return None
-    return SemanticScreen('notice', view='wifi_setup', message=message,
+    return SemanticScreen('notice', screen_name='wifi_setup', message=message,
                           severity='error' if state == 'unavailable' else 'info')

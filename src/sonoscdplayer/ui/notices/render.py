@@ -43,7 +43,7 @@ class NoticeRenderer:
         hint = ""
         if dismiss_hint:
             from sonoscdplayer.ui.i18n import Translator
-            hint = Translator(language).tr("notice.dismiss_hint")
+            hint = Translator(language).translate("notice.dismiss_hint")
         return self.render_text(notice_text(notice, language), notice.severity,
                                 size=size, grayscale=grayscale, hint=hint)
 

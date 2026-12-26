@@ -11,7 +11,7 @@ from sonoscdplayer.ui.renderers.character_layout import render_character_screen
 from sonoscdplayer.ui.renderers.character_views import character_frame_from_menu
 from sonoscdplayer.ui.displays.capabilities import DisplayCapabilities
 from sonoscdplayer.ui.menu.interactive_menu import InteractiveMenu
-from sonoscdplayer.ui.menu.speakers.multi_target import Target, Topology
+from sonoscdplayer.ui.menu.speakers.multi_target import SpeakerChoice, Topology
 from sonoscdplayer.ui.notices.notice import Notice
 from sonoscdplayer.ui.screens.semantic_screen import SemanticScreen, ScreenItem
 
@@ -64,7 +64,7 @@ class SemanticSnapshotTests(unittest.TestCase):
                          language_menu_screen(tuple(menu.languages), 0))
         menu.language_picker = False
 
-        target = Target("opaque-uid", "Zimmer", ("opaque-uid",), ("Zimmer",))
+        target = SpeakerChoice("opaque-uid", "Zimmer", ("opaque-uid",), ("Zimmer",))
         menu.section = "targets"
         menu.state = replace(menu.state,
                              topology=Topology((target,)),

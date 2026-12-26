@@ -314,9 +314,9 @@ class MenuTests(unittest.TestCase):
         keys = ('menu.power', 'menu.poweroff', 'menu.reboot', 'menu.back', 'status.power_choose',
                 'status.power_poweroff', 'status.power_reboot', 'status.power_failed', 'footer.select')
         for lang in ('de', 'en'):
-            tr = Translator(lang).tr
+            translate = Translator(lang).translate
             for key in keys:
-                self.assertNotEqual(tr(key), key, (lang, key))
+                self.assertNotEqual(translate(key), key, (lang, key))
 
 
 class WiringTests(unittest.TestCase):

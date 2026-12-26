@@ -8,14 +8,14 @@ from sonoscdplayer.ui.menu.interactive_menu import (
     EMPTY_SCAN_RETRY_SECONDS,
     SCAN_RESULT_SECONDS,
 )
-from sonoscdplayer.ui.menu.speakers.multi_target import from_devices, Target, Topology
+from sonoscdplayer.ui.menu.speakers.multi_target import from_devices, SpeakerChoice, Topology
 from sonoscdplayer.ui.display_service import image_to_frame
 from sonoscdplayer.ui.i18n import Translator
 from sonoscdplayer.ui.menu.network_status import NetworkStatus
 from sonoscdplayer.ui.menu.navigation_pages import SETTINGS_ITEMS
 from sonoscdplayer.ui.notices.notice import notice_text
-TWO = Topology((Target('A', 'Küche', ('A',), ('Küche',)),
-                Target('B', 'Wohnzimmer', ('B',), ('Wohnzimmer',))))
+TWO = Topology((SpeakerChoice('A', 'Küche', ('A',), ('Küche',)),
+                SpeakerChoice('B', 'Wohnzimmer', ('B',), ('Wohnzimmer',))))
 
 
 
@@ -129,7 +129,7 @@ class NavigationTests(unittest.TestCase):
         self.assertEqual(state.action('next').action('confirm').notice, 'menu.back')
         # Old cached focus value still resolves safely to Back.
         self.assertEqual(replace(state, focus=2).action('confirm').notice, 'menu.back')
-        self.assertNotEqual(Translator('de').tr('menu.language'), 'menu.language')
+        self.assertNotEqual(Translator('de').translate('menu.language'), 'menu.language')
         image = MultiRenderer().render_multi(state)
         self.assertIsInstance(image, Image.Image)
         self.assertEqual(image.size, (128, 128))
@@ -150,7 +150,7 @@ class NavigationTests(unittest.TestCase):
         def read():
             reads.append(1)
             return NetworkStatus("unavailable", "connected", "wifi", True)
-        menu = self.make_menu(network_reader=read)
+        menu = self.make_menu(read_network_status=read)
         menu.event('encoder_sw', 'pressed', now=0)
         self.choose(menu, 1)
         self.assertEqual(menu.section, 'network')
@@ -188,7 +188,7 @@ class NavigationTests(unittest.TestCase):
             release.wait(2)
             return NetworkStatus("connected", "unknown", "ethernet", True)
         try:
-            menu = self.make_menu(network_reader=read)
+            menu = self.make_menu(read_network_status=read)
             menu.event('encoder_sw', 'pressed', now=0)
             self.choose(menu, 1)
             self.choose(menu, 0)
@@ -199,7 +199,7 @@ class NavigationTests(unittest.TestCase):
             release.set()
 
     def test_power_priority_over_network(self):
-        menu = self.make_menu(network_reader=lambda: NetworkStatus(),
+        menu = self.make_menu(read_network_status=lambda: NetworkStatus(),
                               power_action=lambda _: True)
         menu.event('encoder_sw', 'pressed', now=0)
         self.choose(menu, 1)
@@ -236,7 +236,7 @@ class NavigationTests(unittest.TestCase):
                         'network.wifi', 'network.preferred',
                         'network.state.connected', 'network.state.unknown',
                         'network.preferred.none', 'network.readonly'):
-                self.assertNotEqual(Translator(lang).tr(key), key)
+                self.assertNotEqual(Translator(lang).translate(key), key)
 
 
 class Discover:
@@ -294,7 +294,7 @@ class SpeakerScanCacheTests(unittest.TestCase):
         menu.event('encoder_sw', 'pressed', now=now)
 
     def test_search_targets_forces_a_scan_with_progress_and_result(self):
-        three = Topology(TWO.targets + (Target('C', 'Bad', ('C',), ('Bad',)),))
+        three = Topology(TWO.targets + (SpeakerChoice('C', 'Bad', ('C',), ('Bad',)),))
         discover = Discover(TWO, three)
         menu = InteractiveMenu(discover=discover)
         menu.poll(now=0)
@@ -312,7 +312,7 @@ class SpeakerScanCacheTests(unittest.TestCase):
         self.assertEqual(notice_text(done, 'de'), '3 Lautsprecher gefunden')
         self.assertEqual(notice_text(done, 'en'), '3 speakers found')
         from sonoscdplayer.ui.i18n import Translator
-        self.assertEqual(Translator('de').tr('menu.rescan'), 'Lautsprecher suchen')
+        self.assertEqual(Translator('de').translate('menu.rescan'), 'Lautsprecher suchen')
         menu.poll(now=3 + SCAN_RESULT_SECONDS)
         self.assertEqual((menu.active, menu.section), (True, 'settings'))
         self.assertEqual(len(menu.state.topology.targets), 3)

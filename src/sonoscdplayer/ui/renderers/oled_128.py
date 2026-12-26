@@ -101,7 +101,7 @@ class Renderer:
         self.theme=theme if theme is not None else themes.current()
         self.marquee=Marquee()
         self.translator=Translator(language)
-        self.tr=self.translator.tr
+        self.translate=self.translator.translate
         self.cover_enabled=show_cover(cover_mode,display_profile)
         self.use_antialiasing=use_antialiasing
 
@@ -117,19 +117,19 @@ class Renderer:
         if height is None: height=size+4
         if not (0<=x<128 and 0<=y<128 and 0<width<=128-x and 0<height<=128-y):
             raise ValueError('text viewport is outside 128x128 canvas')
-        f=font(size,bold)
+        text_font=font(size,bold)
         label=str(value)
         mask=Image.new('RGBA',(width,height),(0,0,0,0))
-        d=ImageDraw.Draw(mask)
-        d.fontmode='L' if (self.use_antialiasing if antialias is None else antialias) else '1'
-        bbox=d.textbbox((0,0),label,font=f)
+        draw=ImageDraw.Draw(mask)
+        draw.fontmode='L' if (self.use_antialiasing if antialias is None else antialias) else '1'
+        bbox=draw.textbbox((0,0),label,font=text_font)
         ink_width=max(0,bbox[2]-bbox[0]); ink_height=max(0,bbox[3]-bbox[1])
         ink_top=max(0,(height-ink_height)//2)
         if scroll and time is None:
             time=MARQUEE_CLOCK.elapsed((x,y,width,height,size,bold,label),
                                        overflows=ink_width>width)
         shift=self.marquee.offset(ink_width,width,time) if scroll else 0
-        d.text((-bbox[0]-shift,ink_top-bbox[1]),label,font=f,fill=fill)
+        draw.text((-bbox[0]-shift,ink_top-bbox[1]),label,font=text_font,fill=fill)
         canvas.paste(mask,(x,y),mask)
 
     def cover(self,canvas,path,x=4,y=17,side=36):
@@ -150,11 +150,11 @@ class Renderer:
 
     def menu_row(self,canvas,slot,label,*,selected,marker=None):
         """Draw one menu row in visible position ``slot`` (0..2)."""
-        t=self.theme
+        theme=self.theme
         y=MENU_ROW_TOP+slot*MENU_ROW_STEP
         if selected:
-            ImageDraw.Draw(canvas).rounded_rectangle((4,y,123,y+MENU_ROW_HEIGHT),radius=3,fill=t.accent)
-        col=t.selection_text if selected else t.primary
+            ImageDraw.Draw(canvas).rounded_rectangle((4,y,123,y+MENU_ROW_HEIGHT),radius=3,fill=theme.accent)
+        col=theme.selection_text if selected else theme.primary
         if marker is None:
             self.text(canvas,(10,y+3),label,fill=col,size=MENU_TEXT_SIZE,bold=selected,
                       width=110,height=15,scroll=selected)
@@ -165,137 +165,142 @@ class Renderer:
 
     def shell(self,canvas,heading):
         """Draw the header bar with ``heading``."""
-        d=ImageDraw.Draw(canvas)
-        d.rectangle((0,HEADER[0],127,HEADER[1]-1),fill=self.theme.surface)
+        draw=ImageDraw.Draw(canvas)
+        draw.rectangle((0,HEADER[0],127,HEADER[1]-1),fill=self.theme.surface)
         self.text(canvas,(5,1),heading,fill=self.theme.primary,size=9,bold=True,width=118,height=11)
-        d.line((4,14,123,14),fill=self.theme.muted)
+        draw.line((4,14,123,14),fill=self.theme.muted)
 
     def bottom(self,canvas,*,status,footer,status_fill=None,elapsed=None):
         """Status (99-111), separator (113), footer (115-126) never overlap."""
-        t=self.theme
-        self.text(canvas,(5,100),status,fill=status_fill or t.secondary,size=9,width=118,height=11,
-                  time=elapsed,scroll=True,antialias=self.use_antialiasing)
-        d=ImageDraw.Draw(canvas)
-        d.line((4,DIVIDER_Y,123,DIVIDER_Y),fill=t.muted)
-        d.rectangle((0,114,127,126),fill=t.surface)
-        self.text(canvas,(5,115),footer,fill=t.secondary,size=9,width=118,height=12,
+        theme=self.theme
+        self.text(canvas,(5,100),status,fill=status_fill or theme.secondary,size=9,width=118,
+                  height=11,time=elapsed,scroll=True,antialias=self.use_antialiasing)
+        draw=ImageDraw.Draw(canvas)
+        draw.line((4,DIVIDER_Y,123,DIVIDER_Y),fill=theme.muted)
+        draw.rectangle((0,114,127,126),fill=theme.surface)
+        self.text(canvas,(5,115),footer,fill=theme.secondary,size=9,width=118,height=12,
                   time=elapsed,scroll=True,antialias=self.use_antialiasing)
 
     def render(self,model:DisplayModel,*,elapsed=None,grayscale=False):
         """The DisplayModel as image (grayscale for the OLED if requested)."""
         canvas=Image.new('RGB',SIZE,self.theme.background)
-        if model.view=='menu': self.menu(canvas,model,elapsed)
-        elif model.view=='playback': self.playback(canvas,model,elapsed)
-        elif model.view=='idle': self.idle(canvas,model,elapsed)
-        else: raise ValueError('unknown view')
+        if model.screen=='menu': self.menu(canvas,model,elapsed)
+        elif model.screen=='playback': self.playback(canvas,model,elapsed)
+        elif model.screen=='idle': self.idle(canvas,model,elapsed)
+        else: raise ValueError('unknown screen')
         return ssd1327_gray(canvas) if grayscale else canvas
 
-    def idle(self,canvas,m,elapsed):
+    def idle(self,canvas,model,elapsed):
         """Draw the idle screen (disc, track count, selected speaker)."""
-        t=self.theme;d=ImageDraw.Draw(canvas)
+        theme=self.theme;draw=ImageDraw.Draw(canvas)
         phase_key = {'STARTING':'header.starting', 'STOPPED':'header.stopped',
-                     'ERROR':'header.error'}.get(m.disc_phase)
-        self.shell(canvas,self.tr(phase_key) if phase_key else
-                   self.tr('header.disc') if m.disc_present else self.tr('header.no_disc'))
-        if not m.disc_present:
-            self.text(canvas,(10,53),self.tr('status.no_disc'),fill=t.secondary,size=10,width=110,height=14)
-            status = self.tr('status.error') if m.disc_phase == 'ERROR' else self.tr('status.ready')
-            self.bottom(canvas,status=status,footer=self.tr('footer.open_menu'))
+                     'ERROR':'header.error'}.get(model.disc_phase)
+        self.shell(canvas,self.translate(phase_key) if phase_key else
+                   self.translate('header.disc') if model.disc_present else self.translate('header.no_disc'))
+        if not model.disc_present:
+            self.text(canvas,(10,53),self.translate('status.no_disc'),fill=theme.secondary,size=10,width=110,height=14)
+            status = self.translate('status.error') if model.disc_phase == 'ERROR' else self.translate('status.ready')
+            self.bottom(canvas,status=status,footer=self.translate('footer.open_menu'))
             return
         if self.cover_enabled:
-            self.cover(canvas,m.cover)
-            self.text(canvas,(44,18),m.album or self.tr('label.audio_cd'),fill=t.primary,bold=True,size=9,width=80,height=12,time=elapsed,scroll=True)
-            self.text(canvas,(44,32),m.artist or self.tr('label.unknown_artist'),fill=t.secondary,size=9,width=80,height=11,time=elapsed,scroll=True)
-            self.text(canvas,(44,45),self.tr('label.tracks',count=m.track_count or '?'),fill=t.muted,size=9,width=80,height=11)
+            self.cover(canvas,model.cover)
+            self.text(canvas,(44,18),model.album or self.translate('label.audio_cd'),fill=theme.primary,bold=True,size=9,width=80,height=12,time=elapsed,scroll=True)
+            self.text(canvas,(44,32),model.artist or self.translate('label.unknown_artist'),fill=theme.secondary,size=9,width=80,height=11,time=elapsed,scroll=True)
+            self.text(canvas,(44,45),self.translate('label.tracks',count=model.track_count or '?'),fill=theme.muted,size=9,width=80,height=11)
         else:
-            self.text(canvas,(6,18),m.album or self.tr('label.audio_cd'),fill=t.primary,bold=True,size=12,width=116,height=17,time=elapsed,scroll=True)
-            self.text(canvas,(6,35),m.artist or self.tr('label.unknown_artist'),fill=t.secondary,size=10,width=116,height=12,time=elapsed,scroll=True)
-            self.text(canvas,(6,48),self.tr('label.tracks',count=m.track_count or '?'),fill=t.muted,size=9,width=116,height=11)
-        d.line((5,59,123,59),fill=t.muted)
+            self.text(canvas,(6,18),model.album or self.translate('label.audio_cd'),fill=theme.primary,bold=True,size=12,width=116,height=17,time=elapsed,scroll=True)
+            self.text(canvas,(6,35),model.artist or self.translate('label.unknown_artist'),fill=theme.secondary,size=10,width=116,height=12,time=elapsed,scroll=True)
+            self.text(canvas,(6,48),self.translate('label.tracks',count=model.track_count or '?'),fill=theme.muted,size=9,width=116,height=11)
+        draw.line((5,59,123,59),fill=theme.muted)
         # The selected track (NEXT/PREVIOUS while stopped), not always track 1.
-        number = m.track if isinstance(m.track, int) and m.track > 0 else 1
-        self.text(canvas,(6,65),f'{number:02d}',fill=t.accent,size=11,bold=True,width=19,height=15)
+        number = model.track if isinstance(model.track, int) and model.track > 0 else 1
+        self.text(canvas,(6,65),f'{number:02d}',fill=theme.accent,size=11,bold=True,width=19,
+                  height=15)
         # Stopped: no scrolling and no time, so a long title wraps into the
         # free line below (two lines at most, ellipsis after that).
-        title = m.title or self.tr('label.track',number=number)
+        title = model.title or self.translate('label.track',number=number)
         for row, line in enumerate(wrap_lines(title, font(11, True), 96)):
-            self.text(canvas,(28,65+16*row),line,fill=t.primary,size=11,bold=True,width=96,height=15,scroll=False)
-        if m.disc_phase == 'STARTING':
-            status = self.tr('status.starting')
-        elif m.disc_phase == 'ERROR':
-            status = self.tr('status.error')
-        elif m.disc_phase == 'STOPPED':
-            status = self.tr('status.stopped')
+            self.text(canvas,(28,65+16*row),line,fill=theme.primary,size=11,bold=True,width=96,height=15,scroll=False)
+        if model.disc_phase == 'STARTING':
+            status = self.translate('status.starting')
+        elif model.disc_phase == 'ERROR':
+            status = self.translate('status.error')
+        elif model.disc_phase == 'STOPPED':
+            status = self.translate('status.stopped')
         else:
-            status = self.tr('status.ready') if m.speaker else self.tr('status.choose_target')
+            status = (self.translate('status.ready') if model.speaker
+                      else self.translate('status.choose_target'))
         # After a player error PLAY tries again and STOP clears it.
-        footer = self.tr('footer.error_retry') if m.disc_phase == 'ERROR' else self.tr('footer.open_menu')
+        footer = self.translate('footer.error_retry') if model.disc_phase == 'ERROR' else self.translate('footer.open_menu')
         self.bottom(canvas,status=status,footer=footer,
-                    status_fill=t.playing if m.speaker else t.warning)
+                    status_fill=theme.playing if model.speaker else theme.warning)
 
-    def playback(self,canvas,m,elapsed):
+    def playback(self,canvas,model,elapsed):
         """Draw the playback screen (title, artist, progress)."""
-        t=self.theme;d=ImageDraw.Draw(canvas)
-        self.shell(canvas,self.tr('header.pause') if m.playback=='paused' else self.tr('header.playing'))
+        theme=self.theme;draw=ImageDraw.Draw(canvas)
+        self.shell(canvas,self.translate('header.pause') if model.playback=='paused' else self.translate('header.playing'))
         # Compilation: the track's own artist says more than the album name.
-        second = m.track_artist or m.album or self.tr('label.audio_cd')
+        second = model.track_artist or model.album or self.translate('label.audio_cd')
         if self.cover_enabled:
-            self.cover(canvas,m.cover)
-            self.text(canvas,(44,16),f'{m.track:02d}/{m.track_count:02d}',fill=t.accent,size=9,bold=True,width=80,height=11)
-            self.text(canvas,(44,29),m.title or self.tr('label.track',number=m.track),fill=t.primary,size=9,bold=True,width=80,height=12,time=elapsed,scroll=True)
-            self.text(canvas,(44,43),second,fill=t.secondary,size=9,width=80,height=11,time=elapsed,scroll=True)
+            self.cover(canvas,model.cover)
+            self.text(canvas,(44,16),f'{model.track:02d}/{model.track_count:02d}',fill=theme.accent,size=9,bold=True,width=80,height=11)
+            self.text(canvas,(44,29),model.title or self.translate('label.track',number=model.track),fill=theme.primary,size=9,bold=True,width=80,height=12,time=elapsed,scroll=True)
+            self.text(canvas,(44,43),second,fill=theme.secondary,size=9,width=80,height=11,time=elapsed,scroll=True)
         else:
-            self.text(canvas,(6,16),f'{m.track:02d}/{m.track_count:02d}',fill=t.accent,size=10,bold=True,width=116,height=13)
-            self.text(canvas,(6,30),m.title or self.tr('label.track',number=m.track),fill=t.primary,size=12,bold=True,width=116,height=16,time=elapsed,scroll=True)
-            self.text(canvas,(6,47),second,fill=t.secondary,size=9,width=116,height=11,time=elapsed,scroll=True)
-        d.line((5,59,123,59),fill=t.muted)
-        def fmt(s):
-            return '--:--' if s is None else f'{s//60:02d}:{s%60:02d}'
-        self.text(canvas,(5,65),fmt(m.elapsed_seconds),fill=t.primary,size=10,bold=True,width=47,height=15)
-        self.text(canvas,(93,65),fmt(m.duration_seconds),fill=t.secondary,size=9,width=31,height=15)
-        d.rectangle((6,84,122,87),fill=t.surface)
-        if m.elapsed_seconds is not None and m.duration_seconds and m.duration_seconds>0:
-            progress=max(0,min(1,m.elapsed_seconds/m.duration_seconds))
-            d.rectangle((6,84,6+int(116*progress),87),fill=t.playing)
-        self.bottom(canvas,status=m.speaker or self.tr('status.paused' if m.playback=='paused' else 'status.playing'),footer=self.tr('footer.open_menu'))
+            self.text(canvas,(6,16),f'{model.track:02d}/{model.track_count:02d}',fill=theme.accent,size=10,bold=True,width=116,height=13)
+            self.text(canvas,(6,30),model.title or self.translate('label.track',number=model.track),fill=theme.primary,size=12,bold=True,width=116,height=16,time=elapsed,scroll=True)
+            self.text(canvas,(6,47),second,fill=theme.secondary,size=9,width=116,height=11,time=elapsed,scroll=True)
+        draw.line((5,59,123,59),fill=theme.muted)
+        def format_minutes_seconds(seconds):
+            return '--:--' if seconds is None else f'{seconds//60:02d}:{seconds%60:02d}'
+        self.text(canvas,(5,65),format_minutes_seconds(model.elapsed_seconds),fill=theme.primary,size=10,bold=True,width=47,height=15)
+        self.text(canvas,(93,65),format_minutes_seconds(model.duration_seconds),fill=theme.secondary,size=9,width=31,height=15)
+        draw.rectangle((6,84,122,87),fill=theme.surface)
+        if model.elapsed_seconds is not None and model.duration_seconds and model.duration_seconds>0:
+            progress=max(0,min(1,model.elapsed_seconds/model.duration_seconds))
+            draw.rectangle((6,84,6+int(116*progress),87),fill=theme.playing)
+        self.bottom(canvas,status=model.speaker or self.translate('status.paused' if model.playback=='paused' else 'status.playing'),footer=self.translate('footer.open_menu'))
 
-    def menu(self,canvas,m,elapsed):
+    def menu(self,canvas,model,elapsed):
         """Draw the speaker list."""
-        t=self.theme; d=ImageDraw.Draw(canvas)
-        self.shell(canvas,self.tr('header.speakers'))
-        self.text(canvas,(6,16),self.tr('menu.choose_target'),fill=t.secondary,size=8,width=116,height=10)
-        count=len(m.speakers)
+        theme=self.theme; draw=ImageDraw.Draw(canvas)
+        self.shell(canvas,self.translate('header.speakers'))
+        self.text(canvas,(6,16),self.translate('menu.choose_target'),fill=theme.secondary,size=8,width=116,height=10)
+        count=len(model.speakers)
         if not count:
-            label=self.tr('menu.choose_target') if m.speakers_searching else self.tr('status.no_targets')
-            self.text(canvas,(8,45),label,fill=t.secondary,size=9,width=112,height=30)
+            label=self.translate('menu.choose_target') if model.speakers_searching else self.translate('status.no_targets')
+            self.text(canvas,(8,45),label,fill=theme.secondary,size=9,width=112,height=30)
         else:
-            top=max(0,min(max(0,count-4),m.focus_index-1))
+            top=max(0,min(max(0,count-4),model.focus_index-1))
             for local_index in range(4):
                 index=top+local_index
                 if index>=count: break
                 y=27+local_index*18
-                focused=index==m.focus_index
-                selected=(index in m.checked_indices if m.checkbox_mode else index==m.selected_index)
+                focused=index==model.focus_index
+                selected=(index in model.checked_indices if model.checkbox_mode
+                          else index==model.selected_index)
                 if focused:
-                    d.rounded_rectangle((4,y,123,y+15),radius=2,fill=t.accent)
-                color=t.selection_text if focused else t.primary
-                self.text(canvas,(8,y+1),m.speakers[index],fill=color,size=9,
+                    draw.rounded_rectangle((4,y,123,y+15),radius=2,fill=theme.accent)
+                color=theme.selection_text if focused else theme.primary
+                self.text(canvas,(8,y+1),model.speakers[index],fill=color,size=9,
                           bold=focused,width=99,height=14,time=elapsed,scroll=focused)
-                if m.checkbox_mode:
+                if model.checkbox_mode:
                     # A visible checkbox for every row, distinct from focus.
-                    d.rectangle((109,y+3,120,y+13),outline=color,width=1)
+                    draw.rectangle((109,y+3,120,y+13),outline=color,width=1)
                     if selected:
                         self.text(canvas,(110,y+2),'✓',fill=color,size=9,bold=True,
                                   width=11,height=12)
                 elif selected:
                     self.text(canvas,(111,y+1),'✓',fill=color,size=9,bold=True,
                               width=12,height=14)
-        if m.checkbox_mode:
+        if model.checkbox_mode:
             # No false claim of an acknowledged target from draft checkboxes.
-            self.bottom(canvas,status=self.tr('status.marked_short',count=len(m.checked_indices)),
-                        footer=self.tr('footer.turn_press'))
+            self.bottom(canvas,
+                        status=self.translate('status.marked_short',
+                                              count=len(model.checked_indices)),
+                        footer=self.translate('footer.turn_press'))
         else:
-            current=(m.speakers[m.selected_index] if m.selected_index is not None
-                     and 0<=m.selected_index<count else self.tr('status.no_speaker'))
-            self.bottom(canvas,status=self.tr('status.current',name=current),
-                        footer=self.tr('footer.turn_press'))
+            current=(model.speakers[model.selected_index] if model.selected_index is not None
+                     and 0<=model.selected_index<count else self.translate('status.no_speaker'))
+            self.bottom(canvas,status=self.translate('status.current',name=current),
+                        footer=self.translate('footer.turn_press'))

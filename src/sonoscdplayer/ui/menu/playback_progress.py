@@ -21,16 +21,17 @@ def parse_position(value):
     return total if total <= 359999 else None
 
 
-def verified_progress(info, owned_uri, *, duration_fallback=None):
+def verified_progress(sonos_position_info, owned_uri, *, duration_fallback=None):
     """Return bounded timing for the exact owned URI, preferring physical duration.
 
     The duration_fallback argument retains its name for compatibility; a valid
     physical CD duration takes precedence over the Sonos report.
     """
-    if not isinstance(info, dict) or not owned_uri or info.get('uri') != owned_uri:
+    if (not isinstance(sonos_position_info, dict) or not owned_uri
+            or sonos_position_info.get('uri') != owned_uri):
         return None
-    elapsed = parse_position(info.get('position'))
-    duration = parse_position(info.get('duration'))
+    elapsed = parse_position(sonos_position_info.get('position'))
+    duration = parse_position(sonos_position_info.get('duration'))
     if elapsed is None:
         return None
     # Sonos commonly reports 0:00:00 for unknown durations. We must not

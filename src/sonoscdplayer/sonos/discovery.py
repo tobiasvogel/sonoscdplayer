@@ -45,7 +45,7 @@ class DiscoverySnapshot:
 
 def from_devices(devices, *, language='de') -> DiscoverySnapshot:
     """Snapshot SoCo objects immediately; no objects escape to the UI."""
-    unnamed=Translator(language).tr('label.unnamed_speaker')
+    unnamed=Translator(language).translate('label.unnamed_speaker')
     by_uid = {}
     for device in devices or ():
         try:

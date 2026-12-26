@@ -80,14 +80,14 @@ class CoverAndRecoveryTests(unittest.TestCase):
             show_cover('sometimes')
 
     def test_render_both_layouts(self):
-        model=DisplayModel(view='playback',playback='playing',track=2,track_count=10,
+        model=DisplayModel(screen='playback',playback='playing',track=2,track_count=10,
                            title='Ein längerer Titel',album='Albumname')
         for setting in ('auto','on','off'):
             image=Renderer(cover_mode=setting).render(model,grayscale=True)
             self.assertEqual(image.size,(128,128))
 
     def test_cover_free_layout_differs_from_cover_layout(self):
-        model=DisplayModel(view='idle',disc_present=True,album='Album',
+        model=DisplayModel(screen='idle',disc_present=True,album='Album',
                            artist='Interpret',track_count=12)
         no_cover=Renderer(cover_mode='off').render(model)
         with_cover=Renderer(cover_mode='on').render(model)

@@ -32,7 +32,7 @@ def screens(theme, *, language='en'):
     from sonoscdplayer.ui.screens.semantic_screen import ScreenItem, SemanticScreen
     from sonoscdplayer.ui.screens.semantic_views import (navigation_screen, power_menu_screen,
                                                          volume_screen)
-    tr = Translator(language).tr
+    translate = Translator(language).translate
     status = Renderer(theme, cover_mode='off', language=language)
     multi = MultiRenderer(theme, cover_mode='off', language=language)
     nav = NavigationRenderer(theme, language=language)
@@ -46,17 +46,17 @@ def screens(theme, *, language='en'):
                         track=3, track_count=12, speaker='Living Room',
                         elapsed_seconds=83, duration_seconds=245)
     speakers = SemanticScreen(
-        'menu', view='targets', heading=tr('menu.targets'),
-        subheading=tr('status.targets', selected=2, total=3),
-        status=tr('status.no_changes'), footer=tr('footer.mark'),
+        'menu', screen_name='targets', heading=translate('menu.targets'),
+        subheading=translate('status.targets', selected=2, total=3),
+        status=translate('status.no_changes'), footer=translate('footer.mark'),
         items=(ScreenItem('living', 'Living Room', selected=True),
                ScreenItem('kitchen', 'Kitchen', selected=True, focused=True),
                ScreenItem('office', 'Office'),
-               ScreenItem('menu.review', tr('menu.review'), intent='review_target'),
-               ScreenItem('menu.back', tr('menu.back'), intent='back')))
+               ScreenItem('menu.review', translate('menu.review'), intent='review_target'),
+               ScreenItem('menu.back', translate('menu.back'), intent='back')))
     return [
         ('Stopped', status.render(replace(disc, disc_phase='STOPPED'), elapsed=0)),
-        ('Playing', status.render(replace(disc, view='playback', playback='playing'),
+        ('Playing', status.render(replace(disc, screen='playback', playback='playing'),
                                   elapsed=0)),
         ('Main menu', menu(navigation_screen('main', 0, language=language))),
         ('Speakers', menu(speakers)),
@@ -92,7 +92,7 @@ def sheet(theme, *, title, key='', language='en', scale=2):
     images = screens(theme, language=language)
     size = SCREEN * scale
     width = 2 * MARGIN + COLUMNS * size + (COLUMNS - 1) * GAP
-    roles = [f.name for f in fields(theme)]
+    roles = [role_field.name for role_field in fields(theme)]
     swatch_height = 58
     rows = (len(images) + COLUMNS - 1) // COLUMNS
     height = (MARGIN + 30 + swatch_height + 2 * (24 + rows * (size + GAP + 16)) + 24 + MARGIN)
@@ -118,8 +118,9 @@ def sheet(theme, *, title, key='', language='en', scale=2):
               fill='#F0F0F0')
     y = _grid(draw, page, images, y + 24, scale, gray=True)
     conflicts = themes.gray_conflicts(theme)
-    note = ('SSD1327: ' + '; '.join(f'{a} / {b} nearly the same gray ({sa}, {sb})'
-                                    for a, b, sa, sb in conflicts)
+    note = ('SSD1327: ' + '; '.join(
+                f'{first_role} / {second_role} nearly the same gray ({first_step}, {second_step})'
+                for first_role, second_role, first_step, second_step in conflicts)
             if conflicts else 'SSD1327: all text stands out from its background.')
     draw.text((MARGIN, y + 4), note, font=small, fill='#E7AE67' if conflicts else '#888888')
     return page

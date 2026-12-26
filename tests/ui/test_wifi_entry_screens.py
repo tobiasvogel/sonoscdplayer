@@ -24,7 +24,7 @@ class WifiEntryScreenTests(unittest.TestCase):
 
     def test_password_characters_are_masked(self):
         ctrl = WifiEntryController(Mock())
-        ctrl.mode, ctrl.target = 'password', 'Kitchen'
+        ctrl.mode, ctrl.network_ssid = 'password', 'Kitchen'
         ctrl.entry = TextEntry(text='do-not-show')
         screen = wifi_entry_screen(ctrl, SetupSnapshot(state='choosing', manual=True))
         self.assertEqual(screen.items[0].value, '*' * len(ctrl.entry.text))
@@ -42,7 +42,7 @@ class WifiEntryScreenTests(unittest.TestCase):
 
     def test_scanning_shows_notice_without_controller(self):
         screen = wifi_entry_screen(None, SetupSnapshot(state='scanning', manual=True))
-        self.assertEqual((screen.kind, screen.view), ('notice', 'wifi_manual'))
+        self.assertEqual((screen.kind, screen.screen_name), ('notice', 'wifi_manual'))
 
     def test_invalid_and_inactive_state_remain_unowned(self):
         ctrl = WifiEntryController(Mock())
@@ -55,7 +55,7 @@ class WifiEntryScreenTests(unittest.TestCase):
         ctrl = WifiEntryController(Mock())
         ctrl.mode = 'password'
         ctrl.entry = TextEntry(text='SECRETTEST')
-        ctrl.target = 'Network'
+        ctrl.network_ssid = 'Network'
         menu = Mock(spec=['semantic_screen', 'netsetup_snapshot', 'power_menu', 'wifi_entry'])
         menu.power_menu = False
         menu.wifi_entry = ctrl
@@ -64,7 +64,7 @@ class WifiEntryScreenTests(unittest.TestCase):
         bridge = Mock()
         bridge.from_screen.side_effect = lambda screen, *, elapsed: screen
         result = DisplayFrameRouter('st7735s', st_bridge=bridge).frame(None, menu=menu, now=2)
-        self.assertEqual(result.view, 'wifi_manual')
+        self.assertEqual(result.screen_name, 'wifi_manual')
         self.assertNotIn('SECRETTEST', str(result))
         ctrl.session.connect_manual.assert_not_called()
 

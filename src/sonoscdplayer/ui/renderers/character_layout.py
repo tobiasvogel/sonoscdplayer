@@ -32,21 +32,21 @@ def portable_text(value: str, glyphs: frozenset = NO_EXTRA_GLYPHS) -> str:
     """
     if not isinstance(value, str):
         raise TypeError("expected text")
-    out = []
+    folded_text = []
     for char in value:
         if char in glyphs:
-            out.append(char)
+            folded_text.append(char)
         elif char in _REPLACEMENTS:
-            out.append(_REPLACEMENTS[char])
+            folded_text.append(_REPLACEMENTS[char])
         elif char in "\n\r\t" or unicodedata.category(char).startswith("C"):
-            out.append(" ")
+            folded_text.append(" ")
         elif 32 <= ord(char) <= 126:
-            out.append(char)
+            folded_text.append(char)
         else:
             folded = unicodedata.normalize("NFKD", char)
-            ascii_part = "".join(c for c in folded if 32 <= ord(c) <= 126)
-            out.append(ascii_part or "?")
-    return "".join(out)
+            ascii_part = "".join(character for character in folded if 32 <= ord(character) <= 126)
+            folded_text.append(ascii_part or "?")
+    return "".join(folded_text)
 
 
 def _fit(text: str, width: int, *, offset: int = 0,
@@ -66,12 +66,12 @@ def _page_lines(message: str, width: int,
                 glyphs: frozenset = NO_EXTRA_GLYPHS) -> list[str]:
     """Word-aware wrap, preserving deliberate newlines and long tokens."""
     result = []
-    for raw in message.split("\n"):
-        raw = portable_text(raw, glyphs)
-        if not raw:
+    for message_line in message.split("\n"):
+        message_line = portable_text(message_line, glyphs)
+        if not message_line:
             result.append("")
             continue
-        words = raw.split(" ")
+        words = message_line.split(" ")
         current = ""
         for word in words:
             if not word:
@@ -93,14 +93,15 @@ def _page_lines(message: str, width: int,
     return result or [""]
 
 
-def _menu_line(item: ScreenItem, width: int, *, offset: int,
+def _menu_line(screen_item: ScreenItem, width: int, *, offset: int,
                glyphs: frozenset = NO_EXTRA_GLYPHS) -> str:
     # Distinct markers preserve independent focus and checkbox selection.
     # '>*' = focused and selected, '> ' = focused only, ' *' = selected.
-    prefix = (">" if item.focused else " ") + ("*" if item.selected else " ")
-    label = item.label if item.value is None else f"{item.label}: {item.value}"
-    if not item.enabled:
-        prefix = ("!" if item.focused else "-") + prefix[1]
+    prefix = (">" if screen_item.focused else " ") + ("*" if screen_item.selected else " ")
+    label = (screen_item.label if screen_item.value is None
+             else f"{screen_item.label}: {screen_item.value}")
+    if not screen_item.enabled:
+        prefix = ("!" if screen_item.focused else "-") + prefix[1]
     return prefix + _fit(label, width - 2, offset=offset, glyphs=glyphs)
 
 
@@ -113,19 +114,22 @@ def _menu_rows(screen: SemanticScreen, width: int, height: int,
     # 16x2: both rows are actionable; 20x4: title + three actionable rows.
     heading_rows = 1 if height >= 3 and screen.heading else 0
     capacity = height - heading_rows
-    focus = next((i for i, item in enumerate(items) if item.focused), 0)
+    focus = next((i for i, screen_item in enumerate(items) if screen_item.focused), 0)
     start = max(0, min(focus - capacity + 1, len(items) - capacity))
     visible = items[start:start + capacity]
     lines = [_fit(screen.heading, width, glyphs=glyphs)] if heading_rows else []
-    lines += [_menu_line(item, width, offset=offset if item.focused else 0, glyphs=glyphs)
-              for item in visible]
+    lines += [_menu_line(screen_item, width, offset=offset if screen_item.focused else 0,
+                         glyphs=glyphs)
+              for screen_item in visible]
     return tuple((lines + [" " * width] * height)[:height])
 
 
-def _info_rows(screen: SemanticScreen, width: int, height: int, *,
-               page: int, offset: int, glyphs: frozenset = NO_EXTRA_GLYPHS) -> tuple[str, ...]:
-    fields = [f"{item.label}: {item.value}" if item.value is not None else item.label
-              for item in screen.items]
+def _information_rows(screen: SemanticScreen, width: int, height: int, *,
+                      page: int, offset: int,
+                      glyphs: frozenset = NO_EXTRA_GLYPHS) -> tuple[str, ...]:
+    fields = [f"{screen_item.label}: {screen_item.value}" if screen_item.value is not None
+              else screen_item.label
+              for screen_item in screen.items]
     if not fields:
         fields = [screen.heading or screen.kind]
     # Every field is reachable via a page parameter; no silent loss of fields.
@@ -180,7 +184,7 @@ def character_page_count(screen: SemanticScreen,
     elif screen.kind == "menu":
         return 1
     else:
-        lines = [item for item in screen.items] or [screen.heading]
+        lines = [screen_item for screen_item in screen.items] or [screen.heading]
     return max(1, (len(lines) + capabilities.rows - 1) // capabilities.rows)
 
 def render_character_screen(screen: SemanticScreen,
@@ -208,8 +212,8 @@ def render_character_screen(screen: SemanticScreen,
     elif screen.kind == "menu":
         rows = _menu_rows(screen, width, height, offset=scroll_offset, glyphs=glyphs)
     else:
-        rows = _info_rows(screen, width, height, page=page, offset=scroll_offset,
-                          glyphs=glyphs)
+        rows = _information_rows(screen, width, height, page=page, offset=scroll_offset,
+                                 glyphs=glyphs)
     frame = CharacterFrame(rows)
     validate_frame(capabilities, frame)
     return frame

@@ -33,7 +33,7 @@ class Notice:
         if not isinstance(self.params, Mapping):
             raise ValueError("notice params must be a mapping")
         values = dict(self.params)
-        if any(not isinstance(k, str) for k in values):
+        if any(not isinstance(parameter_name, str) for parameter_name in values):
             raise ValueError("notice parameter names must be strings")
         object.__setattr__(self, "params", MappingProxyType(values))
 
@@ -45,4 +45,4 @@ def notice_text(notice: Notice, language="de") -> str:
     than silently displaying an untranslated or misleading warning.
     """
     from sonoscdplayer.ui.i18n import Translator
-    return Translator(language).tr(notice.key, **notice.params)
+    return Translator(language).translate(notice.key, **notice.params)

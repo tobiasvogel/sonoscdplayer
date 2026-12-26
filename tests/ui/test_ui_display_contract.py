@@ -52,7 +52,7 @@ class CapabilitiesTests(unittest.TestCase):
 
 class SemanticScreenTests(unittest.TestCase):
     def test_solo_menu_focus_and_selection_are_independent(self):
-        model = DisplayModel(view="menu", speakers=("Wohnzimmer", "Kueche"),
+        model = DisplayModel(screen="menu", speakers=("Wohnzimmer", "Kueche"),
                              focus_index=1, selected_index=0)
         screen = screen_from_display_model(model)
         self.assertEqual(screen.kind, "menu")
@@ -62,14 +62,14 @@ class SemanticScreenTests(unittest.TestCase):
 
     def test_checkbox_menu_preserves_multiple_selections(self):
         screen = screen_from_display_model(DisplayModel(
-            view="menu", speakers=("A", "B", "C"), checkbox_mode=True,
+            screen="menu", speakers=("A", "B", "C"), checkbox_mode=True,
             checked_indices=(0, 2), focus_index=1))
         self.assertEqual([x.selected for x in screen.items], [True, False, True])
         self.assertEqual([x.focused for x in screen.items], [False, True, False])
 
     def test_playback_and_idle_do_not_invent_missing_metadata(self):
         playing = screen_from_display_model(DisplayModel(
-            view="playback", album="Beispiel", title="Langes Stueck",
+            screen="playback", album="Beispiel", title="Langes Stueck",
             track=3, track_count=12, speaker="Wohnzimmer", playback="playing"))
         self.assertEqual(playing.kind, "playback")
         self.assertEqual(next(x.value for x in playing.items
@@ -77,7 +77,7 @@ class SemanticScreenTests(unittest.TestCase):
         self.assertEqual(next(x.value for x in playing.items
                               if x.key == "speaker"), "Wohnzimmer")
         empty = screen_from_display_model(DisplayModel(
-            view="idle", disc_present=False, album="Old"))
+            screen="idle", disc_present=False, album="Old"))
         self.assertNotIn("album", {x.key for x in empty.items})
 
     def test_notice_uses_existing_localization_and_severity(self):

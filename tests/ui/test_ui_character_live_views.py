@@ -8,7 +8,7 @@ from sonoscdplayer.ui.renderers.character_layout import character_page_count, re
 from sonoscdplayer.ui.displays.backend import validate_frame
 from sonoscdplayer.ui.displays.capabilities import DisplayCapabilities
 from sonoscdplayer.ui.menu.interactive_menu import InteractiveMenu
-from sonoscdplayer.ui.menu.speakers.multi_target import MultiSelection, Target, Topology
+from sonoscdplayer.ui.menu.speakers.multi_target import MultiSelection, SpeakerChoice, Topology
 from sonoscdplayer.ui.notices.notice import Notice
 from sonoscdplayer.ui.screens.semantic_screen import SemanticScreen, ScreenItem
 from sonoscdplayer.ui.menu.text_input import TextEntry
@@ -59,7 +59,7 @@ class CharacterLiveViewTests(unittest.TestCase):
         self.assertIn(">", "".join(self.render(menu).lines))
         menu.language_picker = False
 
-        target = Target("uid-internal", "Wohnzimmer", ("uid-internal",), ("Wohnzimmer",))
+        target = SpeakerChoice("uid-internal", "Wohnzimmer", ("uid-internal",), ("Wohnzimmer",))
         menu.section = "targets"
         menu.state = MultiSelection(topology=Topology((target,)),
                                     draft=frozenset(("uid-internal",)), focus=0)
@@ -106,7 +106,7 @@ class CharacterLiveViewTests(unittest.TestCase):
         menu.wifi_entry.focus = 0
         self.assertIn("WLAN A", "".join(self.render(menu).lines))
         menu.wifi_entry.mode = "password"
-        menu.wifi_entry.target = "WLAN A"
+        menu.wifi_entry.network_ssid = "WLAN A"
         entry = TextEntry(max_bytes=63, text="abcdefgh")
         entry.error = ("netsetup.failed", {})
         menu.wifi_entry.entry = entry

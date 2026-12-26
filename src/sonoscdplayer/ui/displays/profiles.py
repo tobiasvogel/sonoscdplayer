@@ -10,7 +10,7 @@ from sonoscdplayer.ui.displays.layout import DisplayProfile, show_cover
 @dataclass(frozen=True)
 class HardwareDisplayProfile:
     """A supported display module: controller, size, interface and cover policy."""
-    key: str
+    profile_name: str
     controller: str
     width: int
     height: int
@@ -20,7 +20,7 @@ class HardwareDisplayProfile:
     driver_ready: bool = False
 
     def __post_init__(self):
-        if not self.key or not self.controller or self.width <= 0 or self.height <= 0:
+        if not self.profile_name or not self.controller or self.width <= 0 or self.height <= 0:
             raise ValueError('invalid display profile')
         if self.color_mode not in ('gray4', 'rgb565', 'mono1', 'four_color'):
             raise ValueError('invalid color mode')
@@ -35,7 +35,7 @@ class HardwareDisplayProfile:
         ))
 
 
-# Keys preserve the originally registered native geometry for compatibility.
+# Profile names preserve the originally registered native geometry for compatibility.
 # Reported dimensions reflect the confirmed rotation-270 landscape canvases.
 # Neither profile is connected to the player runtime yet.
 PROFILES = {
@@ -55,6 +55,6 @@ PROFILES = {
 
 
 
-def profile_for(key):
-    """The profile with this key; raises KeyError for an unknown key."""
-    return PROFILES[key]
+def profile_for(profile_name):
+    """The profile with this name; raises KeyError for an unknown name."""
+    return PROFILES[profile_name]

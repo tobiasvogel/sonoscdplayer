@@ -156,13 +156,13 @@ class GroupPlaySelectedTests(unittest.TestCase):
         b.group=NS(coordinator=b,members=(b,))
         topology=from_devices((a,b))
         seen=[]
-        menu=InteractiveMenu(discover=lambda **kw:topology, target_rpc=lambda uid:True,
-                             group_target_rpc=lambda uid,members:seen.append((uid,members)) or True)
+        menu=InteractiveMenu(discover=lambda **kw:topology, submit_playback_target=lambda uid:True,
+                             submit_group_playback_target=lambda uid,members:seen.append((uid,members)) or True)
         menu.active=True
         menu.state=menu.state.update(topology)
         menu.state=replace(menu.state,draft=frozenset(('A','B')),applied=frozenset(('A','B')))
-        menu._send_target()
-        menu._target_worker.join(timeout=2)
+        menu._send_playback_target()
+        menu._playback_target_worker.join(timeout=2)
         menu.poll(now=0)
         self.assertEqual(seen,[('A',('B',))])
         self.assertEqual(accepted_notice(menu,0),('status.target_accepted','success'))
@@ -298,8 +298,8 @@ class RememberedTargetMenuTests(unittest.TestCase):
         return from_devices(devices)
 
     def menu(self, current):
-        return InteractiveMenu(discover=lambda **kw: self.topology(), target_rpc=lambda uid: True,
-                               group_target_rpc=lambda uid, members: True, current_target=current)
+        return InteractiveMenu(discover=lambda **kw: self.topology(), submit_playback_target=lambda uid: True,
+                               submit_group_playback_target=lambda uid, members: True, read_current_playback_target=current)
 
     def settle(self, menu, now=0.0):
         import time as _time
@@ -359,7 +359,7 @@ class RememberedTargetMenuTests(unittest.TestCase):
     def test_read_target_client_over_socket(self):
         import json, socket, tempfile, threading
         from pathlib import Path
-        from sonoscdplayer.ui.menu.speakers.target_rpc_client import read_target
+        from sonoscdplayer.ui.menu.speakers.target_rpc_client import read_playback_target
         with tempfile.TemporaryDirectory() as directory:
             path = str(Path(directory) / 'control.sock')
             server = socket.socket(socket.AF_UNIX)
@@ -373,7 +373,7 @@ class RememberedTargetMenuTests(unittest.TestCase):
                         'speakers': ['RINCON_A', 'RINCON_C']}}).encode() + b'\n')
             thread = threading.Thread(target=answer, daemon=True); thread.start()
             try:
-                self.assertEqual(read_target(socket_path=path), frozenset({'RINCON_A', 'RINCON_C'}))
+                self.assertEqual(read_playback_target(socket_path=path), frozenset({'RINCON_A', 'RINCON_C'}))
             finally:
                 thread.join(2); server.close()
 

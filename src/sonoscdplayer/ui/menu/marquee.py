@@ -40,18 +40,20 @@ class MarqueeClock:
         self._started = {}
         self._last_overflow = float('-inf')
 
-    def elapsed(self, key, *, overflows):
+    def elapsed(self, text_key, *, overflows):
         """Seconds the text ``key`` has been shown (0 if it fits)."""
         now = self._clock()
-        started, last_seen = self._started.get(key, (now, now))
+        started, last_seen = self._started.get(text_key, (now, now))
         if now - last_seen > self._forget_after:
             started = now
-        self._started[key] = (started, now)
+        self._started[text_key] = (started, now)
         if overflows:
             self._last_overflow = now
         if len(self._started) > 256:
             cutoff = now - self._forget_after
-            self._started = {k: v for k, v in self._started.items() if v[1] >= cutoff}
+            self._started = {started_key: started_and_last_seen
+                             for started_key, started_and_last_seen in self._started.items()
+                             if started_and_last_seen[1] >= cutoff}
         return now - started
 
     def animating(self, within=1.0):

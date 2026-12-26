@@ -27,11 +27,11 @@ class DisplayStandbyTests(unittest.TestCase):
 
     def test_first_key_only_wakes_and_tells_the_player(self):
         self.standby.follow({'standby': True}, now=0)
-        self.assertTrue(self.standby.key(now=10))
+        self.assertTrue(self.standby.handle_button_event(now=10))
         self.assertFalse(self.standby.dark)
         self.assertEqual(self.sent, ['wake'])
-        self.assertTrue(self.standby.key(now=10.2))              # same turn of the knob
-        self.assertFalse(self.standby.key(now=11))               # now it acts
+        self.assertTrue(self.standby.handle_button_event(now=10.2))              # same turn of the knob
+        self.assertFalse(self.standby.handle_button_event(now=11))               # now it acts
         # A status asked for before the wake arrived does not darken again.
         self.assertFalse(self.standby.follow({'standby': True}, now=11))
         self.assertTrue(self.standby.follow({'standby': True}, now=13))
@@ -42,18 +42,18 @@ class DisplayStandbyTests(unittest.TestCase):
             with self.subTest(name=name, event=event):
                 standby = DisplayStandby(lambda: None)
                 standby.follow({'standby': True}, now=0)
-                self.assertFalse(standby.key(name, event, now=1))
+                self.assertFalse(standby.handle_button_event(name, event, now=1))
                 self.assertFalse(standby.dark)
         for name, event in (('encoder', 'left'), ('encoder_sw', 'pressed'),
                             ('power', 'short'), ('connect', 'status')):
             with self.subTest(name=name, event=event):
                 standby = DisplayStandby(lambda: None)
                 standby.follow({'standby': True}, now=0)
-                self.assertTrue(standby.key(name, event, now=1))
+                self.assertTrue(standby.handle_button_event(name, event, now=1))
 
     def test_keys_report_activity_at_most_every_notify_interval(self):
         for now in (0, 1, 2, NOTIFY_SECONDS + 1):
-            self.assertFalse(self.standby.key(now=now))
+            self.assertFalse(self.standby.handle_button_event(now=now))
         self.assertEqual(self.sent, ['wake', 'wake'])
 
     def test_screens_that_must_stay_readable(self):
@@ -65,7 +65,7 @@ class DisplayStandbyTests(unittest.TestCase):
             raise OSError('gone')
         standby = DisplayStandby(broken)
         standby.follow({'standby': True}, now=0)
-        self.assertTrue(standby.key(now=1))
+        self.assertTrue(standby.handle_button_event(now=1))
         self.assertFalse(standby.dark)
 
     def test_menu_request_darkens_at_once(self):

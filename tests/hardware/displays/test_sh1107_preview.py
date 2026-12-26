@@ -72,7 +72,7 @@ class CompactRendererTests(unittest.TestCase):
 
     def test_times_clamp_progress_and_handle_zero_duration(self):
         def bar(current, total):
-            model = DisplayModel(view='playback', elapsed_seconds=current, duration_seconds=total)
+            model = DisplayModel(screen='playback', elapsed_seconds=current, duration_seconds=total)
             return self.renderer.render(compact_screen_from_model(model)).crop((2, 62, 126, 63))
         self.assertIsNone(bar(0, 100).getbbox())
         self.assertIsNone(bar(5, 0).getbbox())

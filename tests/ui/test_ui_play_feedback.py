@@ -121,7 +121,7 @@ def test_player_reports_refusals_without_uids():
 
 def test_menu_shows_a_selection_changed_in_the_sonos_app():
     selection = {'A'}
-    m = InteractiveMenu(discover=lambda **_: None, current_target=lambda: set(selection))
+    m = InteractiveMenu(discover=lambda **_: None, read_current_playback_target=lambda: set(selection))
     m.player_status({'player': {'mode': 'PLAYING'}, 'target_rev': 1}, now=0)
     import time
 

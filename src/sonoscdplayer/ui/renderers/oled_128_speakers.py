@@ -42,17 +42,18 @@ class MultiRenderer(Renderer):
     def multi_pixels(self, heading, subheading, labels, marks, focus, *,
                      placeholder='', status='', footer='', gray=False):
         """Speaker list from translated texts (one mark per row)."""
-        t=self.theme
-        im=Image.new('RGB',(128,128),t.background)
-        self.shell(im,heading)
-        self.text(im,(6,16),subheading,fill=t.secondary,size=8,width=116,height=10)
+        theme=self.theme
+        image=Image.new('RGB',(128,128),theme.background)
+        self.shell(image,heading)
+        self.text(image,(6,16),subheading,fill=theme.secondary,size=8,width=116,height=10)
         if placeholder:
             # Below the two rows (apply/back) that remain without speakers.
-            self.text(im,(7,74),placeholder,fill=t.secondary,size=9,width=115,height=15)
-        for slot,pos in enumerate(self.menu_window(len(labels),focus)):
-            self.menu_row(im,slot,labels[pos],selected=pos==focus,marker=marks[pos])
-        self.bottom(im,status=status,footer=footer)
-        return ssd1327_gray(im) if gray else im
+            self.text(image,(7,74),placeholder,fill=theme.secondary,size=9,width=115,height=15)
+        for slot,row_index in enumerate(self.menu_window(len(labels),focus)):
+            self.menu_row(image,slot,labels[row_index],selected=row_index==focus,
+                          marker=marks[row_index])
+        self.bottom(image,status=status,footer=footer)
+        return ssd1327_gray(image) if gray else image
 
     def render_multi(self,state,*,gray=False,searching=False):
         """Speaker list from the live MultiSelection."""
@@ -64,83 +65,84 @@ class MultiRenderer(Renderer):
 
     def render_volume(self,level,*,gray=False):
         """Short volume overlay: big number and a 0..100 bar."""
-        t=self.theme
-        im=Image.new('RGB',(128,128),t.background)
-        self.shell(im,self.tr('menu.volume'))
-        d=ImageDraw.Draw(im)
+        theme=self.theme
+        image=Image.new('RGB',(128,128),theme.background)
+        self.shell(image,self.translate('menu.volume'))
+        draw=ImageDraw.Draw(image)
         level=max(0,min(100,int(level)))
-        self.text(im,(8,30),str(level),fill=t.primary,size=28,bold=True,width=112,height=34)
-        d.rounded_rectangle((8,74,119,86),radius=3,outline=t.muted)
+        self.text(image,(8,30),str(level),fill=theme.primary,size=28,bold=True,width=112,height=34)
+        draw.rounded_rectangle((8,74,119,86),radius=3,outline=theme.muted)
         if level:
-            d.rounded_rectangle((10,76,10+round(107*level/100),84),radius=2,fill=t.accent)
-        return ssd1327_gray(im) if gray else im
+            draw.rounded_rectangle((10,76,10+round(107*level/100),84),radius=2,fill=theme.accent)
+        return ssd1327_gray(image) if gray else image
 
     def render_netsetup(self,snap,*,gray=False,footer=None):
         """WLAN setup: hotspot name, password and address, or progress."""
-        t=self.theme
-        im=Image.new('RGB',(128,128),t.background)
-        self.shell(im,self.tr('netsetup.title'))
+        theme=self.theme
+        image=Image.new('RGB',(128,128),theme.background)
+        self.shell(image,self.translate('netsetup.title'))
         if snap.state=='hotspot':
-            self.text(im,(5,18),self.tr('netsetup.network'),fill=t.secondary,size=8,width=118,height=10)
-            self.text(im,(5,28),snap.hotspot_ssid,fill=t.primary,size=fit_size(snap.hotspot_ssid,118,10),bold=True,width=118,height=13,scroll=True)
-            self.text(im,(5,44),self.tr('netsetup.password'),fill=t.secondary,size=8,width=118,height=10)
-            self.text(im,(5,54),snap.password,fill=t.primary,size=13,bold=True,width=118,height=16)
-            self.text(im,(5,73),self.tr('netsetup.open'),fill=t.secondary,size=8,width=118,height=10)
-            self.text(im,(5,83),snap.url.replace('http://',''),fill=t.primary,size=10,bold=True,width=118,height=13,scroll=True)
+            self.text(image,(5,18),self.translate('netsetup.network'),fill=theme.secondary,size=8,width=118,height=10)
+            self.text(image,(5,28),snap.hotspot_ssid,fill=theme.primary,size=fit_size(snap.hotspot_ssid,118,10),bold=True,width=118,height=13,scroll=True)
+            self.text(image,(5,44),self.translate('netsetup.password'),fill=theme.secondary,size=8,width=118,height=10)
+            self.text(image,(5,54),snap.password,fill=theme.primary,size=13,bold=True,width=118,height=16)
+            self.text(image,(5,73),self.translate('netsetup.open'),fill=theme.secondary,size=8,width=118,height=10)
+            self.text(image,(5,83),snap.url.replace('http://',''),fill=theme.primary,size=10,bold=True,width=118,height=13,scroll=True)
             if snap.error=='connect_failed':
-                status,fill=self.tr('netsetup.failed'),t.warning
+                status,fill=self.translate('netsetup.failed'),theme.warning
             else:
-                status,fill=self.tr('netsetup.remaining',minutes=max(1,(snap.remaining+59)//60)),None
-            self.bottom(im,status=status,footer=footer or self.tr('netsetup.cancel_hint'),status_fill=fill)
+                status,fill=self.translate('netsetup.remaining',minutes=max(1,(snap.remaining+59)//60)),None
+            self.bottom(image,status=status,footer=footer or self.translate('netsetup.cancel_hint'),status_fill=fill)
         else:
             message={
-                'preparing':self.tr('netsetup.preparing'),
-                'scanning':self.tr('netsetup.scanning'),
-                'connecting':self.tr('netsetup.connecting',ssid=snap.network_ssid),
-                'connected':self.tr('netsetup.connected',ssid=snap.network_ssid),
-                'unavailable':self.tr('netsetup.no_wifi' if snap.error=='no_wifi' else 'netsetup.hotspot_failed'),
+                'preparing':self.translate('netsetup.preparing'),
+                'scanning':self.translate('netsetup.scanning'),
+                'connecting':self.translate('netsetup.connecting',ssid=snap.network_ssid),
+                'connected':self.translate('netsetup.connected',ssid=snap.network_ssid),
+                'unavailable':self.translate('netsetup.no_wifi' if snap.error=='no_wifi' else 'netsetup.hotspot_failed'),
             }.get(snap.state,'')
-            fill=t.warning if snap.state=='unavailable' else t.primary
+            fill=theme.warning if snap.state=='unavailable' else theme.primary
             lines=wrap_lines(message,116,11,max_lines=4)
             top=64-len(lines)*7
             for row,line in enumerate(lines):
-                self.text(im,(6,top+row*14),line,fill=fill,size=11,bold=True,width=116,height=14,scroll=True)
-            self.bottom(im,status='',footer=self.tr('netsetup.cancel_hint') if snap.state in ('preparing','scanning') else '')
-        return ssd1327_gray(im) if gray else im
+                self.text(image,(6,top+row*14),line,fill=fill,size=11,bold=True,width=116,height=14,scroll=True)
+            self.bottom(image,status='',footer=self.translate('netsetup.cancel_hint') if snap.state in ('preparing','scanning') else '')
+        return ssd1327_gray(image) if gray else image
 
     def render_wifi_list(self,networks,saved,focus,*,notice='',gray=False):
         """On-device WLAN choice: found networks, hidden network, back."""
-        t=self.theme
-        im=Image.new('RGB',(128,128),t.background)
-        self.shell(im,self.tr('netsetup.choose'))
-        rows=[(n.ssid,'✓' if n.ssid in saved else '') for n in networks]
-        rows+=[(self.tr('netsetup.rescan'),'↻'),(self.tr('netsetup.hidden'),'+'),(self.tr('netsetup.back_hotspot'),'<')]
+        theme=self.theme
+        image=Image.new('RGB',(128,128),theme.background)
+        self.shell(image,self.translate('netsetup.choose'))
+        rows=[(network.ssid,'✓' if network.ssid in saved else '') for network in networks]
+        rows+=[(self.translate('netsetup.rescan'),'↻'),(self.translate('netsetup.hidden'),'+'),(self.translate('netsetup.back_hotspot'),'<')]
         if not networks:
-            self.text(im,(6,16),self.tr('netsetup.none_found'),fill=t.secondary,size=8,width=116,height=10)
+            self.text(image,(6,16),self.translate('netsetup.none_found'),fill=theme.secondary,size=8,width=116,height=10)
         for slot,index in enumerate(self.menu_window(len(rows),focus)):
             label,mark=rows[index]
-            self.menu_row(im,slot,label,selected=index==focus,marker=mark)
+            self.menu_row(image,slot,label,selected=index==focus,marker=mark)
         if notice:
-            status,fill=self.tr(notice),t.warning
+            status,fill=self.translate(notice),theme.warning
         elif focus<len(networks):
-            n=networks[focus]
-            kind='saved' if n.ssid in saved else ('secure' if n.secure else 'open')
-            status,fill=self.tr('netsetup.detail',signal=n.signal,kind=self.tr('netsetup.kind.'+kind)),None
+            network=networks[focus]
+            kind='saved' if network.ssid in saved else ('secure' if network.secure else 'open')
+            status,fill=self.translate('netsetup.detail',signal=network.signal,kind=self.translate('netsetup.kind.'+kind)),None
         else:
             status,fill='',None
-        self.bottom(im,status=status,footer=self.tr('footer.select'),status_fill=fill)
-        return ssd1327_gray(im) if gray else im
+        self.bottom(image,status=status,footer=self.translate('footer.select'),status_fill=fill)
+        return ssd1327_gray(image) if gray else image
 
     def power_pixels(self, heading, labels, focus, *, status, footer, gray=False):
         """POWER menu from translated texts: back / standby / power off / restart."""
-        t=self.theme
-        im=Image.new('RGB',(128,128),t.background)
-        self.shell(im,heading)
+        theme=self.theme
+        image=Image.new('RGB',(128,128),theme.background)
+        self.shell(image,heading)
         marks=('<','☾','×','↻')
-        for slot,pos in enumerate(self.menu_window(len(labels),focus)):
-            self.menu_row(im,slot,labels[pos],selected=pos==focus,marker=marks[pos])
-        self.bottom(im,status=status,footer=footer)
-        return ssd1327_gray(im) if gray else im
+        for slot,row_index in enumerate(self.menu_window(len(labels),focus)):
+            self.menu_row(image,slot,labels[row_index],selected=row_index==focus,
+                          marker=marks[row_index])
+        self.bottom(image,status=status,footer=footer)
+        return ssd1327_gray(image) if gray else image
 
     def render_power(self,focus,notice='',*,gray=False):
         """POWER menu. ``notice`` is a locale key."""
@@ -151,11 +153,11 @@ class MultiRenderer(Renderer):
 
     def language_pixels(self, heading, labels, focus, *, status, footer):
         """Language picker (unquantized, as the OLED has always drawn it)."""
-        t=self.theme
-        im=Image.new('RGB',(128,128),t.background)
-        self.shell(im,heading)
+        theme=self.theme
+        image=Image.new('RGB',(128,128),theme.background)
+        self.shell(image,heading)
         # 128px OLED: keep focused language visible even with many files.
         for slot,index in enumerate(self.menu_window(len(labels),focus)):
-            self.menu_row(im,slot,labels[index],selected=index==focus)
-        self.bottom(im,status=status,footer=footer)
-        return im
+            self.menu_row(image,slot,labels[index],selected=index==focus)
+        self.bottom(image,status=status,footer=footer)
+        return image

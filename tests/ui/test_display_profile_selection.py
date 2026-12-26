@@ -11,7 +11,7 @@ class DisplayCandidateTests(unittest.TestCase):
 
     def test_oled_and_lcd_candidates_remain_available(self):
         for key in ('ssd1327_128x128', 'sh1107_64x128', 'st7735s_128x160'):
-            self.assertEqual(profile_for(key).key, key)
+            self.assertEqual(profile_for(key).profile_name, key)
 
 
 if __name__ == '__main__':

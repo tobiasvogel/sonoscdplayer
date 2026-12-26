@@ -209,9 +209,9 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
                 status = None
             try:
                 facts = support_info.collect(status=status)
-                tr = Translator(active_language(preferences.path.parent)).tr
-                sections = support_info.about_sections(facts, tr)
-                text = support_info.about_text(facts, tr)
+                translate = Translator(active_language(preferences.path.parent)).translate
+                sections = support_info.about_sections(facts, translate)
+                text = support_info.about_text(facts, translate)
             except (OSError, ValueError, KeyError):
                 return self._json(503, {'ok': False, 'error': 'web.api.about_unavailable'})
             return self._json(200, {

@@ -14,7 +14,7 @@ from sonoscdplayer.network_setup.session import SetupSnapshot
 from sonoscdplayer.ui.renderers.oled_128_screens import graphic_frame_from_menu, render_screen
 from sonoscdplayer.ui.menu.interactive_menu import InteractiveMenu
 from sonoscdplayer.ui.menu.menu_catalog import NAVIGATION_PAGES
-from sonoscdplayer.ui.menu.speakers.multi_target import Target, Topology
+from sonoscdplayer.ui.menu.speakers.multi_target import SpeakerChoice, Topology
 from sonoscdplayer.ui.menu.network_status import NetworkStatus
 from sonoscdplayer.ui.notices.notice import Notice
 from sonoscdplayer.ui.notices.policy import NoticeTiming
@@ -25,7 +25,7 @@ def reference_frame(menu, now):
     """Pre-01D InteractiveMenu.frame(), composed from drawing primitives."""
     r = menu.renderer
     t = r.theme
-    tr = r.tr
+    translate = r.translate
     notice = (menu.connect_notices.current(now=now)
               if menu._notice_previous_active is not None else None)
     if notice is not None:
@@ -37,76 +37,76 @@ def reference_frame(menu, now):
         return menu.wifi_entry.frame(r, setup, now=now)
     if menu.power_menu:
         im = Image.new('RGB', (128, 128), t.background)
-        r.shell(im, tr('menu.power'))
+        r.shell(im, translate('menu.power'))
         items = (('menu.back', '<'), ('menu.standby', '☾'), ('menu.poweroff', '×'),
                  ('menu.reboot', '↻'))
         for slot, pos in enumerate(r.menu_window(len(items), menu.power_focus)):
             key, mark = items[pos]
-            r.menu_row(im, slot, tr(key), selected=pos == menu.power_focus, marker=mark)
-        r.bottom(im, status=tr(menu.power_notice or 'status.power_choose'),
-                 footer=tr('footer.select'))
+            r.menu_row(im, slot, translate(key), selected=pos == menu.power_focus, marker=mark)
+        r.bottom(im, status=translate(menu.power_notice or 'status.power_choose'),
+                 footer=translate('footer.select'))
         return ssd1327_gray(im)
     if menu.volume_overlay_active(now=now):
         return r.render_volume(menu._volume_level, gray=True)
     if menu.language_picker:
         im = Image.new('RGB', (128, 128), t.background)
-        r.shell(im, tr('menu.language'))
+        r.shell(im, translate('menu.language'))
         for slot, index in enumerate(r.menu_window(len(menu.languages), menu.language_focus)):
             r.menu_row(im, slot, r.translator.language_name(menu.languages[index]),
                        selected=index == menu.language_focus)
-        r.bottom(im, status=tr('status.local_only'), footer=tr('footer.confirm'))
+        r.bottom(im, status=translate('status.local_only'), footer=translate('footer.confirm'))
         return im
     nav = menu._navigation_renderer
     if menu.active and menu.section in NAVIGATION_PAGES:
         heading, items = NAVIGATION_PAGES[menu.section]
         im = Image.new('RGB', (128, 128), t.background)
-        nav.shell(im, tr(heading))
+        nav.shell(im, translate(heading))
         for slot, index in enumerate(nav.menu_window(len(items), menu.menu_focus)):
-            nav.menu_row(im, slot, tr(items[index]), selected=index == menu.menu_focus,
+            nav.menu_row(im, slot, translate(items[index]), selected=index == menu.menu_focus,
                          marker='<' if items[index] == 'menu.back' else '>')
-        nav.bottom(im, status=tr('status.local_only'), footer=tr('footer.select'))
+        nav.bottom(im, status=translate('status.local_only'), footer=translate('footer.select'))
         return ssd1327_gray(im)
     if menu.active and menu.section == 'network_status':
         s = menu.network_snapshot
         im = Image.new('RGB', (128, 128), t.background)
-        nav.shell(im, tr('network.status'))
+        nav.shell(im, translate('network.status'))
         for index, (label, value) in enumerate((
                 ('network.ethernet', 'network.state.' + s.ethernet),
                 ('network.wifi', 'network.state.' + s.wifi),
                 ('network.preferred', 'network.preferred.' + s.preferred))):
             y = 23 + index * 25
-            nav.text(im, (6, y), tr(label), fill=t.secondary, size=9, width=116, height=11)
-            nav.text(im, (9, y + 11), tr(value), fill=t.primary, size=10, bold=True,
+            nav.text(im, (6, y), translate(label), fill=t.secondary, size=9, width=116, height=11)
+            nav.text(im, (9, y + 11), translate(value), fill=t.primary, size=10, bold=True,
                      width=113, height=13)
-        nav.bottom(im, status=tr('network.readonly'), footer=tr('footer.select'))
+        nav.bottom(im, status=translate('network.readonly'), footer=translate('footer.select'))
         return ssd1327_gray(im)
     state = menu.state
     count = len(state.topology.targets)
     im = Image.new('RGB', (128, 128), t.background)
-    r.shell(im, tr('menu.targets'))
-    r.text(im, (6, 16), tr('status.targets', selected=len(state.draft), total=count),
+    r.shell(im, translate('menu.targets'))
+    r.text(im, (6, 16), translate('status.targets', selected=len(state.draft), total=count),
            fill=t.secondary, size=8, width=116, height=10)
     if not count:
         key = 'status.scan_running' if menu.searching() else 'status.no_targets'
-        r.text(im, (7, 74), tr(key), fill=t.secondary, size=9, width=115, height=15)
+        r.text(im, (7, 74), translate(key), fill=t.secondary, size=9, width=115, height=15)
     for slot, pos in enumerate(r.menu_window(count + 2, state.focus)):
         if pos == count:
-            name, mark = tr('menu.review'), '>'
+            name, mark = translate('menu.review'), '>'
         elif pos == count + 1:
-            name, mark = tr('menu.back'), '<'
+            name, mark = translate('menu.back'), '<'
         else:
             target = state.topology.targets[pos]
             name, mark = target.label, '✓' if target.key in state.draft else '□'
         r.menu_row(im, slot, name, selected=pos == state.focus, marker=mark)
-    status = tr(state.notice) if state.notice else (
-        tr('status.incomplete') if state.topology.error else tr('status.no_changes'))
-    r.bottom(im, status=status, footer=tr('footer.mark'))
+    status = translate(state.notice) if state.notice else (
+        translate('status.incomplete') if state.topology.error else translate('status.no_changes'))
+    r.bottom(im, status=status, footer=translate('footer.mark'))
     return ssd1327_gray(im)
 
 
 def speakers(n):
-    return Topology(tuple(Target(f"uid-{i}", f"Lautsprecher {i}", (f"uid-{i}",),
-                                 (f"Lautsprecher {i}",)) for i in range(n)))
+    return Topology(tuple(SpeakerChoice(f"uid-{i}", f"Lautsprecher {i}", (f"uid-{i}",),
+                                        (f"Lautsprecher {i}",)) for i in range(n)))
 
 
 class SetupStub:
@@ -156,9 +156,9 @@ class OledSemanticParityTests(unittest.TestCase):
                                               draft=len(draft), notice=notice, pending=pending):
                                 menu.state = replace(menu.state, topology=topology,
                                                      focus=focus, draft=draft, notice=notice)
-                                menu._target_pending = pending
+                                menu._is_playback_target_pending = pending
                                 self.assert_parity(menu)
-            menu._target_pending = False
+            menu._is_playback_target_pending = False
             menu.state = replace(menu.state, notice="", focus=0, topology=Topology((), error="x"))
             self.assert_parity(menu)
             menu.active = False                      # inactive: speaker list as before
@@ -201,13 +201,13 @@ class OledSemanticParityTests(unittest.TestCase):
         self.assertIsNone(menu.semantic_screen(now=1))
         self.assert_parity(menu)
         menu.power_menu = True                       # POWER covers the setup
-        self.assertEqual(menu.semantic_screen(now=1).view, "power")
+        self.assertEqual(menu.semantic_screen(now=1).screen_name, "power")
         self.assert_parity(menu)
 
     def test_shutdown_screens_stay_with_the_system_screen(self):
         menu = InteractiveMenu()
         menu.shutdown_screen = "reboot"
-        self.assertEqual(menu.semantic_screen(now=0).view, "system")
+        self.assertEqual(menu.semantic_screen(now=0).screen_name, "system")
         with self.assertRaises(ValueError):
             graphic_frame_from_menu(menu, now=0)     # drawn by system_screen instead
         self.assertEqual(menu.frame(lambda image: image).size, (128, 128))
@@ -219,7 +219,7 @@ class OledSemanticParityTests(unittest.TestCase):
             self.assertEqual(render_screen(screen, renderer=menu.renderer).size, (128, 128))
         from sonoscdplayer.ui.screens.semantic_screen import SemanticScreen
         with self.assertRaises(ValueError):
-            render_screen(SemanticScreen("idle", view="unknown"), renderer=menu.renderer)
+            render_screen(SemanticScreen("idle", screen_name="unknown"), renderer=menu.renderer)
 
 
 if __name__ == "__main__":

@@ -44,7 +44,7 @@ class ConnectNoticeView:
 
     def current(self, *, now):
         """The notice to show now, or None."""
-        return self.engine.presentation(now=now, base_view=None).notice
+        return self.engine.presentation(now=now, base_screen=None).notice
 
     def confirm(self, *, now):
         """Dismiss the current notice (encoder press)."""

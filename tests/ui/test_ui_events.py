@@ -85,7 +85,7 @@ class UIIntegrationTests(unittest.TestCase):
 
     def test_rgb_and_gray_are_exactly_128_square(self):
         render = Renderer()
-        model = DisplayModel(view='menu',speakers=('Gästezimmer','Küche','Wohnzimmer'),focus_index=0)
+        model = DisplayModel(screen='menu',speakers=('Gästezimmer','Küche','Wohnzimmer'),focus_index=0)
         for gray in (False,True):
             self.assertEqual(render.render(model,grayscale=gray).size,(128,128))
             self.assertEqual(MultiRenderer().render_multi(

@@ -41,18 +41,18 @@ def _notice_frame(notice: Notice, capabilities, now, language):
 
 
 def _setup_frame(snapshot, capabilities, now, language):
-    tr = Translator(language).tr
+    translate = Translator(language).translate
     if snapshot.state == "hotspot":
         # Rotate complete label/value pairs. Unlike a single 'label: value'
         # line this never clips the *start* of the password or SSID on 16x2.
         fields = (
             ("SSID", snapshot.hotspot_ssid),
-            (tr("netsetup.password"), snapshot.password),
+            (translate("netsetup.password"), snapshot.password),
             ("URL", snapshot.url.replace("http://", "")),
-            (tr("netsetup.remaining",
-                minutes=max(1, (snapshot.remaining + 59) // 60)),
-             tr("netsetup.manual_hint")),
-            (tr("netsetup.cancel_hint"), ""),
+            (translate("netsetup.remaining",
+                       minutes=max(1, (snapshot.remaining + 59) // 60)),
+             translate("netsetup.manual_hint")),
+            (translate("netsetup.cancel_hint"), ""),
         )
         label, value = fields[_page(now, len(fields))]
         if capabilities.rows == 2:
@@ -61,26 +61,27 @@ def _setup_frame(snapshot, capabilities, now, language):
                 ScreenItem("value", value or " ")))
         else:
             screen = SemanticScreen("idle", items=(
-                ScreenItem("label", tr("netsetup.title")),
+                ScreenItem("label", translate("netsetup.title")),
                 ScreenItem("name", label),
                 ScreenItem("value", value or " "),
-                ScreenItem("cancel", tr("netsetup.cancel_hint"))))
+                ScreenItem("cancel", translate("netsetup.cancel_hint"))))
         # Keep an action-only instruction anchored at its beginning.
         # Scroll long values (SSID/URL) and the manual-entry hint instead.
         offset = int(now * 2) % 96 if value else 0
         return render_character_screen(
             screen, capabilities, scroll_offset=offset)
-    key = {
+    message_key = {
         "preparing": "netsetup.preparing",
         "scanning": "netsetup.scanning",
         "unavailable": ("netsetup.no_wifi" if snapshot.error == "no_wifi"
                         else "netsetup.hotspot_failed"),
     }.get(snapshot.state)
-    if key is not None:
-        text = tr(key)
+    if message_key is not None:
+        text = translate(message_key)
     elif snapshot.state in ("connecting", "connected"):
-        key = "netsetup.connecting" if snapshot.state == "connecting" else "netsetup.connected"
-        text = tr(key, ssid=snapshot.network_ssid)
+        message_key = ("netsetup.connecting" if snapshot.state == "connecting"
+                       else "netsetup.connected")
+        text = translate(message_key, ssid=snapshot.network_ssid)
     else:
         raise ValueError("unsupported WLAN setup state")
     return _render(SemanticScreen("notice", message=text,
@@ -107,7 +108,7 @@ def character_frame_from_menu(menu, capabilities: DisplayCapabilities,
     semantic = menu.semantic_screen(now=now)
     if semantic is not None:
         return _render(semantic, capabilities, now)
-    tr = Translator(menu.language).tr
+    translate = Translator(menu.language).translate
 
     setup = menu.netsetup_snapshot()
     if setup is not None and not menu.power_menu:
@@ -130,9 +131,9 @@ def character_frame_from_menu(menu, capabilities: DisplayCapabilities,
                     raise ValueError("WLAN entry state missing")
                 return text_entry_frame(
                     wifi.entry, capabilities,
-                    title=tr("netsetup.ssid_title" if wifi.mode == "ssid"
-                             else "netsetup.password_title"),
-                    subtitle=wifi.target if wifi.mode == "password" else "",
+                    title=translate("netsetup.ssid_title" if wifi.mode == "ssid"
+                                    else "netsetup.password_title"),
+                    subtitle=wifi.network_ssid if wifi.mode == "password" else "",
                     language=menu.language, page=_page(now, 6))
             raise ValueError("unsupported WLAN controller mode")
         return _setup_frame(setup, capabilities, now, menu.language)

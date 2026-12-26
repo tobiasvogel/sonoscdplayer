@@ -22,7 +22,7 @@ class _PageTranslator:
         self.language = self._translator.language
 
     def __call__(self, translation_key, **values):
-        return self._translator.tr(translation_key, **values)
+        return self._translator.translate(translation_key, **values)
 PORTS = (80, 8080)   # 80 needs CAP_NET_BIND_SERVICE; 8080 is the fallback
 
 

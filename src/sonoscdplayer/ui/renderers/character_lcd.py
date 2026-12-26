@@ -95,9 +95,9 @@ class CharacterRenderer:
         centered = self._centered_system_text(screen)
         if centered is not None:
             rows = centered
-        elif screen.view == 'volume':
+        elif screen.screen_name == 'volume':
             rows = self._volume(screen)
-        elif screen.view == 'about':
+        elif screen.screen_name == 'about':
             rows = self._label_above_value(screen, elapsed, live)
         elif is_player_status(screen):
             rows = self._player(screen, None if live else elapsed)
@@ -122,7 +122,7 @@ class CharacterRenderer:
 
         A trailing ellipsis is left out when only that keeps the text on one page.
         """
-        if screen.kind != 'notice' or screen.view != 'system' or not screen.message:
+        if screen.kind != 'notice' or screen.screen_name != 'system' or not screen.message:
             return None
         message = screen.message.strip()
         for candidate in (message, message.rstrip('…').rstrip('.').rstrip()):
@@ -138,7 +138,8 @@ class CharacterRenderer:
         "Label: value" does not fit a character row; 16x2 shows one pair,
         20x4 two, and the next ones follow every PAGE_SECONDS.
         """
-        pairs = [(self._text(item.label), self._text(item.value)) for item in screen.items]
+        pairs = [(self._text(screen_item.label), self._text(screen_item.value))
+                 for screen_item in screen.items]
         if not pairs:
             return [self._text(screen.heading)]
         per_screen = max(1, self.rows // 2)
@@ -158,7 +159,8 @@ class CharacterRenderer:
         return rows
 
     def _has_long_text(self, screen):
-        return any(len(self._text(item.label)) > self.columns - 2 for item in screen.items)
+        return any(len(self._text(screen_item.label)) > self.columns - 2
+                   for screen_item in screen.items)
 
     def _scrolling(self, row, text, elapsed):
         """One row; ``elapsed=None`` times it on the shared marquee clock."""
@@ -168,7 +170,7 @@ class CharacterRenderer:
         return scrolling_window(text, self.columns, elapsed)
 
     def _player(self, screen, elapsed):
-        values = {item.key: item.value for item in screen.items}
+        values = {screen_item.key: screen_item.value for screen_item in screen.items}
         state = values.get('playback') or 'stopped'
         track = values.get('track')
         if track:

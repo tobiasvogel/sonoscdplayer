@@ -35,12 +35,12 @@ def encode_event(name, event):
     return json.dumps({'name': name, 'event': event}, separators=(',', ':')).encode('ascii')
 
 
-def decode_event(data):
+def decode_event(event_bytes):
     """(name, event) from a datagram, or None if it is not allowed."""
-    if not isinstance(data, bytes) or len(data) > MAX_EVENT_BYTES:
+    if not isinstance(event_bytes, bytes) or len(event_bytes) > MAX_EVENT_BYTES:
         return None
     try:
-        payload = json.loads(data)
+        payload = json.loads(event_bytes)
     except (ValueError, UnicodeError):
         return None
     if not isinstance(payload, dict) or set(payload) != {'name', 'event'}:
@@ -51,13 +51,13 @@ def decode_event(data):
 
 def publish_event(path, name, event):
     """Single bounded nonblocking send; safe to call from GPIO sampling loop."""
-    data = encode_event(name, event)
-    if data is None:
+    event_bytes = encode_event(name, event)
+    if event_bytes is None:
         return False
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as client:
             client.setblocking(False)
-            client.sendto(data, str(path))
+            client.sendto(event_bytes, str(path))
         return True
     except (OSError, BlockingIOError):
         return False
@@ -93,16 +93,16 @@ class EventReceiver:
     def receive(self):
         """The next waiting event, or None."""
         try:
-            raw = self.sock.recv(MAX_EVENT_BYTES + 1)
+            received_bytes = self.sock.recv(MAX_EVENT_BYTES + 1)
         except BlockingIOError:
             return None
-        return decode_event(raw)
+        return decode_event(received_bytes)
 
     def __exit__(self, *_):
         self.sock.close()
         try:
-            info = os.lstat(self.path)
-            if stat.S_ISSOCK(info.st_mode) and info.st_ino == self.inode:
+            socket_status = os.lstat(self.path)
+            if stat.S_ISSOCK(socket_status.st_mode) and socket_status.st_ino == self.inode:
                 self.path.unlink()
         except FileNotFoundError:
             pass

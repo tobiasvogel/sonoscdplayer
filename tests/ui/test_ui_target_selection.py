@@ -3,16 +3,16 @@ import unittest
 from dataclasses import replace
 from threading import Event
 from types import SimpleNamespace as NS
-from sonoscdplayer.ui.menu.speakers.multi_target import MultiSelection, from_devices, Topology, Target
+from sonoscdplayer.ui.menu.speakers.multi_target import MultiSelection, from_devices, Topology, SpeakerChoice
 from sonoscdplayer.ui.menu.speakers.single_target import select_one, TargetSelectionError
 from sonoscdplayer.ui.menu.interactive_menu import InteractiveMenu
 from sonoscdplayer.ui.i18n import Translator
 from sonoscdplayer.ui.menu.speakers.selection_plan import plan_from_applied
 TOPOLOGY = Topology((
-    Target('A', 'Hobbyraum', ('A',), ('Hobbyraum',)),
-    Target('B', 'Musikzimmer', ('B',), ('Musikzimmer',)),
+    SpeakerChoice('A', 'Hobbyraum', ('A',), ('Hobbyraum',)),
+    SpeakerChoice('B', 'Musikzimmer', ('B',), ('Musikzimmer',)),
 ))
-TARGETS = Topology((Target('RINCON_TEST1','Hobbyraum',('RINCON_TEST1',),('Hobbyraum',)),))
+TARGETS = Topology((SpeakerChoice('RINCON_TEST1','Hobbyraum',('RINCON_TEST1',),('Hobbyraum',)),))
 
 
 
@@ -78,8 +78,8 @@ class ApplyFeedbackTests(unittest.TestCase):
     def new_menu(self, *, solo=None, group=None):
         menu = InteractiveMenu(
             discover=lambda **kwargs: TOPOLOGY,
-            target_rpc=solo,
-            group_target_rpc=group,
+            submit_playback_target=solo,
+            submit_group_playback_target=group,
             refresh_seconds=1000,
         )
         menu.active = True
@@ -95,8 +95,8 @@ class ApplyFeedbackTests(unittest.TestCase):
             self.assertTrue(menu.event('encoder', 'right', 4+i))
         self.assertTrue(menu.event('encoder_sw', 'pressed', 7))
         self.assertEqual(menu.state.notice, 'status.target_pending')
-        menu._target_worker.join(timeout=2)
-        self.assertFalse(menu._target_worker.is_alive())
+        menu._playback_target_worker.join(timeout=2)
+        self.assertFalse(menu._playback_target_worker.is_alive())
         menu.poll(8)
 
     def test_single_confirm_sends_once_then_acks(self):
@@ -157,7 +157,7 @@ class ApplyFeedbackTests(unittest.TestCase):
             self.assertTrue(menu.event('encoder', 'right', 2 + i))
         self.assertTrue(menu.event('encoder_sw', 'pressed', 5))   # apply
         self.assertTrue(menu.event('power', 'short', 6))
-        menu._target_worker.join(timeout=2)
+        menu._playback_target_worker.join(timeout=2)
         menu.poll(7)
         self.assertEqual(menu.state.applied, frozenset({'A'}))
         menu.poll(9)
@@ -174,7 +174,7 @@ class ApplyFeedbackTests(unittest.TestCase):
             focus=2,
         )
         self.assertTrue(menu.event('encoder_sw', 'pressed', 1))
-        menu._target_worker.join(timeout=2)
+        menu._playback_target_worker.join(timeout=2)
         menu.poll(2)
         self.assertEqual(menu.state.notice, 'status.target_rejected')
         self.assertEqual(menu.state.applied, frozenset({'B'}))
@@ -188,7 +188,7 @@ class ApplyFeedbackTests(unittest.TestCase):
             focus=2,
         )
         self.assertTrue(menu.event('encoder_sw', 'pressed', 1))
-        self.assertFalse(menu._target_pending)
+        self.assertFalse(menu._is_playback_target_pending)
         self.assertEqual(menu.state.notice, 'status.target_unavailable')
         self.assertEqual(menu.state.applied, frozenset({'A'}))
 
@@ -196,13 +196,13 @@ class ApplyFeedbackTests(unittest.TestCase):
 class ApplySelectionMenuTests(unittest.TestCase):
     def setUp(self):
         self.topology = Topology((
-            Target('A', 'Hobbyraum', ('A',), ('Hobbyraum',)),
-            Target('B', 'Musikzimmer', ('B',), ('Musikzimmer',)),
+            SpeakerChoice('A', 'Hobbyraum', ('A',), ('Hobbyraum',)),
+            SpeakerChoice('B', 'Musikzimmer', ('B',), ('Musikzimmer',)),
         ))
 
     def test_action_wording_is_apply_not_review(self):
-        self.assertEqual(Translator('de').tr('menu.review'), 'Auswahl übernehmen')
-        self.assertEqual(Translator('en').tr('menu.review'), 'Apply selection')
+        self.assertEqual(Translator('de').translate('menu.review'), 'Auswahl übernehmen')
+        self.assertEqual(Translator('en').translate('menu.review'), 'Apply selection')
 
     def test_single_selected_directly_requests_apply_without_confirming(self):
         state = MultiSelection(topology=self.topology).action('confirm')
@@ -275,22 +275,22 @@ class MenuTargetRPCTests(unittest.TestCase):
     def test_exactly_one_confirmed_uid_sent_once(self):
         sent=[]
         menu=InteractiveMenu(discover=lambda **kw: handoff_topology(),
-                             target_rpc=lambda uid: sent.append(uid) or True)
+                             submit_playback_target=lambda uid: sent.append(uid) or True)
         menu_confirm(menu)
-        menu._target_worker.join(timeout=2)
+        menu._playback_target_worker.join(timeout=2)
         self.assertTrue(menu.poll(now=0))
         self.assertEqual(sent,['RINCON_X1'])
         self.assertEqual(accepted_notice(menu,0),('status.target_accepted','success'))
-        self.assertFalse(menu._target_pending)
+        self.assertFalse(menu._is_playback_target_pending)
 
     def test_rejection_is_visible_and_not_retried(self):
         called=[]
         def reject(uid):
             called.append(1)
             raise RuntimeError('private backend error')
-        menu=InteractiveMenu(discover=lambda **kw:handoff_topology(),target_rpc=reject)
+        menu=InteractiveMenu(discover=lambda **kw:handoff_topology(),submit_playback_target=reject)
         menu_confirm(menu)
-        menu._target_worker.join(timeout=2)
+        menu._playback_target_worker.join(timeout=2)
         menu.poll(now=0)
         self.assertEqual(called,[1])
         self.assertEqual(menu.state.notice,'status.target_rejected')
@@ -304,7 +304,7 @@ class MenuTargetRPCTests(unittest.TestCase):
             started.set()
             release.wait(2)
             return True
-        menu=InteractiveMenu(discover=lambda **kw:handoff_topology(),target_rpc=slow)
+        menu=InteractiveMenu(discover=lambda **kw:handoff_topology(),submit_playback_target=slow)
         menu_confirm(menu)
         self.assertTrue(started.wait(2))
         try:
@@ -312,12 +312,12 @@ class MenuTargetRPCTests(unittest.TestCase):
             self.assertEqual(len(sent),1)
         finally:
             release.set()
-            menu._target_worker.join(timeout=2)
+            menu._playback_target_worker.join(timeout=2)
 
     def test_multiple_speakers_rejected_without_rpc(self):
         sent=[]
         menu=InteractiveMenu(discover=lambda **kw:handoff_topology(),
-                             target_rpc=lambda uid:sent.append(uid) or True)
+                             submit_playback_target=lambda uid:sent.append(uid) or True)
         menu.event('speaker_select','pressed',now=0)
         menu.state=menu.state.update(handoff_topology())
         menu.event('encoder_sw','pressed')
@@ -330,9 +330,9 @@ class MenuTargetRPCTests(unittest.TestCase):
 
     def test_no_acknowledgment_is_rejection(self):
         menu=InteractiveMenu(discover=lambda **kw:handoff_topology(),
-                             target_rpc=lambda uid:False)
+                             submit_playback_target=lambda uid:False)
         menu_confirm(menu)
-        menu._target_worker.join(timeout=2)
+        menu._playback_target_worker.join(timeout=2)
         menu.poll(now=0)
         self.assertEqual(menu.state.notice,'status.target_rejected')
 
@@ -361,15 +361,15 @@ class SelectionFeedbackTests(unittest.TestCase):
         menu.event('encoder_sw', 'pressed', now=1)
         self.assertEqual(menu.state.notice, 'status.target_unavailable')
         self.assertFalse(menu.state.applied)
-        self.assertFalse(menu._target_pending)
+        self.assertFalse(menu._is_playback_target_pending)
         menu.event('encoder', 'left', now=2)
         self.assertEqual(menu.state.notice, '')
         self.assertFalse(menu.state.applied)
 
     def test_unavailable_message_is_localized(self):
-        self.assertEqual(Translator('de').tr('status.target_unavailable'),
+        self.assertEqual(Translator('de').translate('status.target_unavailable'),
                          'Player-Anbindung inaktiv')
-        self.assertEqual(Translator('en').tr('status.target_unavailable'),
+        self.assertEqual(Translator('en').translate('status.target_unavailable'),
                          'Player link disabled')
 
 

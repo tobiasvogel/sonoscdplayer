@@ -1,6 +1,6 @@
 """Deterministic notice lifecycle: priority, active-time countdown, acknowledgement.
 
-The host passes monotonic timestamps and current base view explicitly. This
+The host passes monotonic timestamps and current base screen explicitly. This
 module never reads clocks or accesses display, GPIO, network or player APIs.
 """
 from dataclasses import dataclass
@@ -13,10 +13,10 @@ from sonoscdplayer.ui.notices.policy import NoticeTiming
 
 @dataclass(frozen=True)
 class NoticePresentation:
-    """Either the active notice or the caller's *current* underlying view."""
+    """Either the active notice or the caller's *current* underlying screen."""
     notice_id: int | None
     notice: Notice | None
-    base_view: Any
+    base_screen: Any
 
     @property
     def showing_notice(self) -> bool:
@@ -120,13 +120,13 @@ class NoticeEngine:
                 entry.remaining = max(0.0, entry.remaining - (now - entry.started_at))
             entry.started_at = None
 
-    def presentation(self, *, now: float, base_view: Any) -> NoticePresentation:
-        """Return an overlay or the current base view, without storing it."""
+    def presentation(self, *, now: float, base_screen: Any) -> NoticePresentation:
+        """Return an overlay or the current base screen, without storing it."""
         self._advance(now)
         active = self._winner()
         if active is None:
-            return NoticePresentation(None, None, base_view)
-        return NoticePresentation(active.ident, active.notice, base_view)
+            return NoticePresentation(None, None, base_screen)
+        return NoticePresentation(active.ident, active.notice, base_screen)
 
     def confirm(self, *, now: float) -> bool:
         """Accept encoder confirmation only for a persistent dismissible notice."""

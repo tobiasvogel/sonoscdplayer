@@ -41,7 +41,7 @@ class DisplayStandby:
         except (OSError, ValueError, TimeoutError):
             pass  # the player is busy or restarting: the display wakes anyway
 
-    def key(self, name=None, event=None, now=None):
+    def handle_button_event(self, name=None, event=None, now=None):
         """A key press or turn. True: it only woke the display, do not act on it."""
         now = self.clock() if now is None else now
         swallow = name is None or only_wakes(name, event)

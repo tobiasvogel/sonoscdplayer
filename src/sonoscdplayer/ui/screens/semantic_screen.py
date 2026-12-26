@@ -33,7 +33,7 @@ class ScreenItem:
             raise ValueError("item label must be text")
         if self.value is not None and not isinstance(self.value, str):
             raise ValueError("item value must be text")
-        if any(type(v) is not bool for v in (self.focused, self.selected, self.enabled)):
+        if any(type(flag) is not bool for flag in (self.focused, self.selected, self.enabled)):
             raise ValueError("item flags must be booleans")
         if self.intent is not None and (not isinstance(self.intent, str) or not self.intent):
             raise ValueError("intent must be a nonempty identifier")
@@ -43,7 +43,7 @@ class ScreenItem:
 class SemanticScreen:
     """Everything a display needs to draw one screen, already translated.
 
-    ``view`` names the screen ("navigation", "targets", "power", ...) so a
+    ``screen_name`` names the screen ("navigation", "targets", "power", ...) so a
     graphical display can pick its widget; a text display may ignore it.
     ``subheading``, ``placeholder`` (shown when a list has no entries),
     ``status`` and ``footer`` are optional lines; displays without room
@@ -56,7 +56,7 @@ class SemanticScreen:
     items: tuple[ScreenItem, ...] = ()
     message: str | None = None
     severity: Severity | None = None
-    view: str = ""
+    screen_name: str = ""
     subheading: str = ""
     placeholder: str = ""
     status: str = ""
@@ -67,15 +67,15 @@ class SemanticScreen:
             raise ValueError("invalid screen kind")
         if not isinstance(self.heading, str) or not isinstance(self.items, tuple):
             raise ValueError("invalid screen heading or items")
-        if not all(isinstance(v, str) for v in (
-                self.view, self.subheading, self.placeholder, self.status, self.footer)):
+        if not all(isinstance(text_field, str) for text_field in (
+                self.screen_name, self.subheading, self.placeholder, self.status, self.footer)):
             raise ValueError("screen text fields must be text")
-        if any(not isinstance(item, ScreenItem) for item in self.items):
+        if any(not isinstance(screen_item, ScreenItem) for screen_item in self.items):
             raise ValueError("screen items must be ScreenItem instances")
-        keys = [item.key for item in self.items]
+        keys = [screen_item.key for screen_item in self.items]
         if len(keys) != len(set(keys)):
             raise ValueError("duplicate screen item keys")
-        if sum(item.focused for item in self.items) > 1:
+        if sum(screen_item.focused for screen_item in self.items) > 1:
             raise ValueError("only one menu item may have focus")
         if self.kind == "notice":
             if not isinstance(self.message, str) or not self.message:
@@ -97,7 +97,7 @@ def screen_from_display_model(model: DisplayModel) -> SemanticScreen:
     """Minimal 01A bridge; full interactive menus get their adapter in 01B."""
     if not isinstance(model, DisplayModel):
         raise TypeError("expected DisplayModel")
-    if model.view == "menu":
+    if model.screen == "menu":
         items = tuple(ScreenItem(
             key=f"speaker:{index}", label=name,
             focused=index == model.focus_index,
@@ -106,8 +106,8 @@ def screen_from_display_model(model: DisplayModel) -> SemanticScreen:
             intent="select_speaker",
         ) for index, name in enumerate(model.speakers))
         return SemanticScreen(kind="menu", heading="speakers", items=items)
-    if model.view not in ("idle", "playback"):
-        raise ValueError("invalid display model view")
+    if model.screen not in ("idle", "playback"):
+        raise ValueError("invalid display model screen")
     rows = []
     if model.disc_present:
         if model.album:
@@ -124,7 +124,7 @@ def screen_from_display_model(model: DisplayModel) -> SemanticScreen:
     if model.speaker:
         rows.append(ScreenItem("speaker", "speaker", value=model.speaker))
     rows.append(ScreenItem("playback", "playback", value=model.playback))
-    return SemanticScreen(kind=model.view, heading=model.view, items=tuple(rows))
+    return SemanticScreen(kind=model.screen, heading=model.screen, items=tuple(rows))
 
 
 def screen_from_notice(notice: Notice, *, language: str = "de") -> SemanticScreen:
@@ -132,4 +132,4 @@ def screen_from_notice(notice: Notice, *, language: str = "de") -> SemanticScree
     if not isinstance(notice, Notice):
         raise TypeError("expected Notice")
     return SemanticScreen(kind="notice", message=notice_text(notice, language),
-                          severity=notice.severity, view="notice")
+                          severity=notice.severity, screen_name="notice")

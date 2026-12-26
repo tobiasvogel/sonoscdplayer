@@ -17,13 +17,13 @@ def plan_from_applied(targets, applied):
     Raises:
         ValueError: nothing checked, or an invalid UID.
     """
-    ordered = [t for t in targets if t.key in applied]
+    ordered = [speaker_choice for speaker_choice in targets if speaker_choice.key in applied]
     if not ordered or len(ordered) != len(applied):
         raise ValueError('empty or missing selection')
-    if len({t.key for t in ordered}) != len(ordered):
+    if len({speaker_choice.key for speaker_choice in ordered}) != len(ordered):
         raise ValueError('duplicate speaker')
-    if any(not UID_RE.fullmatch(t.key or '') for t in ordered):
+    if any(not UID_RE.fullmatch(speaker_choice.key or '') for speaker_choice in ordered):
         raise ValueError('invalid UID')
     coordinator = ordered[0].key
     return GroupIntent(coordinator, tuple(sorted(normalize_members(
-        coordinator, [t.key for t in ordered[1:]]))))
+        coordinator, [speaker_choice.key for speaker_choice in ordered[1:]]))))

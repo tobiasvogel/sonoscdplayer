@@ -110,22 +110,22 @@ class TextEntry:
         """Take the shown character or run the shown action."""
         return self._run(self.current)
 
-    def _run(self, item):
+    def _run(self, keyboard_entry):
         self.error = None
-        if item == CANCEL:
+        if keyboard_entry == CANCEL:
             self.result = 'cancelled'
-        elif item == DELETE:
+        elif keyboard_entry == DELETE:
             self.text = self.text[:-1]
-        elif item == DONE:
+        elif keyboard_entry == DONE:
             problem = self._validate(self.text) if self._validate else None
             if problem:
                 self.error = problem if isinstance(problem, tuple) else (problem, {})
             else:
                 self.result = 'done'
-        elif len((self.text + item).encode('utf-8')) > self.max_bytes:
+        elif len((self.text + keyboard_entry).encode('utf-8')) > self.max_bytes:
             self.error = ('textinput.too_long', {'count': self.max_bytes})
         else:
-            self.text += item
+            self.text += keyboard_entry
         return True
 
     def reopen(self, error=None):

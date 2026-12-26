@@ -30,36 +30,36 @@ class LanguageConflict(ValueError):
 def _write_lock(directory):
     """Coordinate UI and web writes across processes, not only HTTP threads."""
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    fd = os.open(directory / LOCK_NAME, os.O_CREAT | os.O_RDWR |
-                 getattr(os, 'O_NOFOLLOW', 0), 0o600)
+    file_descriptor = os.open(directory / LOCK_NAME, os.O_CREAT | os.O_RDWR |
+                              getattr(os, 'O_NOFOLLOW', 0), 0o600)
     try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        if not stat.S_ISREG(os.fstat(file_descriptor).st_mode):
             raise OSError('invalid language lock')
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        fcntl.flock(file_descriptor, fcntl.LOCK_EX)
         yield
     finally:
-        os.close(fd)
+        os.close(file_descriptor)
 
 
 def _revision(path):
     """A bounded opaque token for the complete saved file, including invalid JSON."""
     try:
-        fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+        file_descriptor = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
     except FileNotFoundError:
         return 'none'
     try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_BYTES:
+        file_status = os.fstat(file_descriptor)
+        if not stat.S_ISREG(file_status.st_mode) or file_status.st_size > MAX_BYTES:
             raise OSError('invalid language state file')
-        with os.fdopen(fd, 'rb') as stream:
-            fd = -1
-            data = stream.read(MAX_BYTES + 1)
-        if len(data) > MAX_BYTES:
+        with os.fdopen(file_descriptor, 'rb') as stream:
+            file_descriptor = -1
+            file_bytes = stream.read(MAX_BYTES + 1)
+        if len(file_bytes) > MAX_BYTES:
             raise OSError('invalid language state file')
-        return sha256(data).hexdigest()
+        return sha256(file_bytes).hexdigest()
     finally:
-        if fd >= 0:
-            os.close(fd)
+        if file_descriptor >= 0:
+            os.close(file_descriptor)
 
 
 class UiState:
@@ -70,10 +70,10 @@ class UiState:
 
     def language(self, available):
         """Saved language if it still has a locale file, else None."""
-        data = read_json(self.path, log=self._log)
-        if not isinstance(data, dict) or data.get('version') != VERSION:
+        saved_state = read_json(self.path, log=self._log)
+        if not isinstance(saved_state, dict) or saved_state.get('version') != VERSION:
             return None
-        language = data.get('language')
+        language = saved_state.get('language')
         return language if isinstance(language, str) and language in available else None
 
     def revision(self):
@@ -95,7 +95,7 @@ class UiState:
         if (type(language) is not str or language not in available_languages() or
                 type(revision) is not str or
                 revision != 'none' and (len(revision) != 64 or
-                any(c not in '0123456789abcdef' for c in revision))):
+                any(character not in '0123456789abcdef' for character in revision))):
             raise ValueError('invalid language settings request')
         with _write_lock(self.path.parent):
             if self.revision() != revision:

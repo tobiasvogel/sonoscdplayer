@@ -140,7 +140,7 @@ class RendererTests(unittest.TestCase):
                    SemanticScreen('notice', message='Keine Lautsprecher gefunden',
                                   severity='warning', footer='Drücken zum Schliessen')]
         for screen in screens:
-            with self.subTest(view=screen.view, kind=screen.kind):
+            with self.subTest(screen_name=screen.screen_name, kind=screen.kind):
                 image = self.renderer.render(screen)
                 self.assertEqual(image.size, (240, 240))
                 for corner in ((0, 0), (239, 0), (0, 239), (239, 239)):
@@ -176,8 +176,8 @@ class RendererTests(unittest.TestCase):
 
     def test_stopped_status_uses_the_short_translation(self):
         from sonoscdplayer.ui.i18n import Translator
-        self.assertEqual(Translator('de').tr('status.stopped_short'), 'Gestoppt')
-        self.assertEqual(Translator('en').tr('status.stopped_short'), 'Stopped')
+        self.assertEqual(Translator('de').translate('status.stopped_short'), 'Gestoppt')
+        self.assertEqual(Translator('en').translate('status.stopped_short'), 'Stopped')
 
 
 class FrameTests(unittest.TestCase):
@@ -191,7 +191,7 @@ class FrameTests(unittest.TestCase):
         renderer.render = lambda screen, elapsed=None: seen.append(screen)
         from unittest.mock import patch
         from sonoscdplayer.ui.screens.model import DisplayModel
-        model = DisplayModel(album='A', title='B', track=1, track_count=3, view='playback',
+        model = DisplayModel(album='A', title='B', track=1, track_count=3, screen='playback',
                              playback='playing', cover='/tmp/cover.jpg')
         with patch('sonoscdplayer.ui.menu.player_adapter.project_status', return_value=model):
             bridge.from_player_status({})

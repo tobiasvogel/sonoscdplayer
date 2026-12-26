@@ -89,13 +89,16 @@ def project_status(state, previous=None):
     if playback in ('playing', 'paused') and (state.get('sonos') or {}).get('owned') is True:
         progress = state.get('progress')
         if isinstance(progress, dict):
-            e, d = progress.get('elapsed_seconds'), progress.get('duration_seconds')
-            if type(e) is int and 0 <= e <= 359999:
-                if d is None or (type(d) is int and 0 < d <= 359999 and e <= d):
-                    elapsed, duration = e, d
+            reported_elapsed = progress.get('elapsed_seconds')
+            reported_duration = progress.get('duration_seconds')
+            if type(reported_elapsed) is int and 0 <= reported_elapsed <= 359999:
+                if reported_duration is None or (
+                        type(reported_duration) is int and 0 < reported_duration <= 359999
+                        and reported_elapsed <= reported_duration):
+                    elapsed, duration = reported_elapsed, reported_duration
     album, artist, title, cover = disc_metadata(state, count)
     return DisplayModel(
-        view='playback' if playback in ('playing', 'paused') else 'idle',
+        screen='playback' if playback in ('playing', 'paused') else 'idle',
         disc_present=count > 0,
         album=album, artist=artist, title=title, cover=cover,
         track_artist=compilation_artist(state, artist) if count > 0 else None,

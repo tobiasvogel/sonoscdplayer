@@ -40,8 +40,8 @@ class WrapLinesTests(unittest.TestCase):
 
 
 class IdleScreenTests(unittest.TestCase):
-    def render(self, title, view='idle', **extra):
-        model = DisplayModel(view=view, album='Album', artist='Artist', title=title, track=3,
+    def render(self, title, screen='idle', **extra):
+        model = DisplayModel(screen=screen, album='Album', artist='Artist', title=title, track=3,
                              track_count=12, speaker='Room', disc_phase='STOPPED', **extra)
         return Renderer(cover_mode='off').render(model, elapsed=0).convert('L')
 
@@ -60,7 +60,7 @@ class IdleScreenTests(unittest.TestCase):
         self.assertEqual(long.crop((0, 97, 128, 128)).tobytes(), short.crop((0, 97, 128, 128)).tobytes())
 
     def test_playback_is_unchanged(self):
-        image = self.render('Bohemian Rhapsody (Remastered 2011)', view='playback',
+        image = self.render('Bohemian Rhapsody (Remastered 2011)', screen='playback',
                             playback='playing', elapsed_seconds=10, duration_seconds=200)
         # Time and progress bar where they always were, no second title line there.
         self.assertTrue(image.crop((6, 84, 123, 88)).getbbox())

@@ -147,15 +147,15 @@ class NoticeEngineTests(unittest.TestCase):
         self.engine = NoticeEngine()
         self.info = Notice("system.ready", priority=10)
 
-    def shown(self, now, view="playback"):
-        return self.engine.presentation(now=now, base_view=view)
+    def shown(self, now, screen="playback"):
+        return self.engine.presentation(now=now, base_screen=screen)
 
     def test_standard_timeout_and_updated_view(self):
         self.engine.post(self.info, now=10)
         self.assertEqual(self.shown(14).notice, self.info)
-        result = self.shown(15, view="menu")
+        result = self.shown(15, screen="menu")
         self.assertIsNone(result.notice)
-        self.assertEqual(result.base_view, "menu")
+        self.assertEqual(result.base_screen, "menu")
         self.assertFalse(result.showing_notice)
 
     def test_zero_requires_encoder_confirmation(self):
@@ -264,8 +264,8 @@ class NoticeEngineTests(unittest.TestCase):
     def test_configurable_default(self):
         engine = NoticeEngine(timing=NoticeTiming(default_duration_seconds=8))
         engine.post(self.info, now=0)
-        self.assertIsNotNone(engine.presentation(now=7, base_view="idle").notice)
-        self.assertIsNone(engine.presentation(now=8, base_view="idle").notice)
+        self.assertIsNotNone(engine.presentation(now=7, base_screen="idle").notice)
+        self.assertIsNone(engine.presentation(now=8, base_screen="idle").notice)
 
 
 if __name__ == '__main__':

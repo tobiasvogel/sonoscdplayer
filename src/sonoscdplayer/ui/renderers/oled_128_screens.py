@@ -12,8 +12,8 @@ _TARGET_MARKS = {"review_target": ">", "back": "<"}
 
 
 def _focus(screen: SemanticScreen) -> int:
-    for index, item in enumerate(screen.items):
-        if item.focused:
+    for index, screen_item in enumerate(screen.items):
+        if screen_item.focused:
             return index
     raise ValueError("menu needs a focused item")
 
@@ -27,47 +27,50 @@ def render_screen(screen: SemanticScreen, *, renderer, navigation_renderer=None,
     """
     if not isinstance(screen, SemanticScreen):
         raise TypeError("expected SemanticScreen")
-    view = screen.view
-    if view == "navigation":
+    screen_name = screen.screen_name
+    if screen_name == "navigation":
         from sonoscdplayer.ui.menu.navigation_pages import NavigationRenderer
         nav = navigation_renderer or NavigationRenderer(language=renderer.translator.language,
             use_antialiasing=renderer.use_antialiasing)
         return nav.menu_pixels(screen.heading,
-                               [(item.key, item.label) for item in screen.items],
+                               [(screen_item.key, screen_item.label)
+                                for screen_item in screen.items],
                                _focus(screen), status=screen.status, footer=screen.footer,
                                **({} if gray else {'gray': False}))
-    if view in ("network_status", "about"):
+    if screen_name in ("network_status", "about"):
         from sonoscdplayer.ui.menu.navigation_pages import NavigationRenderer
         nav = navigation_renderer or NavigationRenderer(language=renderer.translator.language,
             use_antialiasing=renderer.use_antialiasing)
         return nav.status_pixels(screen.heading,
-                                 [(item.label, item.value or "") for item in screen.items],
+                                 [(screen_item.label, screen_item.value or "")
+                                  for screen_item in screen.items],
                                  status=screen.status, footer=screen.footer,
                                  **({} if gray else {'gray': False}))
-    if view == "targets":
-        marks = [_TARGET_MARKS.get(item.intent) or ("✓" if item.selected else "□")
-                 for item in screen.items]
+    if screen_name == "targets":
+        marks = [_TARGET_MARKS.get(screen_item.intent) or ("✓" if screen_item.selected else "□")
+                 for screen_item in screen.items]
         return renderer.multi_pixels(
-            screen.heading, screen.subheading, [item.label for item in screen.items],
+            screen.heading, screen.subheading, [screen_item.label for screen_item in screen.items],
             marks, _focus(screen), placeholder=screen.placeholder,
             status=screen.status, footer=screen.footer, gray=gray)
-    if view == "power":
-        return renderer.power_pixels(screen.heading, [item.label for item in screen.items],
+    if screen_name == "power":
+        return renderer.power_pixels(screen.heading,
+                                     [screen_item.label for screen_item in screen.items],
                                      _focus(screen), status=screen.status,
                                      footer=screen.footer, gray=gray)
-    if view == "language":
+    if screen_name == "language":
         return renderer.language_pixels(screen.heading,
-                                        [item.label for item in screen.items],
+                                        [screen_item.label for screen_item in screen.items],
                                         _focus(screen), status=screen.status,
                                         footer=screen.footer)
-    if view == "volume":
+    if screen_name == "volume":
         return renderer.render_volume(int(screen.items[0].value), gray=gray)
-    if view == "notice":
+    if screen_name == "notice":
         from sonoscdplayer.ui.notices.render import NoticeRenderer
         notices = notice_renderer or NoticeRenderer(use_antialiasing=renderer.use_antialiasing)
         return notices.render_text(screen.message, screen.severity, grayscale=gray,
                                    hint=screen.footer)
-    raise ValueError(f"no OLED widget for view {view!r}")
+    raise ValueError(f"no OLED widget for screen {screen_name!r}")
 
 
 def graphic_frame_from_menu(menu, *, now: float, gray=True):

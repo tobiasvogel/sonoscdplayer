@@ -47,7 +47,7 @@ class SpecialScreensTests(unittest.TestCase):
         menu.semantic_screen.return_value = None
         result = DisplayFrameRouter('st7735s', st_bridge=bridge).frame(
             {'drive_power': {'idle_waking': True}}, menu=menu, now=2)
-        self.assertEqual(result.view, 'wifi_setup')
+        self.assertEqual(result.screen_name, 'wifi_setup')
         menu.semantic_screen.assert_called_once_with(now=2)
 
     def test_router_preserves_manual_owner_and_ssd1327_delegation(self):

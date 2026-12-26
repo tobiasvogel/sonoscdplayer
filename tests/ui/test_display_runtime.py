@@ -122,11 +122,11 @@ class DisplayRuntimeTests(unittest.TestCase):
     def test_color_is_preserved_for_all_semantic_menu_widgets(self):
         renderer = MultiRenderer()
         item = ScreenItem('a', 'Küche', focused=True, selected=True)
-        for view, items in (('navigation', (item,)), ('network_status', (item,)),
-                            ('targets', (item,)), ('power', (item,)), ('language', (item,)),
-                            ('volume', (ScreenItem('volume', 'Volume', value='50'),))):
-            screen = SemanticScreen('menu', heading='Menü', view=view, items=items)
-            with self.subTest(view=view):
+        for screen_name, items in (('navigation', (item,)), ('network_status', (item,)),
+                                   ('targets', (item,)), ('power', (item,)), ('language', (item,)),
+                                   ('volume', (ScreenItem('volume', 'Volume', value='50'),))):
+            screen = SemanticScreen('menu', heading='Menü', screen_name=screen_name, items=items)
+            with self.subTest(screen_name=screen_name):
                 image = render_screen(screen, renderer=renderer, gray=False)
                 self.assertEqual(image.mode, 'RGB')
                 self.assertTrue(any(r != g or g != b for _, (r, g, b) in image.getcolors(16384)))

@@ -119,8 +119,8 @@ def compose_image(artwork, text, *, grayscale=True):
 def screen_text(name, language):
     """The localized text of a system screen (with ellipsis if it shows progress)."""
     from sonoscdplayer.ui.i18n import Translator
-    _, key, progress = SCREENS[name]
-    text = Translator(language).tr(key)
+    _, screen_text_key, progress = SCREENS[name]
+    text = Translator(language).translate(screen_text_key)
     return text + '…' if progress else text
 
 
@@ -210,18 +210,18 @@ def screen_image(name, language, artwork=None, *, grayscale=True):
 def display_switch_image(language, *, grayscale=True):
     """Text-only instruction shown once at the shutdown after a display switch."""
     from sonoscdplayer.ui.i18n import Translator
-    tr = Translator(language).tr
+    translate = Translator(language).translate
     mode = 'L' if grayscale else 'RGB'
     white = 255 if grayscale else (255, 255, 255)
     image = Image.new(mode, (SCREEN, SCREEN), 0)
     draw = ImageDraw.Draw(image)
     width = SCREEN - 2 * TEXT_MARGIN
     title_font = ImageFont.truetype(str(TEXT_FONT), SWITCH_TITLE_SIZE)
-    title = tr('system.display_switch.title')
+    title = translate('system.display_switch.title')
     left, _, right, _ = draw.textbbox((0, 0), title, font=title_font)
     draw.text(((SCREEN - (right - left)) // 2 - left, 3), title, font=title_font, fill=white)
     draw.line((TEXT_MARGIN, 20, SCREEN - 1 - TEXT_MARGIN, 20), fill=white)
-    text = tr('system.display_switch.text')
+    text = translate('system.display_switch.text')
     for size in SWITCH_TEXT_SIZES:
         fnt = ImageFont.truetype(str(TEXT_FONT), size)
         ascent, descent = fnt.getmetrics()

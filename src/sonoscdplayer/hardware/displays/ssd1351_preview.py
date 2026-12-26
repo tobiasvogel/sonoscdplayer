@@ -20,8 +20,8 @@ def overview_models():
                         duration_seconds=245)
     return (
         ('overview-stopped', replace(base, disc_phase='STOPPED')),
-        ('overview-playing', replace(base, view='playback', playback='playing')),
-        ('overview-paused', replace(base, view='playback', playback='paused')),
+        ('overview-playing', replace(base, screen='playback', playback='playing')),
+        ('overview-paused', replace(base, screen='playback', playback='paused')),
     )
 
 
@@ -38,7 +38,7 @@ def menu_screens():
                              intent='review_target'),
                   ScreenItem('back', 'Zurück', focused=focus == 5, intent='back'))
         yield (f'menu-{step}', SemanticScreen(
-            kind='menu', view='targets', heading='Lautsprecher',
+            kind='menu', screen_name='targets', heading='Lautsprecher',
             subheading='Ziele auswählen', items=items,
             status=f'{len(checked)} markiert', footer='Drehen / Drücken'))
 

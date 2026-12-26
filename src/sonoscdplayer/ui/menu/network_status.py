@@ -35,12 +35,12 @@ def parse_device_status(output):
     if not isinstance(output, str) or len(output) > 8192:
         return NetworkStatus()
     observed = {"ethernet": [], "wifi": []}
-    for raw in output.splitlines():
+    for output_line in output.splitlines():
         # Device names may contain escaped colons. Only TYPE/STATE are used.
         fields = []
         current = ""
         escaped = False
-        for char in raw:
+        for char in output_line:
             if escaped:
                 current += char
                 escaped = False

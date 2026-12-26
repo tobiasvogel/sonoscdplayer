@@ -118,10 +118,10 @@ class SemanticDisplayFrames:
             return self.last_frame or self.system_frame('start', language=menu.language)
         return self._remember(self.screen_to_frame.from_screen(screen))
 
-    def notice_frame(self, key, *, severity='info', params=None, language='de'):
+    def notice_frame(self, notice_key, *, severity='info', params=None, language='de'):
         from sonoscdplayer.ui.notices.notice import Notice
         from sonoscdplayer.ui.screens.semantic_screen import screen_from_notice
-        screen = screen_from_notice(Notice(key, severity=severity, params=params or {}),
+        screen = screen_from_notice(Notice(notice_key, severity=severity, params=params or {}),
                                     language=language)
         return self._remember(self.screen_to_frame.from_screen(screen))
 
@@ -163,10 +163,11 @@ class CharacterDisplayFrames(SemanticDisplayFrames):
         """The display-switch instruction as text (after a switch, at shutdown)."""
         from sonoscdplayer.ui.i18n import Translator
         from sonoscdplayer.ui.screens.semantic_screen import SemanticScreen
-        tr = Translator(language).tr
-        message = tr('system.display_switch.title') + '\n' + tr('system.display_switch.text')
+        translate = Translator(language).translate
+        message = (translate('system.display_switch.title') + '\n'
+                   + translate('system.display_switch.text'))
         return self.screen_to_frame.from_screen(
-            SemanticScreen('notice', message=message, severity='info', view='system'),
+            SemanticScreen('notice', message=message, severity='info', screen_name='system'),
             elapsed=0)
 
 

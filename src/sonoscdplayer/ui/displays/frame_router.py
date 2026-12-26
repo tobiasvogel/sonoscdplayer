@@ -25,14 +25,14 @@ def drive_notice_screen(state, *, language='de'):
         if type(retry) is not int or retry < 0:
             retry = None
         if power.get('idle_wake_retries_exhausted') is True:
-            key, params = 'status.drive_wake_exhausted', {}
+            notice_key, params = 'status.drive_wake_exhausted', {}
         elif retry is None:
-            key, params = 'status.drive_wake_fault', {}
+            notice_key, params = 'status.drive_wake_fault', {}
         elif retry > 0:
-            key, params = 'status.drive_wake_retry', {'seconds': retry}
+            notice_key, params = 'status.drive_wake_retry', {'seconds': retry}
         else:
-            key, params = 'status.drive_wake_retry_ready', {}
-        return screen_from_notice(Notice(key, severity='error', params=params),
+            notice_key, params = 'status.drive_wake_retry_ready', {}
+        return screen_from_notice(Notice(notice_key, severity='error', params=params),
                                   language=language)
     if power.get('idle_waking') is True:
         return screen_from_notice(Notice('status.drive_waking'), language=language)
@@ -67,18 +67,18 @@ class DisplayFrameRouter:
 
     # 'semantic': any display drawn from semantic screens; its bridge
     # (from_screen/from_player_status) is passed as st_bridge.
-    TARGETS = ('ssd1327', 'st7735s', 'semantic')
+    FRAME_PIPELINES = ('ssd1327', 'st7735s', 'semantic')
 
-    def __init__(self, target='ssd1327', *, oled_frame=None, st_bridge=None):
-        if target not in self.TARGETS:
-            raise ValueError('display frame target is not supported: ' + str(target))
-        self.target = target
+    def __init__(self, frame_pipeline='ssd1327', *, oled_frame=None, st_bridge=None):
+        if frame_pipeline not in self.FRAME_PIPELINES:
+            raise ValueError('display frame target is not supported: ' + str(frame_pipeline))
+        self.frame_pipeline = frame_pipeline
         self._oled_frame = oled_frame
         self._st_bridge = st_bridge
 
     def system_frame(self, name, *, language='de', elapsed=0):
         """Explicit offline-only start/shutdown preview, not a service action."""
-        if self.target == 'ssd1327':
+        if self.frame_pipeline == 'ssd1327':
             raise ValueError('system preview is only available for semantic displays')
         if self._st_bridge is None:
             from sonoscdplayer.ui.displays.st7735s_bridge import ST7735SFrameBridge
@@ -97,7 +97,7 @@ class DisplayFrameRouter:
         """
         if menu is not None and now is None:
             raise ValueError('now is required when rendering a menu')
-        if self.target == 'ssd1327':
+        if self.frame_pipeline == 'ssd1327':
             if self._oled_frame is None:
                 from sonoscdplayer.ui.display_service import selected_status_frame
                 self._oled_frame = selected_status_frame
@@ -118,10 +118,10 @@ class DisplayFrameRouter:
             screen = menu.semantic_screen(now=now)
             if screen is None and not getattr(menu, 'power_menu', False) and not isinstance(
                     getattr(menu, 'shutdown_screen', None), str):
-                snapshot_fn = getattr(menu, 'netsetup_snapshot', None)
-                if callable(snapshot_fn):
+                read_netsetup_snapshot = getattr(menu, 'netsetup_snapshot', None)
+                if callable(read_netsetup_snapshot):
                     from sonoscdplayer.ui.displays.special_screens import wifi_setup_screen
-                    snapshot = snapshot_fn()
+                    snapshot = read_netsetup_snapshot()
                     screen = wifi_setup_screen(snapshot, language=language)
                     if screen is None:
                         # The same WifiEntryController owns focus and text input.

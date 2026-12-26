@@ -600,7 +600,7 @@ class PlaybackProgressTests(unittest.TestCase):
         snap={'schema_version':1,'player':{'mode':'PLAYING','track':1,'track_count':9},
               'sonos':{'owned':True},'progress':{'elapsed_seconds':25,'duration_seconds':200}}
         model=project_status(snap)
-        self.assertEqual(model.view,'playback')
+        self.assertEqual(model.screen,'playback')
         self.assertEqual(model.playback,'playing')
         self.assertEqual((model.elapsed_seconds,model.duration_seconds),(25,200))
         paused=project_status({**snap,'player':{**snap['player'],'mode':'PAUSED'}})
@@ -609,7 +609,7 @@ class PlaybackProgressTests(unittest.TestCase):
         no_owner=project_status({**snap,'sonos':{'owned':False}})
         self.assertIsNone(no_owner.elapsed_seconds)
         stopped=project_status({**snap,'player':{**snap['player'],'mode':'STOPPED'}})
-        self.assertEqual(stopped.view,'idle')
+        self.assertEqual(stopped.screen,'idle')
         self.assertIsNone(stopped.elapsed_seconds)
 
     def test_render_progress_and_paused_have_distinct_frames(self):
@@ -630,12 +630,12 @@ class PlaybackProgressTests(unittest.TestCase):
             ('ERROR',1,9,'idle','ERROR'),
             ('NO_DISC',None,0,'idle','NO_DISC'),
         )
-        for mode,track,count,view,phase in snapshots:
+        for mode,track,count,screen,phase in snapshots:
             with self.subTest(mode=mode):
                 snap={'schema_version':1,'player':{'mode':mode,'track':track,
                                                   'track_count':count}}
                 model=project_status(snap)
-                self.assertEqual(model.view,view)
+                self.assertEqual(model.screen,screen)
                 self.assertEqual(model.disc_phase,phase)
                 frame=Renderer(language='de').render(model)
                 self.assertEqual(frame.size,(128,128))

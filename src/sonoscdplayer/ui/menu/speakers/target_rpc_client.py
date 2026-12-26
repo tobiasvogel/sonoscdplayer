@@ -11,7 +11,7 @@ from sonoscdplayer.system import config_paths
 DEFAULT_SOCKET = config_paths.PLAYER_CONTROL_SOCKET
 
 
-def submit_target(uid, *, members=None, socket_path=DEFAULT_SOCKET, timeout=60.0):
+def submit_playback_target(uid, *, members=None, socket_path=DEFAULT_SOCKET, timeout=60.0):
     """Send the speaker selection to the player service; True if it accepted.
 
     During playback a new coordinator restarts the track there, which can
@@ -23,11 +23,11 @@ def submit_target(uid, *, members=None, socket_path=DEFAULT_SOCKET, timeout=60.0
     """
     if not isinstance(uid, str) or not uid or len(uid)>128:
         raise ValueError('invalid target')
-    request_data = {'command':'set-target','uid':uid}
+    playback_target_request = {'command':'set-target','uid':uid}
     if members is not None:
         from sonoscdplayer.sonos.groups import normalize_members
-        request_data['members'] = sorted(normalize_members(uid, members))
-    request = json.dumps(request_data,separators=(',',':'))+'\n'
+        playback_target_request['members'] = sorted(normalize_members(uid, members))
+    request = json.dumps(playback_target_request,separators=(',',':'))+'\n'
     with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as sock:
         sock.settimeout(timeout)
         sock.connect(str(socket_path))
@@ -70,7 +70,7 @@ def loggable(reason):
     return _UID.sub('<speaker>', str(reason))
 
 
-def read_target(*, socket_path=DEFAULT_SOCKET, timeout=2.0):
+def read_playback_target(*, socket_path=DEFAULT_SOCKET, timeout=2.0):
     """UIDs of the player's current (possibly restored) selection; read-only."""
     with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as sock:
         sock.settimeout(timeout)

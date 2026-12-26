@@ -37,7 +37,7 @@ ABOUT_DISPLAY_ROWS = 6
 # empty or failed result is retried in the background. "Find speakers" in the
 # settings menu forces a new discovery.
 EMPTY_SCAN_RETRY_SECONDS = 30.0
-CURRENT_TARGET_RETRY_SECONDS = 5.0
+CURRENT_PLAYBACK_TARGET_RETRY_SECONDS = 5.0
 # A power-off requested by the button service is not acknowledged to the UI;
 # if the system is still running after this long, show the normal UI again.
 LONG_PRESS_SCREEN_SECONDS = 90.0
@@ -53,7 +53,7 @@ class InteractiveMenu:
     the player go through the given callbacks (``target_rpc``,
     ``power_action``, ``disc_reset``, ...).
     """
-    def __init__(self, *, discover=discover_targets, refresh_seconds=15.0, language='de', target_rpc=None, group_target_rpc=None, power_action=None, network_reader=read_network_status, current_target=None, on_language_change=None, network_setup=None, text_extra_characters=DEFAULT_EXTRA_CHARACTERS, disc_reset=None, use_antialiasing=False, standby_action=None, about_reader=None):
+    def __init__(self, *, discover=discover_targets, refresh_seconds=15.0, language='de', submit_playback_target=None, submit_group_playback_target=None, power_action=None, read_network_status=read_network_status, read_current_playback_target=None, on_language_change=None, network_setup=None, text_extra_characters=DEFAULT_EXTRA_CHARACTERS, disc_reset=None, use_antialiasing=False, standby_action=None, read_about_facts=None):
         self.use_antialiasing = use_antialiasing
         self.state = MultiSelection()
         self.language = Translator(language).language
@@ -68,17 +68,17 @@ class InteractiveMenu:
         self._lock = threading.Lock()
         self._worker = None
         self.renderer = MultiRenderer(language=self.language, use_antialiasing=self.use_antialiasing)
-        self._target_rpc = target_rpc
-        self._group_target_rpc = group_target_rpc
+        self._submit_playback_target = submit_playback_target
+        self._submit_group_playback_target = submit_group_playback_target
         # disc_reset() -> True: forget the inserted CD's metadata;
         # runs on a worker thread, never on the display loop.
         self._disc_reset = disc_reset
         self._disc_reset_busy = False
         self._disc_reset_result = None
-        self._target_pending = False
-        self._target_result = None
-        self._target_generation = 0
-        self._target_worker = None
+        self._is_playback_target_pending = False
+        self._playback_target_result = None
+        self._playback_target_generation = 0
+        self._playback_target_worker = None
         self._pending_selection = None
         # Power menu: only available when a power_action(action) -> bool callable
         # is injected (fail closed). It runs on a worker thread, never on the display loop.
@@ -101,7 +101,7 @@ class InteractiveMenu:
         self._discovery_started = False
         self._scan_requested = False
         # Player's remembered selection (e.g. after a restart) -> checkmarks.
-        self._current_target = current_target
+        self._read_current_playback_target = read_current_playback_target
         # Called with the new language code after a confirmed menu choice.
         self._on_language_change = on_language_change
         # WLAN setup through the hotspot; None = not available here.
@@ -115,9 +115,9 @@ class InteractiveMenu:
         self.player_mode = None   # updated by the OLED loop from the player status
         self._play_pending = False        # PLAY pressed, no answer yet
         self._rejection_seq = None        # last PLAY rejection already seen
-        self._target_rev = None           # player's selection version already seen
+        self._playback_target_revision = None           # player's selection version already seen
         self._selection_reload = False    # re-read the selection, it changed elsewhere
-        self._current_loaded = current_target is None
+        self._current_loaded = read_current_playback_target is None
         self._current_worker = None
         self._current_result = None
         self._next_current_try = 0.0
@@ -130,9 +130,9 @@ class InteractiveMenu:
         self.menu_focus = 0
         self._targets_return = 'closed'
         self._navigation_renderer = NavigationRenderer(use_antialiasing=self.use_antialiasing)
-        self._network_reader = network_reader
+        self._read_network_status = read_network_status
         # Settings > About: support details, read in the background.
-        self._about_reader = about_reader
+        self._read_about_facts = read_about_facts
         self.about_facts = None
         self.about_page = 0
         self._about_pending = None
@@ -155,7 +155,7 @@ class InteractiveMenu:
         self._next_network_refresh = now + 15.0
         def work():
             try:
-                snapshot = self._network_reader()
+                snapshot = self._read_network_status()
                 if not isinstance(snapshot, NetworkStatus):
                     snapshot = NetworkStatus()
             except Exception:
@@ -176,16 +176,16 @@ class InteractiveMenu:
         if self._about_worker is not None and self._about_worker.is_alive():
             return
         self._next_about_refresh = now + ABOUT_REFRESH_SECONDS
-        reader = self._about_reader
+        read_about_facts = self._read_about_facts
 
         def work():
             try:
-                if reader is None:
+                if read_about_facts is None:
                     from sonoscdplayer.system import support_info
                     # No internet check here: it would make the page wait.
                     facts = support_info.collect(internet=False)
                 else:
-                    facts = reader()
+                    facts = read_about_facts()
             except Exception:
                 facts = None
             with self._lock:
@@ -313,11 +313,11 @@ class InteractiveMenu:
 
         def work():
             try:
-                ok = self._disc_reset() is True
+                was_successful = self._disc_reset() is True
             except Exception:
-                ok = False
+                was_successful = False
             with self._lock:
-                self._disc_reset_result = ok
+                self._disc_reset_result = was_successful
         threading.Thread(target=work, name='ui-disc-reset', daemon=True).start()
 
     def searching(self):
@@ -436,8 +436,8 @@ class InteractiveMenu:
                                      duration_seconds=play_feedback.REQUEST_SECONDS), now)
             return True
         self._play_pending = False
-        key = 'play.no_target' if event == 'no_target' else 'play.blocked'
-        self._show_notice(Notice(key, severity='warning', priority=45,
+        notice_key = 'play.no_target' if event == 'no_target' else 'play.blocked'
+        self._show_notice(Notice(notice_key, severity='warning', priority=45,
                                  duration_seconds=play_feedback.REJECTION_SECONDS), now)
         return True
 
@@ -456,15 +456,15 @@ class InteractiveMenu:
                 changed = True
         rev = state.get('target_rev') if isinstance(state, dict) else None
         if isinstance(rev, int):
-            if (self._target_rev is not None and rev != self._target_rev
-                    and self._current_target is not None):
+            if (self._playback_target_revision is not None and rev != self._playback_target_revision
+                    and self._read_current_playback_target is not None):
                 # The selection changed (e.g. in the Sonos app): read it again
                 # and search, so the list shows the new groups.
                 self._selection_reload = True
                 self._current_loaded = False
                 self._next_current_try = 0.0
                 self._start_discovery(now)
-            self._target_rev = rev
+            self._playback_target_revision = rev
         rejection = state.get('last_rejection') if isinstance(state, dict) else None
         seq = rejection.get('seq') if isinstance(rejection, dict) else None
         if seq is None:
@@ -511,11 +511,11 @@ class InteractiveMenu:
             self._show_shutdown_screen('reboot' if choice == 'reboot' else 'transition')
             def work():
                 try:
-                    ok = self._power_action(choice) is True
+                    was_successful = self._power_action(choice) is True
                 except Exception:
-                    ok = False
+                    was_successful = False
                 with self._lock:
-                    self._power_result = ok
+                    self._power_result = was_successful
             threading.Thread(target=work, name='ui-power-action', daemon=True).start()
         else:
             return False
@@ -576,9 +576,9 @@ class InteractiveMenu:
         self._worker = threading.Thread(target=work, name='ui-discovery', daemon=True)
         self._worker.start()
 
-    def _send_target(self):
+    def _send_playback_target(self):
         """Off-display worker, one request only, no UID in logs or UI state."""
-        if self._target_pending:
+        if self._is_playback_target_pending:
             return
         try:
             if self.state.topology.error:
@@ -587,22 +587,22 @@ class InteractiveMenu:
         except (ValueError, TypeError):
             self.state = replace(self.state, notice='status.target_rejected')
             return
-        if (intent.members and self._group_target_rpc is None) or (
-                not intent.members and self._target_rpc is None):
+        if (intent.members and self._submit_group_playback_target is None) or (
+                not intent.members and self._submit_playback_target is None):
             # In the safe read-only OLED mode, no player target RPC is enabled.
             # This is not evidence of an invalid speaker selection.
             self.state = replace(self.state, notice='status.target_unavailable')
             return
-        self._target_pending = True
-        self._target_generation += 1
-        generation = self._target_generation
+        self._is_playback_target_pending = True
+        self._playback_target_generation += 1
+        playback_target_generation = self._playback_target_generation
         self._pending_selection = self.state.draft
         uid = intent.coordinator
         members = intent.members
         def work():
             try:
-                acknowledged = (self._group_target_rpc(uid, members) if members
-                                else self._target_rpc(uid))
+                acknowledged = (self._submit_group_playback_target(uid, members) if members
+                                else self._submit_playback_target(uid))
                 if acknowledged is not True:
                     raise RuntimeError('target was not acknowledged')
                 result = 'status.target_accepted'
@@ -610,10 +610,11 @@ class InteractiveMenu:
                 result = rejection_notice(exc)
                 print(f'[ui] speaker selection rejected: {loggable(exc)}', flush=True)
             with self._lock:
-                self._target_result = (generation, result)
+                self._playback_target_result = (playback_target_generation, result)
         self.state = replace(self.state, notice='status.target_pending')
-        self._target_worker = threading.Thread(target=work, name='ui-target-selection',daemon=True)
-        self._target_worker.start()
+        self._playback_target_worker = threading.Thread(target=work, name='ui-target-selection',
+                                                        daemon=True)
+        self._playback_target_worker.start()
 
     def poll(self, now=None):
         """Accept one completed discovery and periodically refresh while open."""
@@ -676,13 +677,13 @@ class InteractiveMenu:
                                         duration_seconds=SCAN_RESULT_SECONDS)
                     self.connect_notices.clear(now=now)
                     self._show_notice(notice, now)
-        changed = self._poll_current_target(now) or changed
+        changed = self._poll_current_playback_target(now) or changed
         changed = self._poll_network_setup() or changed
         with self._lock:
-            result = self._target_result
-            self._target_result = None
-        if result is not None and result[0] == self._target_generation:
-            self._target_pending = False
+            result = self._playback_target_result
+            self._playback_target_result = None
+        if result is not None and result[0] == self._playback_target_generation:
+            self._is_playback_target_pending = False
             if result[1] == 'status.target_accepted' and self._pending_selection is not None:
                 # Only the player ACK commits the new local applied target.
                 self.state = replace(self.state, applied=self._pending_selection,
@@ -731,7 +732,7 @@ class InteractiveMenu:
             self.active = True
         return changed
 
-    def _poll_current_target(self, now):
+    def _poll_current_playback_target(self, now):
         """Ask the player once (retry every few s) which speakers it has selected."""
         if self._current_loaded:
             return False
@@ -742,7 +743,7 @@ class InteractiveMenu:
             if isinstance(result, frozenset):
                 self._current_loaded = True
                 reload, self._selection_reload = self._selection_reload, False
-                editing = self.state.draft != self.state.applied or self._target_pending
+                editing = self.state.draft != self.state.applied or self._is_playback_target_pending
                 if reload and not editing:
                     # Changed elsewhere (Sonos app): show the player's selection.
                     if result != self.state.applied:
@@ -751,22 +752,22 @@ class InteractiveMenu:
                     return False
                 # Never overwrite a selection the user has started or confirmed here.
                 if (result and not self.state.applied and not self.state.draft
-                        and not self._target_pending):
+                        and not self._is_playback_target_pending):
                     self.state = replace(self.state, applied=result, draft=result)
                     return True
                 return False
-            self._next_current_try = now + CURRENT_TARGET_RETRY_SECONDS
+            self._next_current_try = now + CURRENT_PLAYBACK_TARGET_RETRY_SECONDS
         if (self._current_worker is None or not self._current_worker.is_alive()) \
                 and now >= self._next_current_try:
-            reader = self._current_target
+            read_current_playback_target = self._read_current_playback_target
             def work():
                 try:
-                    value = frozenset(reader())
+                    value = frozenset(read_current_playback_target())
                 except Exception:
                     value = False
                 with self._lock:
                     self._current_result = value
-            self._next_current_try = now + CURRENT_TARGET_RETRY_SECONDS
+            self._next_current_try = now + CURRENT_PLAYBACK_TARGET_RETRY_SECONDS
             self._current_worker = threading.Thread(target=work, name='ui-current-target', daemon=True)
             self._current_worker.start()
         return False
@@ -861,7 +862,7 @@ class InteractiveMenu:
             return True
         if not self.active:
             return False
-        if self._target_pending and self.section == 'targets':
+        if self._is_playback_target_pending and self.section == 'targets':
             return False
         if self.language_picker:
             if (name, event) == ('encoder','right'):
@@ -893,7 +894,7 @@ class InteractiveMenu:
             return False
         self.state = self.state.action(action)
         if action == 'confirm' and self.state.notice == 'status.apply_requested':
-            self._send_target()
+            self._send_playback_target()
         if self.state.notice == 'menu.back':
             if self._targets_return == 'main':
                 self.section = 'main'
@@ -951,7 +952,7 @@ class InteractiveMenu:
                                                     searching=self.searching())
             # Speaker feedback: the OLED keeps the list and shows it in the
             # status line; small displays show it instead of the list.
-            if self._target_pending:
+            if self._is_playback_target_pending:
                 return views.with_feedback(screen, Notice('status.target_pending'),
                                            language=self.language)
             if self.state.notice and self.state.notice != 'menu.back':

@@ -10,8 +10,8 @@ from sonoscdplayer.sonos.groups import visible_members
 from sonoscdplayer.ui.i18n import Translator
 
 @dataclass(frozen=True)
-class Target:
-    """One speaker in the menu: UID key, name and its current group."""
+class SpeakerChoice:
+    """One speaker that can be chosen in the menu: UID key, name and its current group."""
     key: str
     label: str
     members: tuple[str, ...]
@@ -20,12 +20,12 @@ class Target:
 @dataclass(frozen=True)
 class Topology:
     """Speakers found by a search, or the error of the search."""
-    targets: tuple[Target, ...]
+    targets: tuple[SpeakerChoice, ...]
     error: str | None = None
 
     def keys(self):
         """UIDs of all listed speakers."""
-        return frozenset(target.key for target in self.targets)
+        return frozenset(speaker_choice.key for speaker_choice in self.targets)
 
 
 def from_devices(devices, *, language='de'):
@@ -35,7 +35,7 @@ def from_devices(devices, *, language='de'):
     speakers into a synthetic "+N" entry. Nor does an individual checkbox
     authorize independent transport commands to a grouped member.
     """
-    unnamed=Translator(language).tr('label.unnamed_speaker')
+    unnamed=Translator(language).translate('label.unnamed_speaker')
     entries = {}
     errors = 0
     for device in devices or ():
@@ -49,36 +49,39 @@ def from_devices(devices, *, language='de'):
             coordinator_uid = coordinator.uid
             if not isinstance(coordinator_uid, str) or not coordinator_uid or not members:
                 raise ValueError('invalid coordinator')
-            info = []
+            group_members = []
             for member in members:
                 member_uid, member_name = member.uid, member.player_name
                 if not isinstance(member_uid, str) or not member_uid or not isinstance(member_name, str):
                     raise ValueError('invalid group member')
-                info.append((member_uid, member_name.strip() or unnamed))
-            if uid not in {member_uid for member_uid, _ in info} or coordinator_uid not in {member_uid for member_uid, _ in info}:
+                group_members.append((member_uid, member_name.strip() or unnamed))
+            if uid not in {member_uid for member_uid, _ in group_members} or coordinator_uid not in {member_uid for member_uid, _ in group_members}:
                 raise ValueError('inconsistent group')
-            info.sort(key=lambda item: (item[1].casefold(), item[0]))
+            group_members.sort(key=lambda item: (item[1].casefold(), item[0]))
             label = name.strip() or unnamed
-            target = Target(uid, label, tuple(member_uid for member_uid, _ in info),
-                            tuple(member_name for _, member_name in info))
-            if uid in entries and entries[uid] != target:
+            speaker_choice = SpeakerChoice(
+                uid, label, tuple(member_uid for member_uid, _ in group_members),
+                tuple(member_name for _, member_name in group_members))
+            if uid in entries and entries[uid] != speaker_choice:
                 return Topology((), 'TopologyChanged')
-            entries[uid] = target
+            entries[uid] = speaker_choice
         except (AttributeError, ValueError, TypeError, OSError):
             errors += 1
-    targets = tuple(sorted(entries.values(), key=lambda t: (t.label.casefold(), t.key)))
+    targets = tuple(sorted(entries.values(),
+                           key=lambda speaker_choice: (speaker_choice.label.casefold(),
+                                                       speaker_choice.key)))
     return Topology(targets, 'IncompleteTopology' if errors else None)
 
 
-def discover_targets(*,timeout=3,discover_fn=None,language='de'):
+def discover_targets(*,timeout=3,discover_function=None,language='de'):
     """Search the network and return the speakers as Topology."""
     if not 0 < timeout <= 10:
         raise ValueError('timeout must be > 0 and <= 10')
-    if discover_fn is None:
+    if discover_function is None:
         from soco import discover
-        discover_fn=discover
+        discover_function=discover
     try:
-        return from_devices(discover_fn(timeout=timeout),language=language)
+        return from_devices(discover_function(timeout=timeout),language=language)
     except Exception as exc:
         return Topology((),type(exc).__name__)
 
@@ -107,24 +110,26 @@ class MultiSelection:
             raise ValueError('unknown action')
         if action=='back':
             return replace(self,draft=self.applied,notice='')
-        n=len(self.topology.targets)
+        speaker_count=len(self.topology.targets)
         if action in ('next','previous'):
-            return replace(self,focus=max(0,min(n+1,self.focus+(1 if action=='next' else -1))),
+            step = 1 if action=='next' else -1
+            return replace(self,focus=max(0,min(speaker_count+1,self.focus+step)),
                            notice='')
         # Back follows Apply. Also accept the old n+2 focus in callers
         # already holding a pre-navigation state; never expose Language here.
-        if self.focus>=n+1:
+        if self.focus>=speaker_count+1:
             return replace(self,draft=self.applied,notice='menu.back')
-        if self.focus==n:
+        if self.focus==speaker_count:
             if self.topology.error or not self.draft:
                 return replace(self,notice='status.invalid_selection')
             return replace(self,notice='status.apply_requested')
-        if not self.topology.error and 0<=self.focus<n:
-            key=self.topology.targets[self.focus].key
-            draft=self.draft ^ {key}
+        if not self.topology.error and 0<=self.focus<speaker_count:
+            speaker_uid=self.topology.targets[self.focus].key
+            draft=self.draft ^ {speaker_uid}
             return replace(self,draft=frozenset(draft),notice='')
         return self
 
     def selections(self):
         """Names of the checked speakers, in menu order."""
-        return tuple(t.label for t in self.topology.targets if t.key in self.draft)
+        return tuple(speaker_choice.label for speaker_choice in self.topology.targets
+                     if speaker_choice.key in self.draft)

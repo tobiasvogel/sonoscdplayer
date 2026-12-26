@@ -44,7 +44,7 @@ def example_screens(language, cover_path):
     from sonoscdplayer.ui.screens.semantic_screen import ScreenItem, SemanticScreen
     from sonoscdplayer.ui.screens.semantic_views import (navigation_screen, power_menu_screen,
                                                          volume_screen)
-    tr = Translator(language).tr
+    translate = Translator(language).translate
 
     def player(state):
         items = [ScreenItem('album', 'album', value='Example Album'),
@@ -60,21 +60,21 @@ def example_screens(language, cover_path):
         return SemanticScreen('playback', items=tuple(items))
 
     speakers = SemanticScreen(
-        'menu', view='targets', heading=tr('menu.targets'),
-        subheading=tr('status.targets', selected=2, total=3), footer=tr('footer.mark'),
+        'menu', screen_name='targets', heading=translate('menu.targets'),
+        subheading=translate('status.targets', selected=2, total=3), footer=translate('footer.mark'),
         items=(ScreenItem('living', 'Living Room', selected=True, intent='toggle_target'),
                ScreenItem('kitchen', 'Kitchen', selected=True, focused=True,
                           intent='toggle_target'),
                ScreenItem('office', 'Office', intent='toggle_target'),
-               ScreenItem('menu.review', tr('menu.review'), intent='review_target'),
-               ScreenItem('menu.back', tr('menu.back'), intent='back')))
+               ScreenItem('menu.review', translate('menu.review'), intent='review_target'),
+               ScreenItem('menu.back', translate('menu.back'), intent='back')))
     return [player('playing'), player('paused'), player('stopped'),
             navigation_screen('main', 0, language=language), speakers,
             power_menu_screen(1, language=language), volume_screen(35, language=language),
-            SemanticScreen('notice', heading=tr('menu.targets'),
-                           message=tr('status.target_accepted'), severity='success'),
-            SemanticScreen('notice', message=tr('status.scan_none'), severity='warning',
-                           footer=tr('notice.dismiss_hint'))]
+            SemanticScreen('notice', heading=translate('menu.targets'),
+                           message=translate('status.target_accepted'), severity='success'),
+            SemanticScreen('notice', message=translate('status.scan_none'), severity='warning',
+                           footer=translate('notice.dismiss_hint'))]
 
 
 def page(language='en', theme=None):

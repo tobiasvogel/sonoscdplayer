@@ -144,9 +144,9 @@ def save_snapshot(frame, path, *, dark=False):
     path = Path(path)
     temporary = path.with_name(path.name + '.tmp')
     try:
-        info = PngInfo()
-        info.add_text('standby', 'yes' if dark else 'no')
-        frame_to_image(frame).save(temporary, format='PNG', pnginfo=info)
+        png_metadata = PngInfo()
+        png_metadata.add_text('standby', 'yes' if dark else 'no')
+        frame_to_image(frame).save(temporary, format='PNG', pnginfo=png_metadata)
         os.replace(temporary, path)
     except (OSError, ValueError) as exc:
         print(json.dumps({'snapshot': 'failed', 'error': type(exc).__name__}), flush=True)
@@ -171,9 +171,9 @@ def display_must_stay_on(menu):
 def load_splash(path, *, color=False):
     """The start screen image as display frame, or None if it cannot be read."""
     try:
-        with Image.open(path) as im:
-            im.load()
-            return image_to_frame(im, color=color)
+        with Image.open(path) as splash_image:
+            splash_image.load()
+            return image_to_frame(splash_image, color=color)
     except (FileNotFoundError, OSError, ValueError):
         return None
 
@@ -238,11 +238,11 @@ def drive_fault_details(state):
     return retry, power.get('idle_wake_retries_exhausted') is True
 
 
-def notice_frame(key, *, severity='info', params=None, language='de', color=False, use_antialiasing=False):
+def notice_frame(notice_key, *, severity='info', params=None, language='de', color=False, use_antialiasing=False):
     """One Modern Hi-Fi rendering pipeline for transient and persistent notices."""
     from sonoscdplayer.ui.notices.notice import Notice
     from sonoscdplayer.ui.notices.render import NoticeRenderer
-    notice = Notice(key, severity=severity, params=params or {})
+    notice = Notice(notice_key, severity=severity, params=params or {})
     return image_to_frame(NoticeRenderer(use_antialiasing=use_antialiasing).render(
         notice, language=language, grayscale=not color), color=color)
 
@@ -428,62 +428,62 @@ def wait_for_player_ready(status_request, socket_path, *, max_wait_seconds=30.0,
 
 def main(argv=None):
     """Command line of the display service (sonoscdplayer-oled.service)."""
-    p=argparse.ArgumentParser(description='Configured OLED status and menu service')
-    p.add_argument('--gpio',action='store_true')
+    parser=argparse.ArgumentParser(description='Configured OLED status and menu service')
+    parser.add_argument('--gpio',action='store_true')
     from sonoscdplayer.system.state_files import default_state_dir
-    p.add_argument('--state-dir',type=Path,default=default_state_dir(),
-                   help='where the language chosen in the menu is remembered '
+    parser.add_argument('--state-dir',type=Path,default=default_state_dir(),
+                        help='where the language chosen in the menu is remembered '
                         '(default: $STATE_DIRECTORY or /var/lib/sonoscdplayer)')
-    p.add_argument('--ui-config',type=Path,default=None,
-                   help='read-only UI TOML (default: ui.toml in the standard config directory; '
+    parser.add_argument('--ui-config',type=Path,default=None,
+                        help='read-only UI TOML (default: ui.toml in the standard config directory; '
                         'built-in defaults if absent)')
-    p.add_argument('--cover',choices=('auto','on','off'),default=None,
-                   help='Modern Hi-Fi cover layout: auto (off for 128x128), on, off')
-    p.add_argument('--ui-modern',action='store_true',
-                   help='compatibility flag: runtime rendering is always Modern Hi-Fi')
-    p.add_argument('--execute',action='store_true')
-    p.add_argument('--ui-target-rpc',action='store_true',
-                   help='experimental: explicitly enable set-target on menu confirmation')
-    p.add_argument('--ui-network-setup',action='store_true',
-                   help='CONNECT 10 s / network menu start the WLAN setup hotspot; '
+    parser.add_argument('--cover',choices=('auto','on','off'),default=None,
+                        help='Modern Hi-Fi cover layout: auto (off for 128x128), on, off')
+    parser.add_argument('--ui-modern',action='store_true',
+                        help='compatibility flag: runtime rendering is always Modern Hi-Fi')
+    parser.add_argument('--execute',action='store_true')
+    parser.add_argument('--ui-target-rpc',action='store_true',
+                        help='experimental: explicitly enable set-target on menu confirmation')
+    parser.add_argument('--ui-network-setup',action='store_true',
+                        help='CONNECT 10 s / network menu start the WLAN setup hotspot; '
                         'needs the polkit rule from docs/NETWORK_SETUP.md')
-    p.add_argument('--ui-power-actions',action='store_true',
-                   help='enable the power menu (power off / restart); needs the polkit rule from docs/POWER_BUTTON.md')
-    p.add_argument('--ui-events-socket',default=None,
-                   help='private encoder event socket; requires --ui-modern')
-    p.add_argument('--socket',default=DEFAULT_SOCKET)
-    p.add_argument('--snapshot',default=None,
-                   help='PNG written on SIGUSR1 (default: display.png next to --socket)')
-    p.add_argument('--splash',default=str(DEFAULT_LOGO))
-    p.add_argument('--adopt-boot-splash',action='store_true',default=None,help='Adopt firmware-initialized OLED without reset; requires verified firmware splash')
-    p.add_argument('--preserve-display-on-exit',action='store_true',default=None,
-                   help='On renderer exit, release SPI/GPIO without DISPLAY OFF; '
+    parser.add_argument('--ui-power-actions',action='store_true',
+                        help='enable the power menu (power off / restart); needs the polkit rule from docs/POWER_BUTTON.md')
+    parser.add_argument('--ui-events-socket',default=None,
+                        help='private encoder event socket; requires --ui-modern')
+    parser.add_argument('--socket',default=DEFAULT_SOCKET)
+    parser.add_argument('--snapshot',default=None,
+                        help='PNG written on SIGUSR1 (default: display.png next to --socket)')
+    parser.add_argument('--splash',default=str(DEFAULT_LOGO))
+    parser.add_argument('--adopt-boot-splash',action='store_true',default=None,help='Adopt firmware-initialized OLED without reset; requires verified firmware splash')
+    parser.add_argument('--preserve-display-on-exit',action='store_true',default=None,
+                        help='On renderer exit, release SPI/GPIO without DISPLAY OFF; '
                         'requires an explicitly coordinated display handover')
-    p.add_argument('--splash-seconds',type=float,default=None,help='fixed splash duration; default waits for a valid player status')
-    p.add_argument('--splash-ready-timeout',type=float,default=30.0,help='Maximum wait for player status, then show SERVICE OFFLINE')
-    p.add_argument('--seconds',type=float,default=30)
-    p.add_argument('--refresh-ms',type=int,default=500)
-    p.add_argument('--offline-grace-seconds',type=float,default=4.0)
-    p.add_argument('--display-config',type=Path,default=None,
-                   help='TOML with optional [display] SPI/DC/RESET pins '
+    parser.add_argument('--splash-seconds',type=float,default=None,help='fixed splash duration; default waits for a valid player status')
+    parser.add_argument('--splash-ready-timeout',type=float,default=30.0,help='Maximum wait for player status, then show SERVICE OFFLINE')
+    parser.add_argument('--seconds',type=float,default=30)
+    parser.add_argument('--refresh-ms',type=int,default=500)
+    parser.add_argument('--offline-grace-seconds',type=float,default=4.0)
+    parser.add_argument('--display-config',type=Path,default=None,
+                        help='TOML with optional [display] SPI/DC/RESET pins '
                         '(default: player.toml in the standard config directory)')
-    p.add_argument('--spi-hz',type=int,default=None)
-    p.add_argument('--contrast',type=int,default=None)
-    p.add_argument('--oled-recover-on-error',action='store_true',default=None,
-                   help='opt-in: one full reinitialization after a reported SPI OSError')
-    p.add_argument('--ambient-auto',action='store_true',default=None,help='Enable independent APDS9306 OLED contrast control')
-    p.add_argument('--ambient-socket',default='/run/apds9306.sock')
-    p.add_argument('--ambient-timeout-ms',type=int,default=150)
-    p.add_argument('--ambient-poll-ms',type=int,default=1000)
-    p.add_argument('--ambient-stale-ms',type=int,default=5000)
-    p.add_argument('--ambient-smoothing-ms',type=int,default=2000)
-    p.add_argument('--ambient-fallback-contrast',type=int,default=128)
-    args=p.parse_args(argv)
+    parser.add_argument('--spi-hz',type=int,default=None)
+    parser.add_argument('--contrast',type=int,default=None)
+    parser.add_argument('--oled-recover-on-error',action='store_true',default=None,
+                        help='opt-in: one full reinitialization after a reported SPI OSError')
+    parser.add_argument('--ambient-auto',action='store_true',default=None,help='Enable independent APDS9306 OLED contrast control')
+    parser.add_argument('--ambient-socket',default='/run/apds9306.sock')
+    parser.add_argument('--ambient-timeout-ms',type=int,default=150)
+    parser.add_argument('--ambient-poll-ms',type=int,default=1000)
+    parser.add_argument('--ambient-stale-ms',type=int,default=5000)
+    parser.add_argument('--ambient-smoothing-ms',type=int,default=2000)
+    parser.add_argument('--ambient-fallback-contrast',type=int,default=128)
+    args=parser.parse_args(argv)
     from sonoscdplayer.ui.config import load_ui_config
     try:
         ui_config = load_ui_config(args.ui_config)
     except (ValueError, OSError) as exc:
-        p.error('invalid UI configuration: '+str(exc))
+        parser.error('invalid UI configuration: '+str(exc))
     from sonoscdplayer.ui.renderers import theme as themes
     # Every screen drawn from here on uses this theme (falls back to the default).
     themes.use(themes.load_theme(ui_config.theme))
@@ -496,7 +496,7 @@ def main(argv=None):
     ui_state = UiState(args.state_dir)
     # A language chosen in the menu (state file) wins over ui.toml.
     language = ui_state.language(available_languages()) or ui_config.language
-    if args.gpio != args.execute: p.error('--gpio and --execute must be given together')
+    if args.gpio != args.execute: parser.error('--gpio and --execute must be given together')
     try:
         display_path = args.display_config or config_paths.player_config()
         if args.display_config is None and not display_path.exists() and not args.execute:
@@ -506,8 +506,8 @@ def main(argv=None):
         from sonoscdplayer.system.gpio_settings import gpio_warnings_enabled
         gpio_warnings = gpio_warnings_enabled(display_path) if args.execute else False
     except (OSError, ValueError) as exc:
-        p.error(f'invalid display configuration: {exc}')
-    overrides = {key: value for key, value in dict(
+        parser.error(f'invalid display configuration: {exc}')
+    overrides = {setting_name: value for setting_name, value in dict(
         spi_hz=args.spi_hz, contrast=args.contrast, ambient_auto=args.ambient_auto,
         adopt_boot_splash=args.adopt_boot_splash,
         preserve_on_exit=args.preserve_display_on_exit,
@@ -515,7 +515,7 @@ def main(argv=None):
     try:
         display_pins = replace(display_pins, **overrides)
     except ValueError as exc:
-        p.error(str(exc))
+        parser.error(str(exc))
     backend = backend_for(display_pins.controller)
     args.spi_hz, args.contrast = display_pins.spi_hz, display_pins.contrast
     args.ambient_auto = display_pins.ambient_auto
@@ -553,31 +553,31 @@ def main(argv=None):
             return semantic_frames.status_frame(progress_clock.apply(state), menu=menu,
                                                 language=language)
 
-        def render_notice(key, *, severity='info', params=None, language='de'):
-            return semantic_frames.notice_frame(key, severity=severity, params=params,
+        def render_notice(notice_key, *, severity='info', params=None, language='de'):
+            return semantic_frames.notice_frame(notice_key, severity=severity, params=params,
                                                 language=language)
 
         def render_menu():
             return semantic_frames.menu_frame(menu)
         splash = semantic_start_frame(semantic_frames, args.splash, language, display_pins)
     if args.ui_target_rpc and not (args.ui_events_socket and args.ui_modern):
-        p.error('--ui-target-rpc requires --ui-modern and --ui-events-socket')
+        parser.error('--ui-target-rpc requires --ui-modern and --ui-events-socket')
     if args.ui_power_actions and not (args.ui_events_socket and args.ui_modern):
-        p.error('--ui-power-actions requires --ui-modern and --ui-events-socket')
+        parser.error('--ui-power-actions requires --ui-modern and --ui-events-socket')
     if args.ui_events_socket and not args.ui_modern:
-        p.error('--ui-events-socket requires --ui-modern')
+        parser.error('--ui-events-socket requires --ui-modern')
     try:
         ambient_config=OLEDAmbientConfig(socket_path=args.ambient_socket,
             timeout_ms=args.ambient_timeout_ms,poll_ms=args.ambient_poll_ms,
             stale_ms=args.ambient_stale_ms,smoothing_ms=args.ambient_smoothing_ms,
             fallback_contrast=args.ambient_fallback_contrast)
-    except ValueError as exc: p.error(str(exc))
+    except ValueError as exc: parser.error(str(exc))
     if ((args.splash_seconds is not None and (not math.isfinite(args.splash_seconds) or not 0 <= args.splash_seconds <= 30))
             or not math.isfinite(args.splash_ready_timeout) or not 0 < args.splash_ready_timeout <= 300
             or not math.isfinite(args.seconds) or args.seconds < 0 or args.seconds > 3600):
-        p.error('invalid duration')
-    if not 200 <= args.refresh_ms <= 10000: p.error('refresh-ms must be 200..10000')
-    if not 0 <= args.offline_grace_seconds <= 30: p.error('offline grace must be 0..30 seconds')
+        parser.error('invalid duration')
+    if not 200 <= args.refresh_ms <= 10000: parser.error('refresh-ms must be 200..10000')
+    if not 0 <= args.offline_grace_seconds <= 30: parser.error('offline grace must be 0..30 seconds')
     driver = backend.create(display_pins, gpio_warnings=gpio_warnings) if args.execute else None
     ambient=OLEDContrastControl(ambient_config) if args.ambient_auto else None
     last_contrast=args.contrast
@@ -611,14 +611,14 @@ def main(argv=None):
                     driver, last_frame, contrast=value):
                 raise DisplayHardwareFailure(f'display contrast failed: {exc}') from exc
 
-    def set_panel(on):
+    def set_panel(should_be_on):
         """Standby: switch the panel off or on (RAM and contrast are kept)."""
         if driver is None:
             return
         try:
-            driver.set_display(on)
+            driver.set_display(should_be_on)
         except (OSError, RuntimeError) as exc:
-            print(json.dumps({'display_standby': 'failed', 'on': on,
+            print(json.dumps({'display_standby': 'failed', 'on': should_be_on,
                               'error': type(exc).__name__}), flush=True)
 
     from sonoscdplayer.ui.standby import DisplayStandby
@@ -638,17 +638,18 @@ def main(argv=None):
         from sonoscdplayer.ui.menu.interactive_menu import InteractiveMenu
         from sonoscdplayer.ui.menu.ui_event_bridge import EventReceiver
         if args.ui_target_rpc:
-            from sonoscdplayer.ui.menu.speakers.target_rpc_client import submit_target
-            sender = lambda uid: submit_target(uid, socket_path=args.socket)
-            group_sender = lambda uid, members: submit_target(
+            from sonoscdplayer.ui.menu.speakers.target_rpc_client import submit_playback_target
+            sender = lambda uid: submit_playback_target(uid, socket_path=args.socket)
+            group_sender = lambda uid, members: submit_playback_target(
                 uid, members=members, socket_path=args.socket)
-            from sonoscdplayer.ui.menu.speakers.target_rpc_client import read_target, reset_disc
-            current_target = lambda: read_target(socket_path=args.socket)
+            from sonoscdplayer.ui.menu.speakers.target_rpc_client import (
+                read_playback_target, reset_disc)
+            read_current_playback_target = lambda: read_playback_target(socket_path=args.socket)
             disc_reset = lambda: reset_disc(socket_path=args.socket)
         else:
             sender = None
             group_sender = None
-            current_target = None
+            read_current_playback_target = None
             disc_reset = None
         power_action = None
         if args.ui_power_actions:
@@ -665,9 +666,9 @@ def main(argv=None):
                 NetworkManagerCommands(),
                 web_factory=lambda session, address: SetupWebServer(
                     session, address, lambda: Translator(menu.language)))
-        menu = InteractiveMenu(language=language, target_rpc=sender,
-                               group_target_rpc=group_sender, power_action=power_action,
-                               current_target=current_target,
+        menu = InteractiveMenu(language=language, submit_playback_target=sender,
+                               submit_group_playback_target=group_sender, power_action=power_action,
+                               read_current_playback_target=read_current_playback_target,
                                on_language_change=ui_state.save_language,
                                network_setup=network_setup,
                                text_extra_characters=ui_config.extra_characters,
@@ -732,7 +733,7 @@ def main(argv=None):
                             received = ui_events.receive()
                             if received is None:
                                 break
-                            if standby.key(*received[:2]):
+                            if standby.handle_button_event(*received[:2]):
                                 continue  # this key press only wakes the display
                             handled = menu.event(*received) or handled
                         menu_quick = (getattr(menu, 'active', False) is True

@@ -26,13 +26,13 @@ def navigation_screen(section: str, focus: int, *, language: str = "de") -> Sema
     heading, item_keys = navigation_page(section)
     if type(focus) is not int or not 0 <= focus < len(item_keys):
         raise ValueError("focus outside navigation menu")
-    tr = Translator(language).tr
+    translate = Translator(language).translate
     return SemanticScreen(
-        "menu", heading=tr(heading), view="navigation",
-        items=tuple(ScreenItem(key=key, label=tr(key), focused=i == focus,
-                               intent=key)
-                    for i, key in enumerate(item_keys)),
-        status=tr("status.local_only"), footer=tr("footer.select"))
+        "menu", heading=translate(heading), screen_name="navigation",
+        items=tuple(ScreenItem(key=entry_key, label=translate(entry_key), focused=i == focus,
+                               intent=entry_key)
+                    for i, entry_key in enumerate(item_keys)),
+        status=translate("status.local_only"), footer=translate("footer.select"))
 
 
 def speaker_selection_screen(state, *, language: str = "de",
@@ -41,34 +41,34 @@ def speaker_selection_screen(state, *, language: str = "de",
     from sonoscdplayer.ui.menu.speakers.multi_target import MultiSelection
     if not isinstance(state, MultiSelection):
         raise TypeError("expected MultiSelection")
-    tr = Translator(language).tr
+    translate = Translator(language).translate
     targets = state.topology.targets
     items = [
-        ScreenItem(key=target.key, label=target.label,
-                   selected=target.key in state.draft, focused=i == state.focus,
+        ScreenItem(key=speaker_choice.key, label=speaker_choice.label,
+                   selected=speaker_choice.key in state.draft, focused=i == state.focus,
                    intent="toggle_target")
-        for i, target in enumerate(targets)
+        for i, speaker_choice in enumerate(targets)
     ]
-    n = len(items)
+    item_count = len(items)
     items.extend((
-        ScreenItem(key="menu.review", label=tr("menu.review"),
-                   focused=state.focus == n,
+        ScreenItem(key="menu.review", label=translate("menu.review"),
+                   focused=state.focus == item_count,
                    enabled=not state.topology.error and bool(state.draft),
                    intent="review_target"),
-        ScreenItem(key="menu.back", label=tr("menu.back"),
-                   focused=state.focus >= n + 1, intent="back"),
+        ScreenItem(key="menu.back", label=translate("menu.back"),
+                   focused=state.focus >= item_count + 1, intent="back"),
     ))
     if state.notice:
-        status = tr(state.notice)
+        status = translate(state.notice)
     else:
-        status = tr("status.incomplete" if state.topology.error else "status.no_changes")
+        status = translate("status.incomplete" if state.topology.error else "status.no_changes")
     placeholder = ""
     if not targets:
-        placeholder = tr("status.scan_running" if searching else "status.no_targets")
+        placeholder = translate("status.scan_running" if searching else "status.no_targets")
     return SemanticScreen(
-        "menu", heading=tr("menu.targets"), items=tuple(items), view="targets",
-        subheading=tr("status.targets", selected=len(state.draft), total=n),
-        placeholder=placeholder, status=status, footer=tr("footer.mark"))
+        "menu", heading=translate("menu.targets"), items=tuple(items), screen_name="targets",
+        subheading=translate("status.targets", selected=len(state.draft), total=item_count),
+        placeholder=placeholder, status=status, footer=translate("footer.mark"))
 
 
 def power_menu_screen(focus: int, *, notice: str = "",
@@ -76,28 +76,29 @@ def power_menu_screen(focus: int, *, notice: str = "",
     """POWER overlay contents only; no POWER action or confirmation here."""
     if type(focus) is not int or not 0 <= focus < len(POWER_ITEMS):
         raise ValueError("invalid power focus")
-    tr = Translator(language).tr
+    translate = Translator(language).translate
     return SemanticScreen(
-        "menu", heading=tr("menu.power"), view="power",
-        items=tuple(ScreenItem(key, tr(key), focused=i == focus, intent=key)
-                    for i, key in enumerate(POWER_ITEMS)),
-        status=tr(notice or "status.power_choose"), footer=tr("footer.select"))
+        "menu", heading=translate("menu.power"), screen_name="power",
+        items=tuple(ScreenItem(entry_key, translate(entry_key), focused=i == focus, intent=entry_key)
+                    for i, entry_key in enumerate(POWER_ITEMS)),
+        status=translate(notice or "status.power_choose"), footer=translate("footer.select"))
 
 
 def language_menu_screen(languages: tuple[str, ...], focus: int,
                          *, language: str = "de") -> SemanticScreen:
     """Existing language-picker state, not an independent picker."""
-    tr = Translator(language)
+    translator = Translator(language)
     if not isinstance(languages, tuple) or not languages or (
             type(focus) is not int or not 0 <= focus < len(languages)):
         raise ValueError("invalid language picker")
     return SemanticScreen(
-        "menu", heading=tr.tr("menu.language"), view="language",
-        items=tuple(ScreenItem(key=code, label=tr.language_name(code),
-                               focused=i == focus, selected=code == tr.language,
+        "menu", heading=translator.translate("menu.language"), screen_name="language",
+        items=tuple(ScreenItem(key=code, label=translator.language_name(code),
+                               focused=i == focus, selected=code == translator.language,
                                intent="choose_language")
                     for i, code in enumerate(languages)),
-        status=tr.tr("status.local_only"), footer=tr.tr("footer.confirm"))
+        status=translator.translate("status.local_only"),
+        footer=translator.translate("footer.confirm"))
 
 
 def network_status_screen(snapshot, *, language: str = "de") -> SemanticScreen:
@@ -105,16 +106,17 @@ def network_status_screen(snapshot, *, language: str = "de") -> SemanticScreen:
     from sonoscdplayer.ui.menu.network_status import NetworkStatus
     if not isinstance(snapshot, NetworkStatus):
         raise TypeError("expected NetworkStatus")
-    tr = Translator(language).tr
+    translate = Translator(language).translate
     pairs = (
         ("network.ethernet", "network.state." + snapshot.ethernet),
         ("network.wifi", "network.state." + snapshot.wifi),
         ("network.preferred", "network.preferred." + snapshot.preferred),
     )
     return SemanticScreen(
-        "idle", heading=tr("network.status"), view="network_status",
-        items=tuple(ScreenItem(k, tr(k), value=tr(v)) for k, v in pairs),
-        status=tr("network.readonly"), footer=tr("footer.select"))
+        "idle", heading=translate("network.status"), screen_name="network_status",
+        items=tuple(ScreenItem(label_key, translate(label_key), value=translate(state_key))
+                    for label_key, state_key in pairs),
+        status=translate("network.readonly"), footer=translate("footer.select"))
 
 
 ABOUT_ROWS_PER_PAGE = 3
@@ -126,30 +128,31 @@ def about_screen(facts, page: int = 0, *, language: str = "de") -> SemanticScree
     ``facts`` from support_info.collect(); None while it is being read.
     """
     from sonoscdplayer.system.support_info import display_rows
-    tr = Translator(language).tr
+    translate = Translator(language).translate
     if not facts:
-        rows = [(tr("about.version"), "…")]
+        rows = [(translate("about.version"), "…")]
     else:
         try:
-            rows = display_rows(facts, tr)
+            rows = display_rows(facts, translate)
         except (KeyError, TypeError, ValueError):
-            rows = [(tr("about.version"), "—")]
+            rows = [(translate("about.version"), "—")]
     pages = max(1, -(-len(rows) // ABOUT_ROWS_PER_PAGE))
     page = page % pages
     visible = rows[page * ABOUT_ROWS_PER_PAGE:(page + 1) * ABOUT_ROWS_PER_PAGE]
     return SemanticScreen(
-        "idle", heading=tr("about.title"), view="about",
+        "idle", heading=translate("about.title"), screen_name="about",
         items=tuple(ScreenItem(f"about.{index}", label, value=value)
                     for index, (label, value) in enumerate(visible)),
-        status=tr("about.page", page=page + 1, pages=pages), footer=tr("footer.turn_press"))
+        status=translate("about.page", page=page + 1, pages=pages),
+        footer=translate("footer.turn_press"))
 
 
 def volume_screen(level: int, *, language: str = "de") -> SemanticScreen:
     """Short volume overlay."""
     if type(level) is not int or not 0 <= level <= 100:
         raise ValueError("volume must be an integer from 0 to 100")
-    return SemanticScreen("idle", view="volume", items=(
-        ScreenItem("volume", Translator(language).tr("menu.volume"), value=str(level)),))
+    return SemanticScreen("idle", screen_name="volume", items=(
+        ScreenItem("volume", Translator(language).translate("menu.volume"), value=str(level)),))
 
 
 def notice_screen(notice: Notice, *, language: str = "de",
@@ -159,18 +162,18 @@ def notice_screen(notice: Notice, *, language: str = "de",
     if not dismissable:
         return screen
     return SemanticScreen("notice", message=screen.message, severity=screen.severity,
-                          view="notice",
-                          footer=Translator(language).tr("notice.dismiss_hint"))
+                          screen_name="notice",
+                          footer=Translator(language).translate("notice.dismiss_hint"))
 
 
 def system_screen(name: str, *, language: str = "de") -> SemanticScreen:
     """Shutdown/restart/start screens."""
     try:
-        key = SYSTEM_SCREEN_KEYS[name]
+        screen_text_key = SYSTEM_SCREEN_KEYS[name]
     except KeyError as exc:
         raise ValueError("unknown shutdown screen") from exc
-    return SemanticScreen("notice", message=Translator(language).tr(key),
-                          severity="info", view="system")
+    return SemanticScreen("notice", message=Translator(language).translate(screen_text_key),
+                          severity="info", screen_name="system")
 
 
 def with_feedback(screen: SemanticScreen, notice: Notice, *,

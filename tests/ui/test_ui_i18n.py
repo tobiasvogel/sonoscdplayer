@@ -37,11 +37,11 @@ class LocalizationTests(unittest.TestCase):
                 self.assertEqual(en,other,(lang,key))
 
     def test_unknown_language_falls_back_to_english(self):
-        self.assertEqual(Translator('zz').tr('menu.back'),'Back')
+        self.assertEqual(Translator('zz').translate('menu.back'),'Back')
 
     def test_missing_id_fails_loudly_in_tests(self):
         with self.assertRaises(KeyError):
-            Translator('de').tr('not.a.real.key')
+            Translator('de').translate('not.a.real.key')
 
     def test_config_defaults_are_not_linux_locale_dependent(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -84,7 +84,7 @@ class LocalizationTests(unittest.TestCase):
             UIConfig(language='fr')
 
     def test_renderer_both_locales(self):
-        model=DisplayModel(view='idle',disc_present=False)
+        model=DisplayModel(screen='idle',disc_present=False)
         images=[Renderer(language=lang).render(model).tobytes() for lang in ('de','en')]
         self.assertNotEqual(images[0],images[1])
 
@@ -135,8 +135,8 @@ class LocalizationTests(unittest.TestCase):
                     menu.event('encoder','right')
                     menu.event('encoder_sw','pressed')
                     self.assertEqual(menu.language,'es')
-                    self.assertEqual(menu.renderer.tr('menu.back'),'Atrás')
-                    self.assertEqual(Renderer(language='es').tr('status.marked_short',count=2),
+                    self.assertEqual(menu.renderer.translate('menu.back'),'Atrás')
+                    self.assertEqual(Renderer(language='es').translate('status.marked_short',count=2),
                                      '2 marcados')
                     self.assertEqual(len(notice_frame('status.player_offline',severity='error',language='es').data),8192)
                 finally:
@@ -185,19 +185,19 @@ class NoInlineLanguageTextTests(unittest.TestCase):
         from sonoscdplayer.ui.displays.special_screens import wifi_setup_screen
         from sonoscdplayer.ui.i18n import Translator
         for language in ('de', 'en'):
-            tr = Translator(language).tr
+            translate = Translator(language).translate
             with self.subTest(language=language):
                 self.assertEqual(wifi_setup_screen(SetupSnapshot(state='preparing'),
                                                    language=language).message,
-                                 tr('netsetup.preparing'))
+                                 translate('netsetup.preparing'))
                 self.assertEqual(wifi_setup_screen(SetupSnapshot(state='connected', network_ssid='Home'),
                                                    language=language).message,
-                                 tr('netsetup.connected', ssid='Home'))
+                                 translate('netsetup.connected', ssid='Home'))
                 hotspot = wifi_setup_screen(SetupSnapshot(state='hotspot', hotspot_ssid='X',
                                                           password='ABCDEFGH'),
                                             language=language)
-                self.assertEqual(hotspot.heading, tr('netsetup.title'))
-                self.assertEqual(hotspot.status, tr('netsetup.display_only'))
+                self.assertEqual(hotspot.heading, translate('netsetup.title'))
+                self.assertEqual(hotspot.status, translate('netsetup.display_only'))
 
 
 if __name__=='__main__':

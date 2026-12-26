@@ -32,7 +32,7 @@ class Theme:
     selection_text: str = '#101318'
 
 MODERN_HIFI = Theme()
-ROLES = tuple(f.name for f in fields(Theme))
+ROLES = tuple(role_field.name for role_field in fields(Theme))
 
 _current = MODERN_HIFI
 
@@ -73,8 +73,8 @@ def theme_file(name, *, users=None, builtin=BUILTIN_DIR):
 
 
 def _read(path):
-    with open(path, 'rb') as f:
-        doc = tomllib.load(f)
+    with open(path, 'rb') as theme_file:
+        doc = tomllib.load(theme_file)
     colors = doc.get('colors', {})
     if not isinstance(colors, dict):
         raise ValueError('[colors] must be a table')
@@ -185,10 +185,10 @@ def gray_level(color):
 def gray_conflicts(theme, *, minimum=MIN_GRAY_STEPS):
     """Pairs of roles less than ``minimum`` gray steps apart: ``(a, b, step_a, step_b)``."""
     found = []
-    for a, b in CONTRAST_PAIRS:
-        steps = gray_level(getattr(theme, a)), gray_level(getattr(theme, b))
+    for first_role, second_role in CONTRAST_PAIRS:
+        steps = gray_level(getattr(theme, first_role)), gray_level(getattr(theme, second_role))
         if abs(steps[0] - steps[1]) < minimum:
-            found.append((a, b, *steps))
+            found.append((first_role, second_role, *steps))
     return found
 
 

@@ -2,12 +2,12 @@
 from dataclasses import dataclass
 from typing import Literal
 
-View = Literal['idle', 'playback', 'menu']
+ModelScreen = Literal['idle', 'playback', 'menu']
 
 @dataclass(frozen=True)
 class DisplayModel:
-    """What the OLED shows: view, disc and track data, playback, speaker menu."""
-    view: View = 'idle'
+    """What the OLED shows: screen, disc and track data, playback, speaker menu."""
+    screen: ModelScreen = 'idle'
     disc_present: bool = True
     album: str | None = None
     artist: str | None = None

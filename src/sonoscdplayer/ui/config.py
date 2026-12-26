@@ -46,30 +46,31 @@ def load_ui_config(path=DEFAULT_CONFIG):
         from sonoscdplayer.system import config_paths
         path = config_paths.ui_config()
     try:
-        with open(path, 'rb') as f:
-            doc = tomllib.load(f)
+        with open(path, 'rb') as config_file:
+            config_document = tomllib.load(config_file)
     except FileNotFoundError:
         logging.info('No UI configuration at %s; using built-in UI defaults', path)
         return UIConfig()
-    ui = doc.get('ui', {})
-    if not isinstance(ui, dict):
+    ui_section = config_document.get('ui', {})
+    if not isinstance(ui_section, dict):
         raise ValueError('invalid [ui] configuration')
-    cover = ui.get('cover', {})
+    cover = ui_section.get('cover', {})
     if not isinstance(cover, dict):
         raise ValueError('invalid [ui.cover] configuration')
-    text_input = ui.get('text_input', {})
+    text_input = ui_section.get('text_input', {})
     if not isinstance(text_input, dict):
         raise ValueError('invalid [ui.text_input] configuration')
     extra = text_input.get('extra_characters', DEFAULT_EXTRA_CHARACTERS)
-    language = ui.get('language', 'de')
+    language = ui_section.get('language', 'de')
     if language not in available_languages():
         logging.warning('Unsupported UI language in configuration; using English fallback')
         language = 'en'
     from sonoscdplayer.ui.renderers.theme import DEFAULT_NAME, valid_name
-    theme = ui.get('theme', DEFAULT_NAME)
+    theme = ui_section.get('theme', DEFAULT_NAME)
     if not valid_name(theme):
         logging.warning('Invalid display theme name in configuration; using the default theme')
         theme = DEFAULT_NAME
     return UIConfig(language=language, cover_mode=cover.get('mode', 'auto'),
-                    extra_characters=extra, use_antialiasing=ui.get('use_antialiasing', False),
+                    extra_characters=extra,
+                    use_antialiasing=ui_section.get('use_antialiasing', False),
                     theme=theme)

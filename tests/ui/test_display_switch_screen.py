@@ -27,8 +27,8 @@ class DisplaySwitchScreenTests(unittest.TestCase):
     def test_fits_in_every_language_gray_and_color(self):
         for language in available_languages():
             with self.subTest(language=language):
-                tr = Translator(language).tr
-                self.assertNotEqual(tr('system.display_switch.title'), 'system.display_switch.title')
+                translate = Translator(language).translate
+                self.assertNotEqual(translate('system.display_switch.title'), 'system.display_switch.title')
                 gray = system_screens.display_switch_image(language)
                 rgb = system_screens.display_switch_image(language, grayscale=False)
                 self.assertEqual((gray.size, gray.mode), ((128, 128), 'L'))

@@ -32,7 +32,7 @@ def character_system_frame_bytes(name, language, display_pins):
     renderer = renderer_for_layout(backend_for(display_pins.controller).layout)
     renderer.language = language
     screen = SemanticScreen('notice', message=system_screens.screen_text(name, language),
-                            severity='info', view='system')
+                            severity='info', screen_name='system')
     frame = renderer.render(screen, elapsed=0)
     return custom_character_bytes() + b''.join(encode_row(line) for line in frame.lines)
 

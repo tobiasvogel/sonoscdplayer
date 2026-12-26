@@ -32,11 +32,12 @@ def catalog(language):
     if language not in available_languages():
         language = 'en'
     source = resources.files('sonoscdplayer.ui.i18n.locales').joinpath(language + '.json')
-    data = json.loads(source.read_text(encoding='utf-8'))
-    if not isinstance(data, dict) or any(not isinstance(k, str) or not isinstance(v, str)
-                                         for k, v in data.items()):
+    translations = json.loads(source.read_text(encoding='utf-8'))
+    if not isinstance(translations, dict) or any(
+            not isinstance(translation_key, str) or not isinstance(text, str)
+            for translation_key, text in translations.items()):
         raise ValueError('invalid UI locale catalog')
-    return data
+    return translations
 
 
 class Translator:
@@ -44,15 +45,15 @@ class Translator:
     def __init__(self, language='de'):
         self.language = language if language in available_languages() else 'en'
 
-    def tr(self, key, **values):
+    def translate(self, translation_key, **values):
         """The text for ``key`` with ``{placeholders}`` filled from ``values``.
 
         Raises:
             KeyError: the key exists in no catalog.
         """
-        template = catalog(self.language).get(key, catalog('en').get(key))
+        template = catalog(self.language).get(translation_key, catalog('en').get(translation_key))
         if template is None:
-            raise KeyError('untranslated UI key: ' + key)
+            raise KeyError('untranslated UI key: ' + translation_key)
         return template.format(**values)
 
     def language_name(self, language):

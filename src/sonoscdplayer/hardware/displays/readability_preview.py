@@ -31,22 +31,22 @@ def scenes():
     base = DisplayModel(album='Beispielalbum', artist='Beispielinterpret',
                         title='Ein neuer Tag', track=3, track_count=12,
                         speaker='Wohnzimmer', elapsed_seconds=83, duration_seconds=245)
-    playing = replace(base, view='playback', playback='playing')
+    playing = replace(base, screen='playback', playback='playing')
     return (
         ('overview', replace(base, disc_phase='STOPPED'), 0),
         ('playback', playing, 0),
         ('long-room-start', replace(playing, speaker=LONG_ROOM), 0),
         ('long-room-scroll', replace(playing, speaker=LONG_ROOM), 3),
-        ('speakers', SemanticScreen('menu', view='targets', heading='Lautsprecher',
+        ('speakers', SemanticScreen('menu', screen_name='targets', heading='Lautsprecher',
             subheading='Ziele auswählen', status='2 markiert', footer='Drehen / Drücken',
             items=(ScreenItem('living', 'Wohnzimmer', selected=True),
                    ScreenItem('kitchen', 'Küche', focused=True, selected=True),
                    ScreenItem('guest', 'Gästezimmer'))), 0),
-        ('settings', SemanticScreen('menu', view='navigation', heading='Einstellungen',
+        ('settings', SemanticScreen('menu', screen_name='navigation', heading='Einstellungen',
             status='Bereit', footer='Drücken: Auswahl bestätigen',
             items=(ScreenItem('language', 'Sprache', focused=True),
                    ScreenItem('network', 'Netzwerk'), ScreenItem('menu.back', 'Zurück'))), 0),
-        ('power', SemanticScreen('menu', view='power', heading='Ausschalten',
+        ('power', SemanticScreen('menu', screen_name='power', heading='Ausschalten',
             status='ÄÖÜ äöü ßgjpqy', footer='Drehen / Drücken',
             items=(ScreenItem('back', 'Zurück', focused=True),
                    ScreenItem('off', 'Ausschalten'), ScreenItem('reboot', 'Neustart'))), 0),

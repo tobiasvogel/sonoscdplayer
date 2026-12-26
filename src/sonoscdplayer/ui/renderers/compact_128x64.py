@@ -23,21 +23,21 @@ def compact_screen_from_model(model: DisplayModel) -> SemanticScreen:
     """Extend the common bridge with optional playback times, in seconds."""
     from dataclasses import replace
     screen = screen_from_display_model(model)
-    if model.view not in ('idle', 'playback') or not model.disc_present:
+    if model.screen not in ('idle', 'playback') or not model.disc_present:
         return screen
     times = []
-    for key, value in (('elapsed_seconds', model.elapsed_seconds),
-                       ('duration_seconds', model.duration_seconds)):
+    for field_name, value in (('elapsed_seconds', model.elapsed_seconds),
+                              ('duration_seconds', model.duration_seconds)):
         if value is not None:
             if type(value) is not int or value < 0:
                 raise ValueError('playback time must be a nonnegative integer')
-            times.append(ScreenItem(key, key, value=str(value)))
+            times.append(ScreenItem(field_name, field_name, value=str(value)))
     return replace(screen, items=screen.items + tuple(times))
 
 
 def menu_window(screen):
     """Three rows with focus visible; selected and focused remain independent."""
-    focused = [i for i, item in enumerate(screen.items) if item.focused]
+    focused = [i for i, screen_item in enumerate(screen.items) if screen_item.focused]
     if screen.items and not focused:
         raise ValueError('compact menu needs a focused item')
     focus = focused[0] if focused else 0
@@ -102,24 +102,24 @@ class CompactRenderer:
             if not screen.items:
                 text((2, 25, 124, 12), screen.placeholder, scroll=True)
             for slot, index in enumerate(indices):
-                item = screen.items[index]
+                screen_item = screen.items[index]
                 y = MENU_TOP + slot * MENU_STEP
-                if item.focused:
+                if screen_item.focused:
                     draw.rectangle((0, y, 127, y+MENU_HEIGHT-1), fill=1)
-                text((1, y, 10, MENU_HEIGHT), '>' if item.focused else '',
-                     inverted=item.focused)
-                text((12, y, 103, MENU_HEIGHT), item.label,
-                     inverted=item.focused, scroll=item.focused)
+                text((1, y, 10, MENU_HEIGHT), '>' if screen_item.focused else '',
+                     inverted=screen_item.focused)
+                text((12, y, 103, MENU_HEIGHT), screen_item.label,
+                     inverted=screen_item.focused, scroll=screen_item.focused)
                 # Fixed selection indicator at right, independent of focus.
-                draw.rectangle((119, y+3, 125, y+9), outline=int(not item.focused))
-                if item.selected:
-                    draw.rectangle((121, y+5, 123, y+7), fill=int(not item.focused))
+                draw.rectangle((119, y+3, 125, y+9), outline=int(not screen_item.focused))
+                if screen_item.selected:
+                    draw.rectangle((121, y+5, 123, y+7), fill=int(not screen_item.focused))
             if screen.items:
-                focus = next(i for i, item in enumerate(screen.items) if item.focused)
+                focus = next(i for i, screen_item in enumerate(screen.items) if screen_item.focused)
                 text((99, 52, 28, 11), f'{focus+1}/{len(screen.items)}', size=9)
             text((1, 52, 96, 11), screen.message or screen.status or screen.footer,
                  size=9, scroll=True)
-        elif screen.view == 'volume':
+        elif screen.screen_name == 'volume':
             text((2, 0, 124, 11), screen.items[0].label if screen.items else '', bold=True)
             draw.line((0, 11, 127, 11), fill=1)
             level = volume_level(screen)
@@ -135,7 +135,7 @@ class CompactRenderer:
                 text((2, 13 + 10 * row, 124, 10), line, size=9, scroll=True)
             text((1, 54, 126, 10), screen.status or screen.footer, size=9, scroll=True)
         elif screen.kind in ('playback', 'idle'):
-            values = {item.key: item.value for item in screen.items}
+            values = {screen_item.key: screen_item.value for screen_item in screen.items}
             state = values.get('playback', 'stopped')
             text((2, 0, 108, 11), 'CD ' + (values.get('track') or '--'), bold=True)
             draw_playback_symbol(draw, (117, 1, 9), state, 1)

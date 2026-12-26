@@ -126,9 +126,9 @@ class DisplayIntegrationTests(unittest.TestCase):
     def test_target_feedback_keeps_legacy_oled_footer_and_semantic_notice(self):
         """Speaker feedback: OLED keeps rows and status line, LCD shows it full-screen."""
         from dataclasses import replace
-        from sonoscdplayer.ui.menu.speakers.multi_target import Target, Topology
-        target = Target("speaker-opaque", "Wohnzimmer",
-                        ("speaker-opaque",), ("Wohnzimmer",))
+        from sonoscdplayer.ui.menu.speakers.multi_target import SpeakerChoice, Topology
+        target = SpeakerChoice("speaker-opaque", "Wohnzimmer",
+                               ("speaker-opaque",), ("Wohnzimmer",))
         menu = InteractiveMenu()
         menu.active, menu.section = True, "targets"
         menu.state = replace(menu.state, topology=Topology((target,)),
@@ -138,10 +138,10 @@ class DisplayIntegrationTests(unittest.TestCase):
                                 (False, "status.target_accepted"),
                                 (False, "status.invalid_selection")):
             with self.subTest(pending=pending, notice=notice):
-                menu._target_pending = pending
+                menu._is_playback_target_pending = pending
                 menu.state = replace(menu.state, notice=notice)
                 semantic = menu.semantic_screen(now=1)
-                self.assertEqual((semantic.kind, semantic.view), ("menu", "targets"))
+                self.assertEqual((semantic.kind, semantic.screen_name), ("menu", "targets"))
                 self.assertTrue(semantic.message)
                 with patch("sonoscdplayer.ui.renderers.oled_128.MARQUEE_CLOCK.elapsed", return_value=0):
                     original = menu.frame(lambda image: image)
@@ -160,7 +160,7 @@ class DisplayIntegrationTests(unittest.TestCase):
         menu = InteractiveMenu()
         menu.active, menu.section = True, "targets"
         menu.state = replace(menu.state, notice="status.target_rejected")
-        menu._target_pending = True
+        menu._is_playback_target_pending = True
         menu._notice_previous_active = False
         menu.connect_notices.post(
             Notice("status.player_offline", severity="error",
@@ -191,7 +191,7 @@ class DisplayIntegrationTests(unittest.TestCase):
         menu = InteractiveMenu()
         menu.active, menu.section = True, "targets"
         menu.state = replace(menu.state, notice="status.target_rejected")
-        with patch.object(menu, "_send_target") as send, \
+        with patch.object(menu, "_send_playback_target") as send, \
              patch.object(menu, "_discover_if_empty") as discover:
             graphic_frame_from_menu(menu, now=1)
             character_frame_from_menu(menu, LCD16, now=1)

@@ -38,25 +38,25 @@ def text_entry_frame(entry: TextEntry, capabilities: DisplayCapabilities,
         raise ValueError("text entry requires at least 8 columns and 2 rows")
     if type(page) is not int or page < 0:
         raise ValueError("page must be nonnegative")
-    tr = Translator(language).tr
+    translate = Translator(language).translate
     current = entry.current
     if current in _ACTION_KEYS:
-        choice = tr(_ACTION_KEYS[current])
+        choice = translate(_ACTION_KEYS[current])
     elif current == " ":
-        choice = tr("textinput.space")
+        choice = translate("textinput.space")
     else:
         choice = current
 
-    def fit(s: str) -> str:
-        return portable_text(s)[:width].ljust(width)
+    def fit(text: str) -> str:
+        return portable_text(text)[:width].ljust(width)
 
     # Tail preserves the current insertion position at the right edge.
     # A single terminal bar indicates the active cursor after the value.
     tail = portable_text(entry.text)[-(width - 1):] + "|"
     count = f"{entry.byte_length}/{entry.max_bytes}"
     if entry.error:
-        key, params = entry.error
-        diagnostic = tr(key, **params)
+        error_key, params = entry.error
+        diagnostic = translate(error_key, **params)
     else:
         diagnostic = count
 
@@ -104,25 +104,25 @@ def wifi_choice_screen(controller, snapshot, *, language: str = "de") -> Semanti
         raise TypeError("expected WLAN UI controller and setup snapshot")
     if snapshot.state != "choosing" or controller.mode != "list":
         raise ValueError("WLAN choice list is not active")
-    tr = Translator(language).tr
+    translate = Translator(language).translate
     choices = controller.items(snapshot)
     if type(controller.focus) is not int or not 0 <= controller.focus < len(choices):
         raise ValueError("invalid WLAN menu focus")
     items = []
     for index, choice in enumerate(choices):
         if choice is getattr(wifi_entry, "RESCAN", None):
-            key, label, selected, intent = (
-                "wifi:rescan", tr("netsetup.rescan"), False, "rescan_networks")
+            item_key, label, selected, intent = (
+                "wifi:rescan", translate("netsetup.rescan"), False, "rescan_networks")
         elif choice is HIDDEN:
-            key, label, selected, intent = (
-                "wifi:hidden", tr("netsetup.hidden"), False, "hidden_network")
+            item_key, label, selected, intent = (
+                "wifi:hidden", translate("netsetup.hidden"), False, "hidden_network")
         elif choice is BACK:
-            key, label, selected, intent = (
-                "wifi:back", tr("netsetup.back_hotspot"), False, "back_to_hotspot")
+            item_key, label, selected, intent = (
+                "wifi:back", translate("netsetup.back_hotspot"), False, "back_to_hotspot")
         else:
-            key, label, selected, intent = (
+            item_key, label, selected, intent = (
                 f"wifi:{index}", choice.ssid, choice.ssid in snapshot.saved,
                 "choose_network")
-        items.append(ScreenItem(key, label, focused=index == controller.focus,
+        items.append(ScreenItem(item_key, label, focused=index == controller.focus,
                                 selected=selected, intent=intent))
-    return SemanticScreen("menu", heading=tr("netsetup.choose"), items=tuple(items))
+    return SemanticScreen("menu", heading=translate("netsetup.choose"), items=tuple(items))
