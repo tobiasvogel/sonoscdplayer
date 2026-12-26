@@ -57,13 +57,13 @@ def cover_inventory(directory=None):
             kind = cover_kind(entry.name)
             if kind is None:
                 continue
-            info = entry.stat(follow_symlinks=False)
-            if not stat.S_ISREG(info.st_mode):
+            file_status = entry.stat(follow_symlinks=False)
+            if not stat.S_ISREG(file_status.st_mode):
                 continue
             if len(found) >= MAX_COVERS:
                 raise OSError('too many cover files')
-            found.append(CoverEntry(entry.name, kind, info.st_size,
-                                    info.st_dev, info.st_ino))
+            found.append(CoverEntry(entry.name, kind, file_status.st_size,
+                                    file_status.st_dev, file_status.st_ino))
     return tuple(sorted(found, key=lambda item: item.name))
 
 

@@ -9,9 +9,7 @@ from __future__ import annotations
 import argparse
 from http.server import BaseHTTPRequestHandler
 import json
-import os
 from pathlib import Path
-import re
 import shutil
 import tempfile
 import threading
@@ -33,6 +31,8 @@ from .dashboard_projection import public_dashboard, public_release_detail
 from .library_projection import public_library
 from .settings_read import settings_snapshot, SettingsUnavailable, _document, MAX_CONFIG_BYTES
 from sonoscdplayer.system import config_paths
+from sonoscdplayer.system.private_details import without_private_details
+from sonoscdplayer.system.state_files import default_state_dir
 from sonoscdplayer.ui.language_state import UiState, LanguageConflict
 from sonoscdplayer.ui.cover_state import save_cover_mode, CoverConflict
 from sonoscdplayer.hardware.inputs.event_engine import load_config as load_input_config
@@ -67,23 +67,23 @@ def public_status(response: dict) -> dict:
     if not isinstance(progress, dict): progress = {}
     if not isinstance(sonos, dict): sonos = {}
     if not isinstance(rejection, dict): rejection = {}
-    reason = str(rejection.get('reason') or '')
-    reason = re.sub(r'RINCON_[A-Za-z0-9]+', '<speaker>', reason)
-    reason = re.sub(r'(?<![\w])(?:\d{1,3}\.){3}\d{1,3}(?![\w])', '<address>', reason)
-    reason = re.sub(r'/(?:home|Users)/[^\s,;]+', '<path>', reason)
+    reason = without_private_details(str(rejection.get('reason') or ''))
     return {
         'ok': bool(response.get('ok')),
         'player': {'mode': player.get('mode'), 'track': player.get('track'),
                    'track_count': player.get('track_count'),
                    'error': True if player.get('error') else None},  # text added per language
-        'disc': {k: disc.get(k) for k in ('mode', 'track_count')},
-        'metadata': {k: metadata.get(k) for k in ('album', 'artist', 'track_title',
-                     'track_artist', 'match_status', 'cdtext_status',
-                     'lookup_status', 'cover_manual', 'cover_seq', 'cover_error')},
+        'disc': {field_name: disc.get(field_name) for field_name in ('mode', 'track_count')},
+        'metadata': {field_name: metadata.get(field_name) for field_name in (
+                     'album', 'artist', 'track_title', 'track_artist', 'match_status',
+                     'cdtext_status', 'lookup_status', 'cover_manual', 'cover_seq',
+                     'cover_error')},
         'has_cover': bool(metadata.get('cover_file')),
-        'progress': {k: progress.get(k) for k in ('elapsed_seconds', 'duration_seconds',
-                     'position', 'duration', 'elapsed', 'total')},
-        'sonos': {k: sonos.get(k) for k in ('transport', 'owned', 'group_cleanup_pending')},
+        'progress': {field_name: progress.get(field_name) for field_name in (
+                     'elapsed_seconds', 'duration_seconds', 'position', 'duration', 'elapsed',
+                     'total')},
+        'sonos': {field_name: sonos.get(field_name)
+                  for field_name in ('transport', 'owned', 'group_cleanup_pending')},
         'target_rev': state.get('target_rev'),
         'last_rejection': {'seq': rejection.get('seq'), 'reason': reason[:160]},
     }
@@ -126,24 +126,25 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
             if isinstance(payload, dict) and isinstance(payload.get('error'), str) and \
                     payload['error'].startswith('web.api.'):
                 payload = {**payload, 'error': web_message(preferences.path.parent, payload['error'])}
-            raw = json.dumps(payload, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+            response_bytes = json.dumps(payload, ensure_ascii=False,
+                                        separators=(',', ':')).encode('utf-8')
             self.send_response(code)
             self.send_header('Content-Type', 'application/json; charset=utf-8')
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('Content-Length', str(len(raw)))
+            self.send_header('Content-Length', str(len(response_bytes)))
             self.end_headers()
-            self.wfile.write(raw)
+            self.wfile.write(response_bytes)
 
-        def _file(self, data: bytes, kind: str):
+        def _file(self, file_bytes: bytes, kind: str):
             self.send_response(200)
             self.send_header('Content-Type', kind)
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
-            self.send_header('Content-Length', str(len(data)))
+            self.send_header('Content-Length', str(len(file_bytes)))
             self.end_headers()
-            self.wfile.write(data)
+            self.wfile.write(file_bytes)
 
         def _library_export(self):
             # Built in a temporary file: covers may add up to the cover budget.
@@ -224,16 +225,16 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
             log = support_info.service_log()
             if log is None:
                 return self._json(503, {'ok': False, 'error': 'web.api.log_unavailable'})
-            data = log.encode('utf-8')
+            log_bytes = log.encode('utf-8')
             name = time.strftime('sonoscdplayer-log-%Y-%m-%d-%H%M.txt')
             self.send_response(200)
             self.send_header('Content-Type', 'text/plain; charset=utf-8')
             self.send_header('Content-Disposition', f'attachment; filename="{name}"')
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('Content-Length', str(len(data)))
+            self.send_header('Content-Length', str(len(log_bytes)))
             self.end_headers()
-            self.wfile.write(data)
+            self.wfile.write(log_bytes)
 
         def _display_backup(self, action):
             # Restoring rebuilds the screens and powers off: never during playback.
@@ -278,7 +279,8 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
                     reply = None
                 values = reply.get('settings') if isinstance(reply, dict) and reply.get('ok') is True else None
                 if type(values) is not dict or set(values) != set(PLAYBACK_FIELDS) or any(
-                        not playback_valid(key, value) for key, value in values.items()):
+                        not playback_valid(field_name, value)
+                        for field_name, value in values.items()):
                     values = None
                 return self._json(200, {'ok': True, 'values': values})
             if path == '/api/theme':
@@ -305,24 +307,26 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
                     return self._json(503, {'ok': False, 'error': 'web.api.player_unavailable'})
             if path == '/api/dashboard':
                 try:
-                    info = public_dashboard(player.request({'command': 'dashboard'}, timeout=3))
-                    for key in ('edit_error', 'release_error'):
-                        info[key] = metadata_error_message(preferences.path.parent, info.get(key))
-                    return self._json(200, info)
+                    dashboard = public_dashboard(player.request({'command': 'dashboard'}, timeout=3))
+                    for field_name in ('edit_error', 'release_error'):
+                        dashboard[field_name] = metadata_error_message(
+                            preferences.path.parent, dashboard.get(field_name))
+                    return self._json(200, dashboard)
                 except (PlayerUnavailable, ValueError):
                     return self._json(503, {'ok': False, 'error': 'web.api.dashboard_unavailable'})
             if path == '/api/library':
                 try:
-                    info = public_library(player.request({'command': 'library'}, timeout=3))
-                    library = info['library']
+                    library_response = public_library(
+                        player.request({'command': 'library'}, timeout=3))
+                    library = library_response['library']
                     library['error'] = metadata_error_message(
                         preferences.path.parent, library.get('error'))
                     for section in ('manage', 'maintenance', 'transfer'):
-                        data = library.get(section)
-                        if isinstance(data, dict):
-                            data['error'] = metadata_error_message(
-                                preferences.path.parent, data.get('error'))
-                    return self._json(200, info)
+                        section_state = library.get(section)
+                        if isinstance(section_state, dict):
+                            section_state['error'] = metadata_error_message(
+                                preferences.path.parent, section_state.get('error'))
+                    return self._json(200, library_response)
                 except (PlayerUnavailable, ValueError):
                     return self._json(503, {'ok': False, 'error': 'web.api.library_unavailable'})
             if path == '/api/targets':
@@ -343,9 +347,9 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
             if path == '/api/release-detail':
                 try:
                     query = parse_qs(urlsplit(self.path).query, strict_parsing=True)
-                    if set(query) != {'token', 'release_id'} or any(len(v) != 1 for v in query.values()):
+                    if set(query) != {'token', 'release_id'} or any(len(values) != 1 for values in query.values()):
                         raise ValueError('invalid release detail query')
-                    result = player.request(release_payload({key: value[0] for key, value in query.items()},
+                    result = player.request(release_payload({field_name: value[0] for field_name, value in query.items()},
                                                             'detail'), timeout=5)
                     if not result.get('ok'):
                         return self._json(409, {'ok': False, 'error': 'web.api.release_unavailable'})
@@ -360,8 +364,8 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
                 try:
                     state = (player.request({'command': 'status'}, timeout=3).get('state') or {})
                     cover = (state.get('metadata') or {}).get('cover_file')
-                    data, kind = read_player_cover(cover)
-                    return self._file(data, kind)
+                    cover_bytes, kind = read_player_cover(cover)
+                    return self._file(cover_bytes, kind)
                 except (PlayerUnavailable, OSError, ValueError):
                     return self._json(404, {'error': 'web.api.cover_unavailable'})
             self._json(404, {'error': 'web.api.not_found'})
@@ -383,7 +387,7 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
             if path == '/api/cover/upload':
                 if self.headers.get_content_type() != 'application/octet-stream':
                     return self._json(415, {'ok': False, 'error': 'web.api.image_required'})
-                token = self.headers.get('X-Disc-Token', '')
+                disc_token = self.headers.get('X-Disc-Token', '')
                 try:
                     size = int(self.headers.get('Content-Length', '-1'))
                 except ValueError:
@@ -394,10 +398,10 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
                 accepted = False
                 try:
                     # Validate identity before writing even temporary bytes.
-                    cover_payload({'token': token, 'upload_id': '0' * 32}, 'upload')
+                    cover_payload({'token': disc_token, 'upload_id': '0' * 32}, 'upload')
                     self.connection.settimeout(12)
                     upload_id = stage_upload(self.rfile, size, preferences.path.parent)
-                    result = player.request(cover_payload({'token': token, 'upload_id': upload_id}, 'upload'), timeout=35)
+                    result = player.request(cover_payload({'token': disc_token, 'upload_id': upload_id}, 'upload'), timeout=35)
                     accepted = bool(result.get('ok'))
                     if not accepted:
                         return self._json(409, {'ok': False, 'error': 'web.api.cover_rejected'})
@@ -419,54 +423,54 @@ def make_handler(player: PlayerClient, preferences: WebPreferences):
                 size = int(self.headers.get('Content-Length', '-1'))
                 if not 0 <= size <= MAX_BODY:
                     raise ValueError('invalid content length')
-                data = json.loads(self.rfile.read(size))
-                if not isinstance(data, dict):
+                request_body = json.loads(self.rfile.read(size))
+                if not isinstance(request_body, dict):
                     raise ValueError('JSON object required')
                 if path == '/api/settings/playback':
                     with settings_write_lock:
                         config = _document(config_paths.player_config(),
                                            limit=MAX_CONFIG_BYTES, required=True)
-                        revision = update_playback(config, preferences.path.parent, data)
+                        revision = update_playback(config, preferences.path.parent, request_body)
                     return self._json(200, {'ok': True, 'revision': revision})
                 if path == '/api/settings/language':
-                    if set(data) != {'language', 'revision'}:
+                    if set(request_body) != {'language', 'revision'}:
                         raise ValueError('invalid language settings fields')
                     revision = UiState(preferences.path.parent, log=lambda *_: None).save_if_revision(
-                        data['language'], data['revision'])
+                        request_body['language'], request_body['revision'])
                     return self._json(200, {'ok': True, 'revision': revision})
                 if path == '/api/settings/cover':
-                    if set(data) != {'mode', 'revision'}:
+                    if set(request_body) != {'mode', 'revision'}:
                         raise ValueError('invalid cover settings fields')
                     with settings_write_lock:
                         # Never stage an override over an invalid base configuration.
                         read_cover_preferences(config_paths.ui_config())
-                        revision = save_cover_mode(preferences.path.parent, data['mode'], data['revision'])
+                        revision = save_cover_mode(preferences.path.parent, request_body['mode'], request_body['revision'])
                     return self._json(200, {'ok': True, 'revision': revision})
                 if path == '/api/settings/input':
                     with settings_write_lock:
                         # Validate the complete installed wiring with the production parser.
                         base = load_input_config(config_paths.interface_config())
-                        revision = update_input_settings(preferences.path.parent, base, data)
+                        revision = update_input_settings(preferences.path.parent, base, request_body)
                     return self._json(200, {'ok': True, 'revision': revision})
                 if path == '/api/theme':
-                    if set(data) != {'theme'}:
+                    if set(request_body) != {'theme'}:
                         raise ValueError('theme is required')
-                    preferences.set_theme(data['theme'])
+                    preferences.set_theme(request_body['theme'])
                     return self._json(200, {'ok': True, 'theme': preferences.read()})
                 if path == '/api/metadata':
-                    request = metadata_edit_payload(data)
+                    request = metadata_edit_payload(request_body)
                 elif path == '/api/library/manage':
-                    request = library_manage_payload(data)
+                    request = library_manage_payload(request_body)
                 elif path == '/api/library/maintenance':
-                    request = library_maintenance_payload(data)
+                    request = library_maintenance_payload(request_body)
                 elif path.startswith('/api/library/'):
-                    request = library_payload(data, path.rsplit('/', 1)[1])
+                    request = library_payload(request_body, path.rsplit('/', 1)[1])
                 elif path == '/api/cover/remove':
-                    request = cover_payload(data, 'remove')
+                    request = cover_payload(request_body, 'remove')
                 elif path.startswith('/api/releases/'):
-                    request = release_payload(data, path.rsplit('/', 1)[1])
+                    request = release_payload(request_body, path.rsplit('/', 1)[1])
                 else:
-                    request = command_payload(data)
+                    request = command_payload(request_body)
             except (SettingsConflict, LanguageConflict, CoverConflict, InputSettingsConflict):
                 return self._json(409, {'ok': False, 'error': 'web.api.settings_conflict'})
             except (OSError, SettingsUnavailable):
@@ -493,7 +497,7 @@ def run(argv=None):
     parser.add_argument('--host', default='0.0.0.0')
     parser.add_argument('--port', type=int, default=8081)
     parser.add_argument('--socket', default=config_paths.PLAYER_CONTROL_SOCKET)
-    parser.add_argument('--state-dir', default=os.environ.get('STATE_DIRECTORY', '/var/lib/sonoscdplayer'))
+    parser.add_argument('--state-dir', default=default_state_dir())
     args = parser.parse_args(argv)
     if not 1 <= args.port <= 65535:
         parser.error('invalid port')

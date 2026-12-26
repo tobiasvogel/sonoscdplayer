@@ -14,7 +14,7 @@ import time
 from sonoscdplayer.metadata.manual_cover import MAX_UPLOAD_BYTES, valid_upload_id
 
 MAX_STAGED_FILES = 8
-MAX_STAGE_AGE = 3600
+MAX_STAGE_AGE_SECONDS = 3600
 
 
 def stage_upload(stream, length, state_dir):
@@ -28,8 +28,9 @@ def stage_upload(stream, length, state_dir):
     for entry in directory.iterdir():
         if not (entry.name.endswith('.upload') and valid_upload_id(entry.name[:-7])):
             continue
-        info = entry.lstat()
-        if not stat.S_ISREG(info.st_mode) or now - info.st_mtime > MAX_STAGE_AGE:
+        file_status = entry.lstat()
+        if (not stat.S_ISREG(file_status.st_mode)
+                or now - file_status.st_mtime > MAX_STAGE_AGE_SECONDS):
             entry.unlink(missing_ok=True)
         else:
             existing += 1
@@ -37,15 +38,15 @@ def stage_upload(stream, length, state_dir):
         raise ValueError('too many pending cover uploads')
     upload_id = secrets.token_hex(16)
     path = directory / (upload_id + '.upload')
-    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    file_descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     try:
-        with os.fdopen(fd, 'wb') as target:
+        with os.fdopen(file_descriptor, 'wb') as staged_file:
             remaining = length
             while remaining:
                 chunk = stream.read(min(65536, remaining))
                 if not chunk:
                     raise ValueError('incomplete upload')
-                target.write(chunk)
+                staged_file.write(chunk)
                 remaining -= len(chunk)
         return upload_id
     except BaseException:

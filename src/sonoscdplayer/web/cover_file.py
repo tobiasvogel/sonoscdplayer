@@ -28,24 +28,25 @@ def read_player_cover(cover, directory=None):
             candidate.parent != root or
             candidate.suffix.lower() not in ('.jpg', '.jpeg', '.png')):
         raise ValueError('cover path outside store')
-    directory_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    directory_descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
-        file_fd = os.open(candidate.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
-                          dir_fd=directory_fd)
+        file_descriptor = os.open(candidate.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                                  dir_fd=directory_descriptor)
         # fstat before fdopen: opening a directory for binary reading raises
         # IsADirectoryError on Linux before our regular-file validation runs.
         try:
-            info = os.fstat(file_fd)
-            if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= MAX_SERVED_COVER_BYTES:
+            file_status = os.fstat(file_descriptor)
+            if (not stat.S_ISREG(file_status.st_mode)
+                    or not 0 < file_status.st_size <= MAX_SERVED_COVER_BYTES):
                 raise ValueError('invalid cover file')
-            with os.fdopen(file_fd, 'rb') as source:
-                file_fd = -1  # fdopen owns and closes the descriptor now.
+            with os.fdopen(file_descriptor, 'rb') as source:
+                file_descriptor = -1  # fdopen owns and closes the descriptor now.
                 payload = source.read(MAX_SERVED_COVER_BYTES + 1)
             if not 0 < len(payload) <= MAX_SERVED_COVER_BYTES:
                 raise ValueError('invalid cover size')
         finally:
-            if file_fd >= 0:
-                os.close(file_fd)
+            if file_descriptor >= 0:
+                os.close(file_descriptor)
     finally:
-        os.close(directory_fd)
+        os.close(directory_descriptor)
     return payload, ('image/png' if candidate.suffix.lower() == '.png' else 'image/jpeg')

@@ -22,8 +22,8 @@ class WebPreferences:
         """Return the saved theme, or auto for absent/invalid state."""
         with self._lock:
             try:
-                data = json.loads(self.path.read_text(encoding='utf-8'))
-                mode = data['appearance']['theme']
+                saved_state = json.loads(self.path.read_text(encoding='utf-8'))
+                mode = saved_state['appearance']['theme']
                 return mode if isinstance(mode, str) and mode in THEMES else 'auto'
             except (OSError, ValueError, KeyError, TypeError):
                 return 'auto'

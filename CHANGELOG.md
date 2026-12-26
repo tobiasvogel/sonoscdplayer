@@ -6,6 +6,12 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Code audit (web package): clearer names from the project glossary.
+  The web server talks to the player through the shared socket client
+  (one overall time limit per reply) and removes speaker IDs, addresses
+  and home paths from a refused command with the shared function. Its
+  default state directory comes from the same place as for the other
+  services.
 - EJECT no longer wakes a sleeping drive first: the tray opens at once,
   without the drive spinning up and without the "drive is starting"
   notice. Every other key still wakes the drive as before. After such an

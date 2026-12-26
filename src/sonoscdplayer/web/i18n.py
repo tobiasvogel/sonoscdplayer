@@ -29,21 +29,21 @@ def active_language(state_dir: str | Path) -> str:
 def web_catalog(state_dir: str | Path) -> dict:
     """Serve only web.* keys; English fills gaps in newly installed locales."""
     language = active_language(state_dir)
-    strings = {key: value for key, value in catalog('en').items()
-               if key.startswith('web.')}
-    strings.update({key: value for key, value in catalog(language).items()
-                    if key.startswith('web.')})
+    strings = {translation_key: value for translation_key, value in catalog('en').items()
+               if translation_key.startswith('web.')}
+    strings.update({translation_key: value for translation_key, value in catalog(language).items()
+                    if translation_key.startswith('web.')})
     return {'ok': True, 'language': language, 'strings': strings}
 
 
-def web_message(state_dir: str | Path, key: str) -> str:
+def web_message(state_dir: str | Path, translation_key: str) -> str:
     """Translate public HTTP errors without exposing internal paths or details."""
-    if not key.startswith('web.api.'):
+    if not translation_key.startswith('web.api.'):
         raise ValueError('invalid web message key')
     translations = web_catalog(state_dir)['strings']
-    if key not in translations:
-        raise KeyError(key)
-    return translations[key]
+    if translation_key not in translations:
+        raise KeyError(translation_key)
+    return translations[translation_key]
 
 
 def metadata_error_message(state_dir: str | Path, value: object) -> str | None:
@@ -55,9 +55,9 @@ def metadata_error_message(state_dir: str | Path, value: object) -> str | None:
     if value is None:
         return None
     english = catalog('en')
-    key = (value if type(value) is str and value.startswith('metadata.error.')
-           and value in english else 'metadata.error.generic')
-    return catalog(active_language(state_dir)).get(key, english[key])
+    translation_key = (value if type(value) is str and value.startswith('metadata.error.')
+                       and value in english else 'metadata.error.generic')
+    return catalog(active_language(state_dir)).get(translation_key, english[translation_key])
 
 
 def player_rejection_message(state_dir: str | Path, value: object) -> str | None:
@@ -71,6 +71,6 @@ def player_rejection_message(state_dir: str | Path, value: object) -> str | None
             'web.error.playback.disc_unavailable',
         'EJECT blocked: idle drive state unverified': 'web.error.playback.eject_unverified',
     }
-    key = known.get(value, 'web.error.playback.generic')
+    translation_key = known.get(value, 'web.error.playback.generic')
     english = catalog('en')
-    return catalog(active_language(state_dir)).get(key, english[key])
+    return catalog(active_language(state_dir)).get(translation_key, english[translation_key])

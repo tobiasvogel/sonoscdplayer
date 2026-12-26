@@ -240,3 +240,23 @@ def test_library_http_is_readonly_and_forwards_only_valid_requests(tmp_path):
         with pytest.raises(HTTPError) as exc:
             post_json(url + '/api/library/detail', {'token': 'bad'})
         assert exc.value.code == 400
+
+
+@pytest.mark.parametrize('failure', ['broken reply', 'unreachable'])
+def test_player_client_reports_every_failure_as_unavailable(monkeypatch, tmp_path, failure):
+    from sonoscdplayer.system.player_socket import PlayerReplyError
+    from sonoscdplayer.web import player_client
+
+    def failing_request(*_arguments, **_keywords):
+        if failure == 'broken reply':
+            raise PlayerReplyError('incomplete player reply')
+        raise TimeoutError('player reply deadline exceeded')
+
+    monkeypatch.setattr(player_client, 'request_player', failing_request)
+    with pytest.raises(player_client.PlayerUnavailable):
+        PlayerClient(tmp_path / 'player.sock').request({'command': 'status'})
+
+
+def test_player_client_refuses_an_oversized_request(tmp_path):
+    with pytest.raises(ValueError, match='too large'):
+        PlayerClient(tmp_path / 'player.sock').request({'command': 'x' * 5000})

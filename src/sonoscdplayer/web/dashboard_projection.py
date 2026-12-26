@@ -9,7 +9,7 @@ from __future__ import annotations
 def _text(value, limit=160):
     if type(value) is not str:
         return None
-    cleaned = ''.join(ch for ch in value if ch.isprintable()).strip()
+    cleaned = ''.join(character for character in value if character.isprintable()).strip()
     return cleaned[:limit] or None
 
 
@@ -23,39 +23,42 @@ def public_release_candidates(candidates):
     if not isinstance(candidates, list):
         return []
     result = []
-    for item in candidates[:100]:
-        if not isinstance(item, dict) or not _release_id(item.get('release_id')):
+    for candidate in candidates[:100]:
+        if not isinstance(candidate, dict) or not _release_id(candidate.get('release_id')):
             continue
-        score = item.get('score')
-        count = item.get('track_count')
-        result.append({'release_id': item['release_id'],
-                       'title': _text(item.get('title')),
-                       'artist': _text(item.get('artist')),
-                       'country': _text(item.get('country'), 40),
-                       'date': _text(item.get('date'), 40),
+        score = candidate.get('score')
+        count = candidate.get('track_count')
+        result.append({'release_id': candidate['release_id'],
+                       'title': _text(candidate.get('title')),
+                       'artist': _text(candidate.get('artist')),
+                       'country': _text(candidate.get('country'), 40),
+                       'date': _text(candidate.get('date'), 40),
                        'score': score if type(score) is int and 0 <= score <= 100 else None,
                        'track_count': count if type(count) is int and 0 <= count <= 99 else 0})
     return result
 
 
-def public_release_detail(data):
+def public_release_detail(release_detail):
     """One candidate's tracklist, with no filesystem or private provider fields."""
-    if not isinstance(data, dict) or not _release_id(data.get('release_id')):
+    if not isinstance(release_detail, dict) or not _release_id(release_detail.get('release_id')):
         raise ValueError('invalid release detail')
     tracks = []
-    for entry in data.get('tracks', [])[:99]:
+    for entry in release_detail.get('tracks', [])[:99]:
         if not isinstance(entry, dict) or type(entry.get('number')) is not int:
             continue
         if not 1 <= entry['number'] <= 99:
             continue
         tracks.append({'number': entry['number'], 'title': _text(entry.get('title')),
                        'artist': _text(entry.get('artist'))})
-    return {'ok': True, 'release_id': data['release_id'], 'title': _text(data.get('title')),
-            'artist': _text(data.get('artist')), 'country': _text(data.get('country'), 40),
-            'date': _text(data.get('date'), 40), 'tracks': tracks,
-            'can_keep_track_edits': data.get('can_keep_track_edits') is True,
-            'track_count': (data.get('track_count') if type(data.get('track_count')) is int
-                            and 0 <= data['track_count'] <= 99 else 0)}
+    return {'ok': True, 'release_id': release_detail['release_id'],
+            'title': _text(release_detail.get('title')),
+            'artist': _text(release_detail.get('artist')),
+            'country': _text(release_detail.get('country'), 40),
+            'date': _text(release_detail.get('date'), 40), 'tracks': tracks,
+            'can_keep_track_edits': release_detail.get('can_keep_track_edits') is True,
+            'track_count': (release_detail.get('track_count')
+                            if type(release_detail.get('track_count')) is int
+                            and 0 <= release_detail['track_count'] <= 99 else 0)}
 
 
 def public_dashboard(response):

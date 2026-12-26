@@ -14,7 +14,7 @@ import time
 from sonoscdplayer.metadata.library_transfer import MAX_ARCHIVE_BYTES, valid_import_id
 
 MAX_STAGED_FILES = 2
-MAX_STAGE_AGE = 3600
+MAX_STAGE_AGE_SECONDS = 3600
 
 
 def staging_dir(state_dir) -> Path:
@@ -32,8 +32,9 @@ def stage_archive(stream, length, state_dir):
     for entry in directory.iterdir():
         if not (entry.name.endswith('.zip') and valid_import_id(entry.name[:-4])):
             continue
-        info = entry.lstat()
-        if not stat.S_ISREG(info.st_mode) or now - info.st_mtime > MAX_STAGE_AGE:
+        file_status = entry.lstat()
+        if (not stat.S_ISREG(file_status.st_mode)
+                or now - file_status.st_mtime > MAX_STAGE_AGE_SECONDS):
             entry.unlink(missing_ok=True)
         else:
             existing += 1
@@ -41,15 +42,15 @@ def stage_archive(stream, length, state_dir):
         raise ValueError('an import is already pending')
     upload_id = secrets.token_hex(16)
     path = directory / (upload_id + '.zip')
-    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    file_descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     try:
-        with os.fdopen(fd, 'wb') as target:
+        with os.fdopen(file_descriptor, 'wb') as staged_file:
             remaining = length
             while remaining:
                 chunk = stream.read(min(1024 * 1024, remaining))
                 if not chunk:
                     raise ValueError('incomplete upload')
-                target.write(chunk)
+                staged_file.write(chunk)
                 remaining -= len(chunk)
         return upload_id
     except BaseException:

@@ -86,7 +86,7 @@ KNOWN_DEFAULTS = {
 def _document(path: Path, *, limit: int, required: bool = False):
     """Read only regular, bounded, non-symlink JSON/TOML source files."""
     try:
-        fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+        file_descriptor = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
     except FileNotFoundError:
         if required:
             raise SettingsUnavailable('required configuration unavailable') from None
@@ -94,26 +94,26 @@ def _document(path: Path, *, limit: int, required: bool = False):
     except OSError as exc:
         raise SettingsUnavailable('configuration unavailable') from exc
     try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or not 0 <= info.st_size <= limit:
+        file_status = os.fstat(file_descriptor)
+        if not stat.S_ISREG(file_status.st_mode) or not 0 <= file_status.st_size <= limit:
             raise SettingsUnavailable('invalid configuration file')
-        with os.fdopen(fd, 'rb') as stream:
-            fd = -1
-            raw = stream.read(limit + 1)
-        if len(raw) > limit:
+        with os.fdopen(file_descriptor, 'rb') as stream:
+            file_descriptor = -1
+            file_bytes = stream.read(limit + 1)
+        if len(file_bytes) > limit:
             raise SettingsUnavailable('configuration too large')
         if path.suffix == '.toml':
-            parsed = tomllib.loads(raw.decode('utf-8'))
+            parsed = tomllib.loads(file_bytes.decode('utf-8'))
         else:
-            parsed = json.loads(raw.decode('utf-8'))
+            parsed = json.loads(file_bytes.decode('utf-8'))
         if type(parsed) is not dict:
             raise SettingsUnavailable('invalid configuration document')
         return parsed
     except (ValueError, UnicodeError, tomllib.TOMLDecodeError) as exc:
         raise SettingsUnavailable('invalid configuration document') from exc
     finally:
-        if fd >= 0:
-            os.close(fd)
+        if file_descriptor >= 0:
+            os.close(file_descriptor)
 
 
 # Type categories match the installed configuration examples and runtime rules.
@@ -182,12 +182,12 @@ def _state_document(path):
 
 
 def _value(document, identifier):
-    item = document
+    nested_value = document
     for part in identifier.split('.'):
-        if type(item) is not dict or part not in item:
+        if type(nested_value) is not dict or part not in nested_value:
             return None
-        item = item[part]
-    return item
+        nested_value = nested_value[part]
+    return nested_value
 
 
 def _safe(value):
@@ -197,11 +197,13 @@ def _safe(value):
         return value
     if type(value) is float and -100000 <= value <= 1000000:
         return value
-    if type(value) is str and len(value) <= 256 and all(c.isprintable() for c in value):
+    if type(value) is str and len(value) <= 256 and all(
+            character.isprintable() for character in value):
         return value
     if type(value) is list and len(value) <= 100 and all(
-            type(item) is str and len(item) <= 100 and all(c.isprintable() for c in item)
-            for item in value):
+            type(list_item) is str and len(list_item) <= 100
+            and all(character.isprintable() for character in list_item)
+            for list_item in value):
         return value
     return None
 
@@ -231,7 +233,7 @@ def settings_snapshot(*, config_root=None, state_root=None):
     state = Path(state_root) if state_root is not None else default_state_dir()
     player = _document(root / 'player.toml', limit=MAX_CONFIG_BYTES, required=True)
     interface = _document(root / 'interface.toml', limit=MAX_CONFIG_BYTES)
-    ui = _document(root / 'ui.toml', limit=MAX_CONFIG_BYTES)
+    ui_document = _document(root / 'ui.toml', limit=MAX_CONFIG_BYTES)
     display_state = _state_document(state / 'ui.json')
     language_revision = UiState(state, log=lambda *_: None).revision()
     cover_override, cover_revision = read_cover_mode(state)
@@ -244,16 +246,16 @@ def settings_snapshot(*, config_root=None, state_root=None):
     input_overrides = {}
     try:
         # Full production parser: do not stage edits on invalid or absent wiring.
-        input_cfg = load_input_config(root / 'interface.toml')
+        input_config = load_input_config(root / 'interface.toml')
         input_base_valid = True
         input_overrides, input_revision = read_input_settings(state)
         input_values = {
-            'gpio.poll_interval_ms': input_cfg.poll_interval_ms,
-            'volume.repeat_delay_ms': input_cfg.volume_repeat_delay_ms,
-            'volume.repeat_interval_ms': input_cfg.volume_repeat_interval_ms,
-            'encoder_input.button_debounce_ms': input_cfg.encoder.switch.debounce_ms,
-            'encoder_input.steps_per_detent': input_cfg.encoder.steps_per_detent,
-            'encoder_input.invert_direction': input_cfg.encoder.invert_direction,
+            'gpio.poll_interval_ms': input_config.poll_interval_ms,
+            'volume.repeat_delay_ms': input_config.volume_repeat_delay_ms,
+            'volume.repeat_interval_ms': input_config.volume_repeat_interval_ms,
+            'encoder_input.button_debounce_ms': input_config.encoder.switch.debounce_ms,
+            'encoder_input.steps_per_detent': input_config.encoder.steps_per_detent,
+            'encoder_input.invert_direction': input_config.encoder.invert_direction,
         }
         input_values.update(input_overrides)
         input_editable = True
@@ -280,7 +282,7 @@ def settings_snapshot(*, config_root=None, state_root=None):
     invalid_keys = []
     for filename, document, names in (
         ('player.toml', player, PLAYER_FIELDS),
-        ('ui.toml', ui, UI_FIELDS),
+        ('ui.toml', ui_document, UI_FIELDS),
         ('interface.toml', interface, INTERFACE_FIELDS),
     ):
         for identifier in names:
@@ -323,13 +325,14 @@ def settings_snapshot(*, config_root=None, state_root=None):
                 if row['key'] in input_overrides and row['source'] != 'invalid':
                     row.update(value=input_overrides[row['key']], source='state',
                                origin_file='input-settings.json', stored_override=True)
-        for key, value in input_values.items():
-            if key not in seen:
-                row = _row('interface.toml', key, None,
+        for setting_name, value in input_values.items():
+            if setting_name not in seen:
+                row = _row('interface.toml', setting_name, None,
                            override=value, has_override=True)
-                row['source'] = 'state' if key in input_overrides else 'default'
-                row['origin_file'] = 'input-settings.json' if key in input_overrides else None
-                row['stored_override'] = key in input_overrides
+                row['source'] = 'state' if setting_name in input_overrides else 'default'
+                row['origin_file'] = ('input-settings.json' if setting_name in input_overrides
+                                      else None)
+                row['stored_override'] = setting_name in input_overrides
                 rows.append(row)
     rows.append(_row('web.json', 'web.appearance.theme', None,
                      override=theme, has_override=theme is not None))
