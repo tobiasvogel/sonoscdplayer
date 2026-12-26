@@ -86,9 +86,10 @@ class DisplayPins:
             raise ValueError('Display spi_hz must be 100000..8000000')
         if type(self.contrast) is not int or not 0 <= self.contrast <= 255:
             raise ValueError('Display contrast must be 0..255')
-        for key in ('ambient_auto', 'adopt_boot_splash', 'preserve_on_exit', 'recover_on_error'):
-            if type(getattr(self, key)) is not bool:
-                raise ValueError('Display ' + key + ' must be boolean')
+        for setting_name in ('ambient_auto', 'adopt_boot_splash', 'preserve_on_exit',
+                             'recover_on_error'):
+            if type(getattr(self, setting_name)) is not bool:
+                raise ValueError('Display ' + setting_name + ' must be boolean')
 
 
 def load_display_pins(path):

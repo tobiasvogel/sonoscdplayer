@@ -51,7 +51,7 @@ int main(int argc, char **argv)
     int integration_ms = 25;
 
     if (argc > 2) {
-        fprintf(stderr, "Verwendung: %s [3|25|50|100|200|400]\n",
+        fprintf(stderr, "usage: %s [3|25|50|100|200|400]\n",
                 argv[0]);
         return 1;
     }
@@ -61,7 +61,7 @@ int main(int argc, char **argv)
         long value = strtol(argv[1], &end, 10);
 
         if (*end != '\0') {
-            fprintf(stderr, "Ungueltige Integrationszeit\n");
+            fprintf(stderr, "invalid integration time\n");
             return 1;
         }
         integration_ms = (int)value;
@@ -116,7 +116,7 @@ int main(int argc, char **argv)
     uint8_t id;
     if (read_regs(fd, PART_ID, &id, 1) < 0 ||
         (id != 0xB3 && id != 0xB1)) {
-        fprintf(stderr, "APDS9306 nicht gefunden\n");
+        fprintf(stderr, "APDS9306 not found\n");
         close(fd);
         return 1;
     }
@@ -127,7 +127,7 @@ int main(int argc, char **argv)
         write_reg(fd, ALS_MEAS_RATE, resolution | 0x05) < 0 ||
         write_reg(fd, ALS_GAIN, 0x01) < 0 ||
         write_reg(fd, MAIN_CTRL, 0x02) < 0) {
-        perror("Sensor konfigurieren");
+        perror("configure sensor");
         close(fd);
         return 1;
     }
@@ -143,7 +143,7 @@ int main(int argc, char **argv)
     // Data-Ready mit Timeout abfragen
     for (int i = 0; i < 50; i++) {
         if (read_regs(fd, MAIN_STATUS, &status, 1) < 0) {
-            perror("Status lesen");
+            perror("read status");
             goto error;
         }
 
@@ -156,13 +156,13 @@ int main(int argc, char **argv)
     }
 
     if (!ready) {
-        fprintf(stderr, "Timeout: keine Messdaten\n");
+        fprintf(stderr, "timeout: no measurement\n");
         goto error;
     }
 
     uint8_t data[3];
     if (read_regs(fd, ALS_DATA_0, data, 3) < 0) {
-        perror("Messdaten lesen");
+        perror("read measurement");
         goto error;
     }
 

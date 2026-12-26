@@ -16,35 +16,37 @@ def parse_levels(value):
         levels = tuple(int(piece.strip()) for piece in value.split(','))
     except ValueError as exc:
         raise ValueError('contrast levels must be comma-separated integers') from exc
-    if not levels or len(levels) > 32 or any(not 0 <= level <= 255 for level in levels):
+    if not levels or len(levels) > 32 or any(not 0 <= contrast_level <= 255
+                                             for contrast_level in levels):
         raise ValueError('provide 1..32 contrast levels in range 0..255')
     return levels
 
 def main(argv=None):
     """Command line: show a test image at several contrast levels."""
-    p=argparse.ArgumentParser(description='Manual SSD1327 contrast test')
-    p.add_argument('--gpio',action='store_true')
-    p.add_argument('--execute',action='store_true')
-    p.add_argument('--spi-hz',type=int,default=2_000_000)
-    p.add_argument('--levels',default=','.join(map(str,DEFAULT_LEVELS)),
-                   help='comma-separated SSD1327 contrast values 0..255')
-    p.add_argument('--seconds',type=float,default=3.0,help='time per contrast level')
-    p.add_argument('--pattern',choices=['gray','text','grid','checker'],default='gray')
-    a=p.parse_args(argv)
-    if a.gpio != a.execute: p.error('--gpio and --execute must be given together')
-    if not 0 < a.seconds <= 60: p.error('--seconds must be >0 and <=60')
-    try: levels=parse_levels(a.levels)
-    except ValueError as exc: p.error(str(exc))
-    cfg=DisplayConfig(spi_hz=a.spi_hz,contrast=levels[0])
-    display=SSD1327(cfg) if a.execute else None
+    parser=argparse.ArgumentParser(description='Manual SSD1327 contrast test')
+    parser.add_argument('--gpio',action='store_true')
+    parser.add_argument('--execute',action='store_true')
+    parser.add_argument('--spi-hz',type=int,default=2_000_000)
+    parser.add_argument('--levels',default=','.join(map(str,DEFAULT_LEVELS)),
+                        help='comma-separated SSD1327 contrast values 0..255')
+    parser.add_argument('--seconds',type=float,default=3.0,help='time per contrast level')
+    parser.add_argument('--pattern',choices=['gray','text','grid','checker'],default='gray')
+    arguments=parser.parse_args(argv)
+    if arguments.gpio != arguments.execute:
+        parser.error('--gpio and --execute must be given together')
+    if not 0 < arguments.seconds <= 60: parser.error('--seconds must be >0 and <=60')
+    try: levels=parse_levels(arguments.levels)
+    except ValueError as exc: parser.error(str(exc))
+    config=DisplayConfig(spi_hz=arguments.spi_hz,contrast=levels[0])
+    display=SSD1327(config) if arguments.execute else None
     try:
         if display:
             display.open()
-            display.show(Framebuffer().test_image(a.pattern))
-        for level in levels:
-            if display: display.set_contrast(level)
-            print(json.dumps({'contrast':level,'pattern':a.pattern,'hardware':a.execute}),flush=True)
-            if display: time.sleep(a.seconds)
+            display.show(Framebuffer().test_image(arguments.pattern))
+        for contrast_level in levels:
+            if display: display.set_contrast(contrast_level)
+            print(json.dumps({'contrast':contrast_level,'pattern':arguments.pattern,'hardware':arguments.execute}),flush=True)
+            if display: time.sleep(arguments.seconds)
     finally:
         if display: display.close()
 

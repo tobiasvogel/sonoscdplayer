@@ -88,12 +88,12 @@ class ST7735S:
         if parameters:
             self.transport.data(bytes(parameters))
 
-    def _show_native(self, data):
+    def _show_native(self, frame_bytes):
         x, y = self.config.x_offset, self.config.y_offset
         self._cmd(0x2A, x.to_bytes(2, 'big') + (x+127).to_bytes(2, 'big'))
         self._cmd(0x2B, y.to_bytes(2, 'big') + (y+159).to_bytes(2, 'big'))
         self._cmd(0x2C)
-        self.transport.data(data)
+        self.transport.data(frame_bytes)
 
     def open(self):
         """Reset and initialize the controller, backlight on."""
@@ -133,8 +133,8 @@ class ST7735S:
         """Show an RGB frame from ``image_to_frame``."""
         if not self.opened:
             raise RuntimeError('display not opened')
-        data = native_bytes(frame, self.config)  # Validate before bus or BL I/O.
-        self._show_native(data)
+        frame_bytes = native_bytes(frame, self.config)  # Validate before bus or BL I/O.
+        self._show_native(frame_bytes)
         self.backlight.set(True)
 
     def close(self):

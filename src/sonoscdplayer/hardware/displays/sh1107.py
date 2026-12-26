@@ -52,12 +52,12 @@ def image_to_frame(image, config=DisplayConfig()):
         raise ValueError('image does not match logical display size')
     pixels = image.convert('L').load()
     width, height = config.size
-    data = bytearray(FRAME_BYTES)
+    frame_bytes = bytearray(FRAME_BYTES)
     for y in range(height):
         for x in range(width):
             if pixels[x, y] >= 128:
-                data[(y // 8) * width + x] |= 1 << (y % 8)
-    return GraphicFrame(width, height, PIXEL_FORMAT, bytes(data))
+                frame_bytes[(y // 8) * width + x] |= 1 << (y % 8)
+    return GraphicFrame(width, height, PIXEL_FORMAT, bytes(frame_bytes))
 
 
 def native_bytes(frame, config=DisplayConfig()):
@@ -71,12 +71,12 @@ def native_bytes(frame, config=DisplayConfig()):
             if not frame.data[(y // 8) * frame.width + x] & (1 << (y % 8)):
                 continue
             if config.rotation == 90:
-                nx, ny = 63 - y, x
+                native_x, native_y = 63 - y, x
             elif config.rotation == 180:
-                nx, ny = 63 - x, 127 - y
+                native_x, native_y = 63 - x, 127 - y
             else:
-                nx, ny = y, 127 - x
-            result[(ny // 8) * NATIVE_WIDTH + nx] |= 1 << (ny % 8)
+                native_x, native_y = y, 127 - x
+            result[(native_y // 8) * NATIVE_WIDTH + native_x] |= 1 << (native_y % 8)
     return bytes(result)
 
 
@@ -93,11 +93,11 @@ class SH1107:
     def _cmd(self, *values):
         self.transport.command(bytes(values))
 
-    def _show_native(self, data):
+    def _show_native(self, frame_bytes):
         # Horizontal addressing (0x20): columns increment within each page.
         for page in range(16):
             self._cmd(0xB0 | page, 0x00, 0x10)
-            self.transport.data(data[page * 64:(page + 1) * 64])
+            self.transport.data(frame_bytes[page * 64:(page + 1) * 64])
 
     def open(self):
         """Reset and initialize the controller, display on."""

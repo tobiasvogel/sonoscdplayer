@@ -39,24 +39,25 @@ def _mode(status):
     return player.get('mode') if isinstance(player, dict) else None
 
 
-def _has_selection(target):
-    selection = target.get('target_selection') if isinstance(target, dict) else None
+def _has_selection(playback_target_reply):
+    selection = (playback_target_reply.get('target_selection')
+                 if isinstance(playback_target_reply, dict) else None)
     return isinstance(selection, dict) and selection.get('selected') is True
 
 
-class SelectedTargetExecutor:
+class SelectedPlaybackTargetExecutor:
     """Nonblocking one-shot transport worker; at most one press in flight.
 
     NEXT/PREVIOUS pressed meanwhile are counted, not dropped (see module docstring).
     """
 
-    def __init__(self, socket_path, *, reader=read_snapshot, sender=None,
+    def __init__(self, socket_path, *, read_player_reply=read_snapshot, sender=None,
                  report=print, activity_before_read=False, notify=None,
                  restart_player=None, clock=time.monotonic):
         if sender is None:
             raise ValueError('a one-shot sender must be supplied')
         self.socket_path = socket_path
-        self.reader = reader
+        self.read_player_reply = read_player_reply
         self.sender = sender
         self.report = report
         self.activity_before_read = activity_before_read
@@ -107,7 +108,7 @@ class SelectedTargetExecutor:
             if action in ('next', 'previous', 'stop'):
                 # A stopped player only moves its track number: no wake needed.
                 try:
-                    status = self.reader(self.socket_path, 'status')
+                    status = self.read_player_reply(self.socket_path, 'status')
                 except Exception:
                     if action == 'stop' and self._restart('player does not answer'):
                         return
@@ -118,7 +119,7 @@ class SelectedTargetExecutor:
                 # Finish wake/verification before short status reads.
                 # Failed or uncertain acknowledgement blocks transport.
                 try:
-                    self.sender(self.socket_path, 'drive-activity', None)
+                    self.sender(self.socket_path, 'drive-activity')
                 except Exception as exc:
                     if action != 'eject':
                         raise
@@ -127,14 +128,14 @@ class SelectedTargetExecutor:
                     self.report('selected-target execute: drive wake unverified ('
                                 + type(exc).__name__ + '); EJECT left to player checks')
             if status is None:
-                status = self.reader(self.socket_path, 'status')
-            target = (None if action == 'eject' else
-                      self.reader(self.socket_path, 'get-target'))
+                status = self.read_player_reply(self.socket_path, 'status')
+            playback_target_reply = (None if action == 'eject' else
+                                     self.read_player_reply(self.socket_path, 'get-target'))
             command = (plan_eject(status) if action == 'eject'
-                       else plan_stop(status, target) if action == 'stop'
-                       else plan_track_change(status, target, action)
+                       else plan_stop(status, playback_target_reply) if action == 'stop'
+                       else plan_track_change(status, playback_target_reply, action)
                        if action in ('next', 'previous')
-                       else plan_playpause(status, target))
+                       else plan_playpause(status, playback_target_reply))
             if (command == 'reset' and _mode(status) == 'ERROR' and self._last_reset is not None
                     and self.clock() - self._last_reset < RESTART_WINDOW_SECONDS
                     and self._restart('error persists after recovery')):
@@ -142,7 +143,8 @@ class SelectedTargetExecutor:
             if command not in SAFE_COMMANDS:
                 self.report('selected-target execute: blocked')
                 if action == 'playpause':
-                    self._notify('no_target' if not _has_selection(target) else 'blocked')
+                    self._notify('no_target' if not _has_selection(playback_target_reply)
+                         else 'blocked')
                 return
             # Each command is a fresh, explicit physical-press intent.
             # The player independently checks live ownership/safety.
@@ -150,7 +152,7 @@ class SelectedTargetExecutor:
             sent = True     # a refusal from here on is reported by the player
             if command == 'reset':
                 self._last_reset = self.clock()
-            self.sender(self.socket_path, command, None)
+            self.sender(self.socket_path, command)
             self.report('selected-target execute: ' + command + ' acknowledged')
         except Exception as exc:
             self.report('selected-target execute: unavailable or rejected (' +
@@ -181,18 +183,18 @@ class SelectedTargetExecutor:
                     self._busy = False
                     return
             try:
-                status = self.reader(self.socket_path, 'status')
-                target = self.reader(self.socket_path, 'get-target')
+                status = self.read_player_reply(self.socket_path, 'status')
+                playback_target_reply = self.read_player_reply(self.socket_path, 'get-target')
                 if _mode(status) != 'STOPPED':
                     self.report('selected-target execute: %d queued track step(s) dropped '
                                 '(player not stopped)' % abs(steps))
                     continue
                 direction = 'next' if steps > 0 else 'previous'
                 for _ in range(abs(steps)):
-                    if plan_track_change(status, target, direction) != direction:
+                    if plan_track_change(status, playback_target_reply, direction) != direction:
                         self.report('selected-target execute: queued track step blocked')
                         break
-                    self.sender(self.socket_path, direction, None)
+                    self.sender(self.socket_path, direction)
                 self.report('selected-target execute: %d queued %s acknowledged'
                             % (abs(steps), direction))
             except Exception as exc:

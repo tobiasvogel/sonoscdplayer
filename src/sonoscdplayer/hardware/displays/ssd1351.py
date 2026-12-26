@@ -73,11 +73,11 @@ class SSD1351:
         if parameters:
             self.transport.data(bytes(parameters))
 
-    def _show_native(self, data):
+    def _show_native(self, frame_bytes):
         self._cmd(0x15, b'\x00\x7f')
         self._cmd(0x75, b'\x00\x7f')
         self._cmd(0x5C)
-        self.transport.data(data)
+        self.transport.data(frame_bytes)
 
     def open(self, *, adopt_existing=False):
         """Initialize the panel or adopt a matching, already initialized frame."""
@@ -122,13 +122,13 @@ class SSD1351:
             raise RuntimeError('SSD1351 not opened')
         self._cmd(0xC7, bytes([value]))
 
-    def set_display(self, on):
+    def set_display(self, is_on):
         """Panel on or off (standby); RAM and settings are kept (AF/AE)."""
-        if type(on) is not bool:
+        if type(is_on) is not bool:
             raise ValueError('on must be true or false')
         if not self.opened:
             raise RuntimeError('SSD1351 not opened')
-        self._cmd(0xAF if on else 0xAE)
+        self._cmd(0xAF if is_on else 0xAE)
 
     def close(self, *, blank=True):
         """Release owned I/O, optionally preserving display RAM for handover."""

@@ -41,7 +41,7 @@ def test_allowed_values_preserve_hardware_and_power_config(tmp_path):
     assert after.encoder.invert_direction is True
     assert after.encoder.switch.debounce_ms == 30
     assert after.buttons == before.buttons
-    assert (after.encoder.a, after.encoder.b, after.encoder.switch.pin) == (6, 26, 5)
+    assert (after.encoder.channel_a_pin, after.encoder.channel_b_pin, after.encoder.switch.pin) == (6, 26, 5)
     assert after.power_hold_ms == 3000
 
 

@@ -35,11 +35,11 @@ class ST7735SBackend(ST7735S):
         self.brightness = value
         self.backlight.set_brightness(value)
 
-    def set_display(self, on):
+    def set_display(self, is_on):
         """Standby: panel and backlight on or off; the picture is kept."""
         if not self.opened:
             raise RuntimeError('display not opened')
-        if on:
+        if is_on:
             self._cmd(0x29)
             self.backlight.set(True)
         else:

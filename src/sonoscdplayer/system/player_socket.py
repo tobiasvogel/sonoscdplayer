@@ -6,6 +6,7 @@ large a reply it accepts. Standard library only.
 """
 import json
 import socket
+import time
 
 from sonoscdplayer.system.config_paths import PLAYER_CONTROL_SOCKET
 
@@ -22,21 +23,26 @@ def request_player(request, *, timeout_seconds, socket_path=PLAYER_CONTROL_SOCKE
                    connect_timeout_seconds=None, max_reply_bytes=DEFAULT_MAX_REPLY_BYTES):
     """Send ``request`` (a dict) and return the reply dict.
 
-    ``connect_timeout_seconds`` limits the connection (default: the same as
-    ``timeout_seconds``, which limits each wait for reply data). Raises
-    OSError (socket.timeout included) when the player cannot be reached or
-    does not answer in time, PlayerReplyError for a broken reply.
+    ``connect_timeout_seconds`` limits connecting and sending (default: the
+    same as ``timeout_seconds``); ``timeout_seconds`` is the whole time the
+    reply may take after the request was sent. Raises OSError (TimeoutError
+    included) when the player cannot be reached or does not answer in time,
+    PlayerReplyError for a broken reply.
     """
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
         connection.settimeout(timeout_seconds if connect_timeout_seconds is None
                               else connect_timeout_seconds)
         connection.connect(str(socket_path))
-        connection.settimeout(timeout_seconds)
         connection.sendall(json.dumps(request, separators=(',', ':')).encode() + b'\n')
+        reply_deadline = time.monotonic() + timeout_seconds
         reply_bytes = bytearray()
         while b'\n' not in reply_bytes:
             if len(reply_bytes) > max_reply_bytes:
                 raise PlayerReplyError('player reply too long')
+            remaining_seconds = reply_deadline - time.monotonic()
+            if remaining_seconds <= 0:
+                raise TimeoutError('player reply deadline exceeded')
+            connection.settimeout(remaining_seconds)
             block = connection.recv(RECEIVE_BLOCK_BYTES)
             if not block:
                 raise PlayerReplyError('incomplete player reply')

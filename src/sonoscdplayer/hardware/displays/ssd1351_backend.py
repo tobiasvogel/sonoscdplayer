@@ -13,11 +13,11 @@ class SSD1351Backend(SSD1351):
     """Adapt SSD1351 current control and recovery to the shared runtime API."""
     def set_contrast(self, value):
         """Apply shared 0..255 contrast, suppressing duplicate native levels."""
-        level = master_current(value)
+        master_current_level = master_current(value)
         if not self.opened:
             raise RuntimeError('SSD1351 not opened')
-        if level != getattr(self, '_last_current', self.config.brightness):
-            self.set_brightness(level)
+        if master_current_level != getattr(self, '_last_current', self.config.brightness):
+            self.set_brightness(master_current_level)
 
     def set_brightness(self, value):
         super().set_brightness(value)

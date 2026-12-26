@@ -27,9 +27,9 @@ def pattern_image(pattern, config=DisplayConfig()):
         for index, color in enumerate(('red', 'lime', 'blue', 'white', 'cyan', 'magenta', 'yellow', 'black')):
             draw.rectangle((index*16, 0, index*16+15, 127), fill=color)
     elif pattern == 'grid':
-        for at in range(0, 128, 16):
-            draw.line((at, 0, at, 127), fill=(80, 80, 80))
-            draw.line((0, at, 127, at), fill=(80, 80, 80))
+        for grid_position in range(0, 128, 16):
+            draw.line((grid_position, 0, grid_position, 127), fill=(80, 80, 80))
+            draw.line((0, grid_position, 127, grid_position), fill=(80, 80, 80))
         draw.rectangle((0, 0, 127, 127), outline='white')
         draw.rectangle((3, 3, 12, 12), fill='red')
         draw.rectangle((115, 3, 124, 12), fill='lime')
@@ -54,8 +54,8 @@ def pattern_image(pattern, config=DisplayConfig()):
 
 def pattern_steps(pattern, brightness):
     names = PATTERNS if pattern == 'all' else (pattern,)
-    return [(name, level) for name in names
-            for level in (BRIGHTNESS_STEPS if name == 'brightness' else (brightness,))]
+    return [(name, brightness_level) for name in names
+            for brightness_level in (BRIGHTNESS_STEPS if name == 'brightness' else (brightness,))]
 
 
 def main(argv=None):

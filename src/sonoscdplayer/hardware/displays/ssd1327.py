@@ -55,12 +55,12 @@ class Framebuffer:
         else:
             self.data[i] = (shade << 4) | (self.data[i] & 0x0f)
 
-    def fill_rect(self, x, y, w, h, shade):
+    def fill_rect(self, x, y, width, height, shade):
         """Fill a rectangle with a gray shade."""
         self._shade(shade)
-        for yy in range(max(0,y), min(HEIGHT,y+h)):
-            for xx in range(max(0,x),min(WIDTH,x+w)):
-                self.pixel(xx, yy, shade)
+        for pixel_y in range(max(0,y), min(HEIGHT,y+height)):
+            for pixel_x in range(max(0,x),min(WIDTH,x+width)):
+                self.pixel(pixel_x, pixel_y, shade)
 
     def border(self, shade=15):
         """Draw a one-pixel border."""
@@ -90,17 +90,17 @@ class Framebuffer:
         elif kind == 'text':
             try:
                 from PIL import Image, ImageDraw, ImageFont
-            except ImportError as e:
-                raise RuntimeError('Texttest erfordert Pillow (python3-pil)') from e
-            im=Image.new('L',(WIDTH,HEIGHT),0)
-            draw=ImageDraw.Draw(im)
+            except ImportError as exc:
+                raise RuntimeError('Texttest erfordert Pillow (python3-pil)') from exc
+            image=Image.new('L',(WIDTH,HEIGHT),0)
+            draw=ImageDraw.Draw(image)
             font=ImageFont.load_default()
             for y, label, gray in [(9,'SONOS CD',255),(32,'SSD1327',220),(55,'128 x 128',175),(78,'SPI0 / CE0',145),(101,'TEST',255)]:
                 draw.text((8,y),label,font=font,fill=gray)
-            p=im.load()
+            pixels=image.load()
             for y in range(HEIGHT):
                 for x in range(WIDTH):
-                    self.pixel(x,y,round(p[x,y]*15/255))
+                    self.pixel(x,y,round(pixels[x,y]*15/255))
         elif kind == 'clear':
             pass
         else:
@@ -114,15 +114,15 @@ class SSD1327:
         self.config=config; self.spi=spi; self.gpio=gpio; self.sleep=sleep; self.opened=False
         self.gpio_warnings=gpio_warnings
 
-    def _cmd(self,*bs):
+    def _cmd(self,*command_bytes):
         self.gpio.output(self.config.dc_pin,self.gpio.LOW)
-        self.spi.writebytes(list(bs))
+        self.spi.writebytes(list(command_bytes))
 
     def _data(self,payload):
         self.gpio.output(self.config.dc_pin,self.gpio.HIGH)
         # spidev xfer/write size may be limited by kernel buf; chunk conservatively
-        for at in range(0,len(payload),4096):
-            self.spi.writebytes(list(payload[at:at+4096]))
+        for offset in range(0,len(payload),4096):
+            self.spi.writebytes(list(payload[offset:offset+4096]))
 
     def open(self, *, adopt_existing=False):
         """Initialize the display; ``adopt_existing`` keeps a picture left by the boot handover."""
@@ -186,13 +186,13 @@ class SSD1327:
             raise RuntimeError('display not opened')
         self._cmd(0x81, value)
 
-    def set_display(self, on):
+    def set_display(self, is_on):
         """Panel on or off (standby); RAM and settings are kept (AF/AE)."""
-        if type(on) is not bool:
+        if type(is_on) is not bool:
             raise ValueError('on must be true or false')
         if not self.opened:
             raise RuntimeError('display not opened')
-        self._cmd(0xaf if on else 0xae)
+        self._cmd(0xaf if is_on else 0xae)
 
     def recover_once(self, frame, *, contrast=None):
         """Explicit full reinitialization after a reported SPI I/O error.

@@ -2,7 +2,7 @@
 import threading
 import unittest
 from unittest.mock import patch
-from sonoscdplayer.hardware.inputs.play_button_execute import SelectedTargetExecutor
+from sonoscdplayer.hardware.inputs.play_button_execute import SelectedPlaybackTargetExecutor
 from sonoscdplayer.hardware.inputs.button_service import (
     DriveActivityPublisher,
     should_publish_drive_activity,
@@ -16,7 +16,7 @@ class ButtonActivityOrderTests(unittest.TestCase):
         done = threading.Event()
         calls = []
 
-        def sender(socket_path, command, uid):
+        def sender(socket_path, command):
             calls.append(("send", command))
             if command == "drive-activity" and fail_activity:
                 raise RuntimeError("wake rejected")
@@ -30,9 +30,9 @@ class ButtonActivityOrderTests(unittest.TestCase):
             calls.append(("report", message))
             done.set()
 
-        executor = SelectedTargetExecutor(
+        executor = SelectedPlaybackTargetExecutor(
             "/tmp/not-connected.sock",
-            reader=reader,
+            read_player_reply=reader,
             sender=sender,
             report=report,
             activity_before_read=enabled,
@@ -212,8 +212,8 @@ class ActivityPublisherTests(unittest.TestCase):
         received = []
         done = threading.Event()
 
-        def sender(socket_path, command, uid):
-            received.append((socket_path, command, uid))
+        def sender(socket_path, command):
+            received.append((socket_path, command))
             done.set()
             return True
 
@@ -233,7 +233,6 @@ class ActivityPublisherTests(unittest.TestCase):
                 (
                     '/tmp/not-connected.sock',
                     'drive-activity',
-                    None,
                 )
             ],
         )
@@ -371,7 +370,7 @@ def run_action(action, *, wake_fails=False, mode="PLAYING"):
     calls = []
     finished = threading.Event()
 
-    def sender(path, command, uid):
+    def sender(path, command):
         calls.append(("send", command))
         if command == "drive-activity" and wake_fails:
             raise RuntimeError("wake rejected")
@@ -387,9 +386,9 @@ def run_action(action, *, wake_fails=False, mode="PLAYING"):
                 reply["state"]["stream"]["active"] = False
         return reply
 
-    executor = SelectedTargetExecutor(
+    executor = SelectedPlaybackTargetExecutor(
         "/offline",
-        reader=reader,
+        read_player_reply=reader,
         sender=sender,
         report=lambda message: finished.set(),
         activity_before_read=True,

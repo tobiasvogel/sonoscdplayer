@@ -18,12 +18,12 @@ class InputTests(unittest.TestCase):
         self.cfg = load_config(PATH)
         self.levels = {b.pin: 0 for b in self.cfg.buttons.values()}
         e = self.cfg.encoder
-        self.levels.update({e.a: 0, e.b: 0, e.switch.pin: 1})
+        self.levels.update({e.channel_a_pin: 0, e.channel_b_pin: 0, e.switch.pin: 1})
         self.engine = InputEngine(self.cfg, self.levels)
 
     def test_pins(self):
         self.assertEqual(self.cfg.buttons['power'].pin, 17)
-        self.assertEqual(self.cfg.encoder.a, 6)
+        self.assertEqual(self.cfg.encoder.channel_a_pin, 6)
         self.assertEqual(self.cfg.buttons['stop'].pull, 'off')
 
     def test_active_high_press_and_release(self):
@@ -52,8 +52,8 @@ class InputTests(unittest.TestCase):
         e = self.cfg.encoder
         got = []
         for t, state in enumerate([1, 3, 2, 0], 1):
-            self.levels[e.a] = state >> 1
-            self.levels[e.b] = state & 1
+            self.levels[e.channel_a_pin] = state >> 1
+            self.levels[e.channel_b_pin] = state & 1
             got.extend(self.engine.sample(self.levels, t))
         self.assertEqual(got, [('encoder', 'right')])
 
@@ -61,16 +61,16 @@ class InputTests(unittest.TestCase):
         e = self.cfg.encoder
         got = []
         for t, state in enumerate([2, 3, 1, 0], 1):
-            self.levels[e.a] = state >> 1
-            self.levels[e.b] = state & 1
+            self.levels[e.channel_a_pin] = state >> 1
+            self.levels[e.channel_b_pin] = state & 1
             got.extend(self.engine.sample(self.levels, t))
         self.assertEqual(got, [('encoder', 'left')])
 
     def test_invalid_encoder_jump(self):
         e = self.cfg.encoder
-        self.levels[e.a] = self.levels[e.b] = 1
+        self.levels[e.channel_a_pin] = self.levels[e.channel_b_pin] = 1
         self.assertEqual(self.engine.sample(self.levels, 1), [])
-        self.levels[e.a] = self.levels[e.b] = 0
+        self.levels[e.channel_a_pin] = self.levels[e.channel_b_pin] = 0
         self.assertEqual(self.engine.sample(self.levels, 2), [])
 
     def test_duplicate_gpio_rejected(self):
@@ -103,14 +103,14 @@ class InputTests(unittest.TestCase):
 def direction_events(cfg):
     levels = {button.pin: 0 for button in cfg.buttons.values()}
     levels[cfg.encoder.switch.pin] = 0
-    levels[cfg.encoder.a] = 0
-    levels[cfg.encoder.b] = 0
+    levels[cfg.encoder.channel_a_pin] = 0
+    levels[cfg.encoder.channel_b_pin] = 0
     engine = InputEngine(cfg, levels, 0)
     events = []
     # One full quadrature cycle: 00 -> 01 -> 11 -> 10 -> 00.
     for ms, (a, b) in enumerate(((0, 1), (1, 1), (1, 0), (0, 0)), 1):
-        levels[cfg.encoder.a] = a
-        levels[cfg.encoder.b] = b
+        levels[cfg.encoder.channel_a_pin] = a
+        levels[cfg.encoder.channel_b_pin] = b
         events.extend(engine.sample(levels, ms))
     return [event for event in events if event[0] == 'encoder']
 

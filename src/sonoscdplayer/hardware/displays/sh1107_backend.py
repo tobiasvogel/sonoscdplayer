@@ -18,11 +18,11 @@ class SH1107Backend(SH1107):
         """Initialize the panel. There is no boot picture to adopt yet."""
         super().open()
 
-    def set_display(self, on):
+    def set_display(self, is_on):
         """Standby: panel on or off; the picture in its memory is kept."""
         if not self.opened:
             raise RuntimeError('display not opened')
-        self._cmd(0xAF if on else 0xAE)
+        self._cmd(0xAF if is_on else 0xAE)
 
     def close(self, *, blank=True):
         """Release the bus; ``blank=False`` leaves the last picture on the panel."""

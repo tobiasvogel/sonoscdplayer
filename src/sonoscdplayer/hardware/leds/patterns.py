@@ -24,10 +24,10 @@ class PatternConfig:
     def __post_init__(self):
         if not isinstance(self.brightness, (int, float)) or not isfinite(self.brightness) or not 0 <= self.brightness <= 1:
             raise ValueError('brightness must be finite and between 0 and 1')
-        for key in ('slow_on_ms','slow_off_ms','fast_on_ms','fast_off_ms','flash_on_ms','flash_gap_ms','flash_period_ms','breathe_period_ms'):
-            value = getattr(self, key)
+        for field_name in ('slow_on_ms','slow_off_ms','fast_on_ms','fast_off_ms','flash_on_ms','flash_gap_ms','flash_period_ms','breathe_period_ms'):
+            value = getattr(self, field_name)
             if type(value) is not int or value <= 0:
-                raise ValueError(key + ' must be positive integer milliseconds')
+                raise ValueError(field_name + ' must be positive integer milliseconds')
         if type(self.error_hold_ms) is not int or not 0 <= self.error_hold_ms <= 60000:
             raise ValueError('error_hold_ms out of range')
         if 3*self.flash_on_ms + 2*self.flash_gap_ms > self.flash_period_ms:
@@ -44,8 +44,8 @@ def intensity(pattern: Pattern, elapsed_ms: float, config: PatternConfig = Patte
     if pattern == Pattern.BREATHE:
         return float(config.brightness) * (0.1 + 0.9*(1-cos(2*pi*(elapsed_ms % config.breathe_period_ms)/config.breathe_period_ms))/2)
     if pattern in (Pattern.BLINK, Pattern.SLOW_BLINK, Pattern.FAST_BLINK):
-        on, off = (config.fast_on_ms, config.fast_off_ms) if pattern == Pattern.FAST_BLINK else (config.slow_on_ms, config.slow_off_ms)
-        return float(config.brightness) if elapsed_ms % (on+off) < on else 0.0
+        on_ms, off_ms = (config.fast_on_ms, config.fast_off_ms) if pattern == Pattern.FAST_BLINK else (config.slow_on_ms, config.slow_off_ms)
+        return float(config.brightness) if elapsed_ms % (on_ms+off_ms) < on_ms else 0.0
     if pattern in (Pattern.DOUBLE_FLASH, Pattern.TRIPLE_FLASH):
         phase = elapsed_ms % config.flash_period_ms
         count = 2 if pattern == Pattern.DOUBLE_FLASH else 3

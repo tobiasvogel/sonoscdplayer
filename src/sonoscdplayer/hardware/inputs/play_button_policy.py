@@ -6,7 +6,7 @@ authority and repeats its live Sonos ownership checks.
 """
 
 
-def plan_playpause(status, target):
+def plan_playpause(status, playback_target_reply):
     """Return one candidate command, or None (fail closed).
 
     status is the player's cached status RPC response.
@@ -18,10 +18,10 @@ def plan_playpause(status, target):
     """
     if not isinstance(status, dict) or status.get('ok') is not True:
         return None
-    if not isinstance(target, dict) or target.get('ok') is not True:
+    if not isinstance(playback_target_reply, dict) or playback_target_reply.get('ok') is not True:
         return None
     state = status.get('state')
-    selection = target.get('target_selection')
+    selection = playback_target_reply.get('target_selection')
     if not isinstance(state, dict) or not isinstance(selection, dict):
         return None
     player, sonos, stream = (state.get('player'), state.get('sonos'),
@@ -63,7 +63,7 @@ def plan_playpause(status, target):
     return None
 
 
-def plan_stop(status, target):
+def plan_stop(status, playback_target_reply):
     """Authorize STOP only for an acknowledged, owned active playback.
 
     While STOPPED (nothing of ours on Sonos) STOP is allowed too: the player
@@ -75,10 +75,10 @@ def plan_stop(status, target):
     """
     if not isinstance(status, dict) or status.get('ok') is not True:
         return None
-    if not isinstance(target, dict) or target.get('ok') is not True:
+    if not isinstance(playback_target_reply, dict) or playback_target_reply.get('ok') is not True:
         return None
     state = status.get('state')
-    selection = target.get('target_selection')
+    selection = playback_target_reply.get('target_selection')
     if not isinstance(state, dict) or not isinstance(selection, dict):
         return None
     if state.get('schema_version') != 1:
@@ -110,7 +110,7 @@ def plan_stop(status, target):
 
 
 
-def plan_track_change(status, target, direction):
+def plan_track_change(status, playback_target_reply, direction):
     """Plan a single NEXT/PREVIOUS event; never authorize foreign Sonos writes.
 
     In STOPPED this only changes the local track selection. While playing or
@@ -122,10 +122,10 @@ def plan_track_change(status, target, direction):
         return None
     if not isinstance(status, dict) or status.get('ok') is not True:
         return None
-    if not isinstance(target, dict) or target.get('ok') is not True:
+    if not isinstance(playback_target_reply, dict) or playback_target_reply.get('ok') is not True:
         return None
     state = status.get('state')
-    selection = target.get('target_selection')
+    selection = playback_target_reply.get('target_selection')
     if not isinstance(state, dict) or not isinstance(selection, dict):
         return None
     if state.get('schema_version') != 1 or selection.get('selected') is not True:

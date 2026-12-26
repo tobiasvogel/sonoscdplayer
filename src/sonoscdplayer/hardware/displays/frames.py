@@ -47,24 +47,24 @@ def frame_to_image(frame):
         from sonoscdplayer.ui.renderers.character_lcd import character_frame_image
         return character_frame_image(frame)
     if getattr(frame, 'pixel_format', None) == 'rgb565':
-        data = frame.data
+        pixel_bytes = frame.data
         pixels = bytearray()
-        for index in range(0, len(data), 2):
-            value = (data[index] << 8) | data[index + 1]
+        for index in range(0, len(pixel_bytes), 2):
+            value = (pixel_bytes[index] << 8) | pixel_bytes[index + 1]
             red, green, blue = value >> 11, (value >> 5) & 0x3f, value & 0x1f
             pixels += bytes(((red * 255 + 15) // 31, (green * 255 + 31) // 63,
                              (blue * 255 + 15) // 31))
         return Image.frombytes('RGB', (frame.width, frame.height), bytes(pixels))
     if getattr(frame, 'pixel_format', None) == 'mono1-vlsb':
         # One byte = 8 pixels stacked vertically, lowest bit on top (SH1107).
-        width, height, data = frame.width, frame.height, frame.data
-        pixels = bytes(255 if data[(y // 8) * width + x] & (1 << (y % 8)) else 0
+        width, height, pixel_bytes = frame.width, frame.height, frame.data
+        pixels = bytes(255 if pixel_bytes[(y // 8) * width + x] & (1 << (y % 8)) else 0
                        for y in range(height) for x in range(width))
         return Image.frombytes('L', (width, height), pixels)
-    data = bytes(frame.data)
-    if len(data) != 128 * 128 // 2:
+    pixel_bytes = bytes(frame.data)
+    if len(pixel_bytes) != 128 * 128 // 2:
         raise ValueError('unknown frame format')
     pixels = bytearray()
-    for byte in data:
+    for byte in pixel_bytes:
         pixels += bytes(((byte >> 4) * 17, (byte & 0x0f) * 17))
     return Image.frombytes('L', (128, 128), bytes(pixels))

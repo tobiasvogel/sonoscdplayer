@@ -12,10 +12,10 @@ import threading
 import time
 
 VOLUME_BUTTONS = {'volume_up': 1, 'volume_dn': -1}
-NO_TARGET_NOTICE_COOLDOWN = 2.0
+NO_PLAYBACK_TARGET_NOTICE_COOLDOWN_SECONDS = 2.0
 
 
-class NoTargetSelected(ValueError):
+class NoPlaybackTargetSelected(ValueError):
     """The player rejected volume because there is no confirmed target."""
 
 
@@ -59,7 +59,7 @@ class VolumeExecutor:
         self.report = report
         self._lock = threading.Lock()
         self._busy = False
-        self._last_no_target_notice = float('-inf')
+        self._last_no_playback_target_notice = float('-inf')
 
     def submit(self, step):
         """Send ``step`` in the background; dropped while one is in flight."""
@@ -85,20 +85,21 @@ class VolumeExecutor:
             command = f'volume {step:+d}'
             try:
                 reply = self.sender(self.socket_path, command)
-                level = reply.get('volume')
-                if type(level) is int and 0 <= level <= 100:
+                volume = reply.get('volume')
+                if type(volume) is int and 0 <= volume <= 100:
                     if self.publish is not None:
-                        self.publish('volume', str(level))
-                    self.report(f'volume: {command} -> {level}')
+                        self.publish('volume', str(volume))
+                    self.report(f'volume: {command} -> {volume}')
                 else:
                     self.report(f'volume: {command} acknowledged')
-            except NoTargetSelected:
+            except NoPlaybackTargetSelected:
                 # Do not flood the UI while VOL is held.
                 now = time.monotonic()
                 with self._lock:
-                    notify = now - self._last_no_target_notice >= NO_TARGET_NOTICE_COOLDOWN
+                    notify = (now - self._last_no_playback_target_notice
+                              >= NO_PLAYBACK_TARGET_NOTICE_COOLDOWN_SECONDS)
                     if notify:
-                        self._last_no_target_notice = now
+                        self._last_no_playback_target_notice = now
                 if notify and self.publish is not None:
                     self.publish('volume', 'no_target')
                 self.report('volume: no selected target; not retrying')

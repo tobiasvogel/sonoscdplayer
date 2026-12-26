@@ -39,7 +39,7 @@ def pattern_image(pattern, config=DisplayConfig()):
     elif pattern == 'text':
         font = ImageFont.load_default()
         for y, label in zip((2, 17, 32, 47),
-                            ('SONOS CD', 'SH1107', f'{width}x{height}', 'BUS TEST')):
+                            ('SONOS CD', 'SH1107', f'{width}x{height}', 'BUS TEST'), strict=True):
             draw.text((2, y), label, font=font, fill=1)
     return image
 

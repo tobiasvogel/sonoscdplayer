@@ -131,10 +131,10 @@ class I2CDevice:
             self.close()
             raise
 
-    def write(self, data):
+    def write(self, i2c_bytes):
         if self.descriptor is None:
             raise RuntimeError('I2C device not opened')
-        if os.write(self.descriptor, data) != len(data):
+        if os.write(self.descriptor, i2c_bytes) != len(i2c_bytes):
             raise OSError('short I2C write')
 
     def close(self):
@@ -212,7 +212,7 @@ class HD44780:
             raise RuntimeError('display not opened')
         validate_frame(self.capabilities, frame)
         encoded = [encode_row(line) for line in frame.lines]  # validate before any I/O
-        for row, (line, codes) in enumerate(zip(frame.lines, encoded)):
+        for row, (line, codes) in enumerate(zip(frame.lines, encoded, strict=True)):
             if self.shown_rows[row] == line:
                 continue
             self._command(SET_DDRAM_ADDRESS | ROW_ADDRESSES[row])
@@ -232,12 +232,12 @@ class HD44780:
         self.backlight_on = value > 0
         self._write_light()
 
-    def set_display(self, on):
+    def set_display(self, is_on):
         """Standby: text and light off or on; the text stays in the LCD."""
         if not self.opened:
             raise RuntimeError('display not opened')
-        self.backlight_on = bool(on)
-        self._command(DISPLAY_ON_NO_CURSOR if on else DISPLAY_OFF)
+        self.backlight_on = bool(is_on)
+        self._command(DISPLAY_ON_NO_CURSOR if is_on else DISPLAY_OFF)
 
     def close(self, *, blank=True):
         """Release the bus; ``blank=False`` leaves text and light as they are."""

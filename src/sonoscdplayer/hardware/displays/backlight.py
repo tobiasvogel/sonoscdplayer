@@ -163,11 +163,11 @@ class GPIOBacklight:
 class SoftwarePWMBacklight(GPIOBacklight):
     """Dimmed by RPi.GPIO software PWM on any free pin."""
 
-    def __init__(self, config, *, hz=SOFTWARE_PWM_HZ, gpio=None, gpio_warnings=False):
+    def __init__(self, config, *, pwm_frequency_hz=SOFTWARE_PWM_HZ, gpio=None, gpio_warnings=False):
         super().__init__(config, gpio=gpio, gpio_warnings=gpio_warnings)
-        if type(hz) is not int or not 50 <= hz <= 10000:
+        if type(pwm_frequency_hz) is not int or not 50 <= pwm_frequency_hz <= 10000:
             raise ValueError('software PWM frequency must be 50..10000 Hz')
-        self.hz = hz
+        self.pwm_frequency_hz = pwm_frequency_hz
         self._pwm = None
         self._lit = False
         self._duty = duty_for_brightness(255)
@@ -175,7 +175,7 @@ class SoftwarePWMBacklight(GPIOBacklight):
     def open(self):
         super().open()
         if self._pwm is None:
-            self._pwm = self.gpio.PWM(self.config.pin, self.hz)
+            self._pwm = self.gpio.PWM(self.config.pin, self.pwm_frequency_hz)
             self._pwm.start(0)
 
     def _apply(self):
@@ -218,16 +218,16 @@ class HardwarePWMBacklight:
     channel numbers are those of the Raspberry Pi 4; other models may differ.
     """
 
-    def __init__(self, config, *, chip=0, hz=HARDWARE_PWM_HZ,
+    def __init__(self, config, *, chip=0, pwm_frequency_hz=HARDWARE_PWM_HZ,
                  sysfs=Path('/sys/class/pwm'), sleep=time.sleep):
         if config.pin not in HARDWARE_PWM_PINS:
             raise ValueError('hardware PWM needs backlight pin 12, 13, 18 or 19')
-        if type(hz) is not int or not 100 <= hz <= 100000:
+        if type(pwm_frequency_hz) is not int or not 100 <= pwm_frequency_hz <= 100000:
             raise ValueError('hardware PWM frequency must be 100..100000 Hz')
         self.config = config
         self.channel = HARDWARE_PWM_PINS[config.pin][0]
         self.chip_path = Path(sysfs) / f'pwmchip{chip}'
-        self.period_ns = round(1e9 / hz)
+        self.period_ns = round(1e9 / pwm_frequency_hz)
         self.sleep = sleep
         self.opened = False
         self._lit = False

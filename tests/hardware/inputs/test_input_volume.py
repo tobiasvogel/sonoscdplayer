@@ -10,7 +10,7 @@ from sonoscdplayer.player.state import Mode
 from sonoscdplayer.player.service import handle_command
 from sonoscdplayer.sonos.volume import VolumeControl, parse_volume_command
 from sonoscdplayer.hardware.inputs.event_engine import load_config
-from sonoscdplayer.hardware.inputs.volume_buttons import VolumeExecutor, VolumeRepeat, NoTargetSelected
+from sonoscdplayer.hardware.inputs.volume_buttons import VolumeExecutor, VolumeRepeat, NoPlaybackTargetSelected
 from sonoscdplayer.ui.menu.interactive_menu import InteractiveMenu, VOLUME_OVERLAY_SECONDS
 from sonoscdplayer.ui.menu.ui_event_bridge import decode_event, encode_event
 
@@ -342,7 +342,7 @@ class VolumeExecutorTests(unittest.TestCase):
         done = threading.Event()
 
         def sender(_socket, _command):
-            raise NoTargetSelected('no confirmed target')
+            raise NoPlaybackTargetSelected('no confirmed target')
 
         def report(message):
             reports.append(message)

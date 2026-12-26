@@ -1,7 +1,7 @@
 """Display feedback after PLAY/PAUSE: starting, refused, or not even sent."""
 import pytest
 
-from sonoscdplayer.hardware.inputs.play_button_execute import SelectedTargetExecutor
+from sonoscdplayer.hardware.inputs.play_button_execute import SelectedPlaybackTargetExecutor
 from sonoscdplayer.ui.menu.interactive_menu import InteractiveMenu
 from sonoscdplayer.ui.menu.play_feedback import rejection_notice
 from sonoscdplayer.ui.menu.ui_event_bridge import encode_event
@@ -79,9 +79,9 @@ def run_executor(target_selected, *, command_ok=True):
                     'group_cleanup_pending': False}, 'stream': {'active': False}}}
     target_reply = {'ok': True, 'target_selection': {'selected': target_selected}}
     reader = lambda path, what: status_reply if what == 'status' else target_reply
-    executor = SelectedTargetExecutor('/x', reader=reader, report=lambda *_: None,
-                                      sender=lambda path, cmd, uid: sent.append(cmd),
-                                      notify=events.append)
+    executor = SelectedPlaybackTargetExecutor('/x', read_player_reply=reader, report=lambda *_: None,
+                                              sender=lambda path, cmd: sent.append(cmd),
+                                              notify=events.append)
     executor.submit()
     import time
     deadline = time.monotonic() + 2

@@ -20,7 +20,8 @@ def missing_temperature_values(section):
     (configurations from before the fan existed have no such lines).
     """
     defaults = {'on_celsius': DEFAULT_ON, 'off_celsius': DEFAULT_OFF}
-    return {('fan', key): value for key, value in defaults.items() if key not in section}
+    return {('fan', setting_name): value for setting_name, value in defaults.items()
+            if setting_name not in section}
 
 
 @dataclass(frozen=True)
@@ -53,14 +54,14 @@ def fan_config(player):
     enabled = section.get('enabled', False)
     if type(enabled) is not bool:
         raise ValueError('fan.enabled must be true or false')
-    on = section.get('on_celsius', DEFAULT_ON)
-    off = section.get('off_celsius', DEFAULT_OFF)
-    for name, value in (('on_celsius', on), ('off_celsius', off)):
+    on_celsius = section.get('on_celsius', DEFAULT_ON)
+    off_celsius = section.get('off_celsius', DEFAULT_OFF)
+    for name, value in (('on_celsius', on_celsius), ('off_celsius', off_celsius)):
         if type(value) is not int or not 30 <= value <= 80:
             raise ValueError(f'fan.{name} must be a whole number from 30 to 80')
-    if off >= on:
+    if off_celsius >= on_celsius:
         raise ValueError('fan.off_celsius must be lower than fan.on_celsius')
     pin = section.get('pin')
     if enabled and (type(pin) is not int or not 0 <= pin <= 27):
         raise ValueError('fan.pin must be a BCM pin from 0 to 27 when the fan is enabled')
-    return FanConfig(enabled, pin if enabled else None, on, off)
+    return FanConfig(enabled, pin if enabled else None, on_celsius, off_celsius)

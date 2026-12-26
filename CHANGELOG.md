@@ -6,6 +6,12 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Code audit (hardware package): clearer names from the project glossary.
+  The button service no longer has the old command path with a speaker ID
+  file (the --uid-file option is gone; it had only stopped with an error
+  for a while). The light sensor service logs in English like the other
+  services. Display, LED and button requests to the player use one shared
+  socket client.
 - Code audit (player package): clearer names from the project glossary,
   metadata requests of the control socket handled one function each, an
   unused drive fallback removed. A refused PLAY shown on the display now

@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 from sonoscdplayer.system import config_paths
 from sonoscdplayer.system.gpio_settings import apply_gpio_warnings, gpio_warnings_enabled
+from sonoscdplayer.system.player_socket import request_player
 import json
 import math
 import subprocess
@@ -62,8 +63,8 @@ class OutputConfig:
 def load_config(path: str) -> OutputConfig:
     """Read and validate ``[led_outputs]``; raises ValueError."""
     import tomllib
-    with open(path, 'rb') as f:
-        doc = tomllib.load(f)
+    with open(path, 'rb') as config_file:
+        doc = tomllib.load(config_file)
     section = doc.get('led_outputs', {})
     if not isinstance(section, dict):
         raise ValueError('led_outputs must be a TOML table')
@@ -78,21 +79,13 @@ def load_config(path: str) -> OutputConfig:
     return OutputConfig(**section, ambient=AmbientConfig(**ambient))
 
 
+STATUS_REPLY_LIMIT_BYTES = 8192
+
+
 def read_status(socket_path: str, timeout: float = 0.35) -> dict:
     """Read-only `status` via local owner-only control socket; never issue PLAY/STOP."""
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-        client.settimeout(timeout)
-        client.connect(socket_path)
-        client.sendall(b'{"command":"status"}\n')
-        data = bytearray()
-        while b'\n' not in data and len(data) < 8192:
-            piece = client.recv(2048)
-            if not piece:
-                break
-            data.extend(piece)
-    if b'\n' not in data:
-        raise ValueError('incomplete status reply')
-    result = json.loads(data.split(b'\n', 1)[0])
+    result = request_player({'command': 'status'}, socket_path=socket_path,
+                            timeout_seconds=timeout, max_reply_bytes=STATUS_REPLY_LIMIT_BYTES)
     if not result.get('ok') or not isinstance(result.get('state'), dict):
         raise ValueError('status unavailable')
     return result['state']
@@ -117,15 +110,16 @@ class PwmOutputs:
         if self.gpio is None:
             import RPi.GPIO as GPIO
             self.gpio = GPIO
-        g = self.gpio
+        gpio = self.gpio
         try:
-            apply_gpio_warnings(g, self.gpio_warnings)
-            g.setmode(g.BCM)
+            apply_gpio_warnings(gpio, self.gpio_warnings)
+            gpio.setmode(gpio.BCM)
             for pin in (self.config.power_pin, self.config.connection_pin):
-                g.setup(pin, g.OUT, initial=g.LOW if self.config.active_high else g.HIGH)
-                p = g.PWM(pin, self.config.pwm_hz)
-                p.start(0 if self.config.active_high else 100)
-                self._pwm.append(p)
+                gpio.setup(pin, gpio.OUT,
+                           initial=gpio.LOW if self.config.active_high else gpio.HIGH)
+                pwm_channel = gpio.PWM(pin, self.config.pwm_hz)
+                pwm_channel.start(0 if self.config.active_high else 100)
+                self._pwm.append(pwm_channel)
             self._initialized = True
         except BaseException:
             self.close()
@@ -136,17 +130,17 @@ class PwmOutputs:
         """Set the duty cycles (0..1) of the power and connection LED."""
         if not self._initialized:
             raise RuntimeError('PWM not opened')
-        for p, amount in zip(self._pwm, (power, connection)):
+        for pwm_channel, amount in zip(self._pwm, (power, connection), strict=True):
             if not math.isfinite(amount) or not 0 <= amount <= 1:
                 raise ValueError('duty outside 0..1')
-            p.ChangeDutyCycle((amount if self.config.active_high else 1-amount)*100)
+            pwm_channel.ChangeDutyCycle((amount if self.config.active_high else 1-amount)*100)
 
     def close(self):
         """LEDs off and release the pins."""
-        for p in self._pwm:
+        for pwm_channel in self._pwm:
             try:
-                p.ChangeDutyCycle(0 if self.config.active_high else 100)
-                p.stop()
+                pwm_channel.ChangeDutyCycle(0 if self.config.active_high else 100)
+                pwm_channel.stop()
             except Exception:
                 pass
         self._pwm.clear()
@@ -248,7 +242,8 @@ def main(argv=None):
     parser.add_argument('--ambient-probe', action='store_true', help='read sensor once, no GPIO/Player')
     parser.add_argument('--self-test', action='store_true', help='run pin/pattern checks without service or Sonos')
     parser.add_argument('--verbose', action='store_true', help='print status source and PWM values even with GPIO')
-    parser.add_argument('--network', choices=['auto'] + [n.value for n in Network], default='auto',
+    parser.add_argument('--network', choices=['auto'] + [network.value for network in Network],
+                        default='auto',
                         help='connection LED: auto reads the network state from NetworkManager '
                              '(read-only, every %g s); other values simulate it' % NETWORK_POLL_SECONDS)
     args = parser.parse_args(argv)
@@ -256,19 +251,19 @@ def main(argv=None):
         parser.error('real GPIO output requires BOTH --gpio and --execute')
     if not math.isfinite(args.seconds) or args.seconds < 0:
         parser.error('seconds must be finite and nonnegative')
-    cfg = load_config(args.config)
+    config = load_config(args.config)
     if args.ambient_probe:
         try:
-            measured = read_lux(cfg.ambient)
-            print(json.dumps({'lux': measured, 'target_brightness': round(lux_to_brightness(measured,cfg.ambient),4)}))
+            measured = read_lux(config.ambient)
+            print(json.dumps({'lux': measured, 'target_brightness': round(lux_to_brightness(measured,config.ambient),4)}))
             return 0
         except (OSError, ValueError, UnicodeError) as exc:
-            print(json.dumps({'sensor_error': type(exc).__name__+': '+str(exc), 'fallback_brightness': cfg.ambient.fallback_brightness}))
+            print(json.dumps({'sensor_error': type(exc).__name__+': '+str(exc), 'fallback_brightness': config.ambient.fallback_brightness}))
             return 1
-    renderer = LedRenderer(cfg)
-    smoother = BrightnessSmoother(cfg.ambient)
+    renderer = LedRenderer(config)
+    smoother = BrightnessSmoother(config.ambient)
     # Poll in a worker, never delay the PWM refresh or status polling on a sensor socket.
-    executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='ambient-lux') if cfg.ambient.enabled and not args.self_test else None
+    executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='ambient-lux') if config.ambient.enabled and not args.self_test else None
     sensor_future = None
     next_sensor_poll = 0.0
     # The network state comes from nmcli (subprocess, up to 2 s): poll it in its
@@ -287,7 +282,7 @@ def main(argv=None):
     last_lux_at = None
     last_sensor_error = None
     from contextlib import nullcontext
-    backend = PwmOutputs(cfg, gpio_warnings=gpio_warnings_enabled(args.config)) if args.gpio else None
+    backend = PwmOutputs(config, gpio_warnings=gpio_warnings_enabled(args.config)) if args.gpio else None
     context = backend if backend is not None else nullcontext()
     started = time.monotonic()
     deadline = started+args.seconds if args.seconds else None
@@ -303,7 +298,7 @@ def main(argv=None):
                 if args.self_test:
                     # Each stage drives a unique, known pair of patterns. Neither
                     # status socket nor Sonos is accessed in this diagnostic mode.
-                    stage = int((now - started) // 4) % 7
+                    animation_step = int((now - started) // 4) % 7
                     pairs = (
                         (Pattern.STEADY, Pattern.OFF),
                         (Pattern.OFF, Pattern.STEADY),
@@ -313,9 +308,9 @@ def main(argv=None):
                         (Pattern.BREATHE, Pattern.BREATHE),
                         (Pattern.STEADY, Pattern.STEADY),
                     )
-                    power_pattern, connection_pattern = pairs[stage]
+                    power_pattern, connection_pattern = pairs[animation_step]
                     state = LedState(Led(power_pattern, 'self_test'), Led(connection_pattern, 'self_test'))
-                    source = 'self_test_stage_' + str(stage + 1)
+                    source = 'self_test_stage_' + str(animation_step + 1)
                 else:
                     if network_executor is not None:
                         if network_future is not None and network_future.done():
@@ -380,13 +375,13 @@ def main(argv=None):
                             last_lux = None
                         sensor_future = None
                     if now >= next_sensor_poll and sensor_future is None:
-                        sensor_future = executor.submit(read_lux, cfg.ambient)
-                        next_sensor_poll = now + cfg.ambient.poll_ms/1000
+                        sensor_future = executor.submit(read_lux, config.ambient)
+                        next_sensor_poll = now + config.ambient.poll_ms/1000
                 current_brightness = None
                 if executor is not None:
-                    valid = last_lux is not None and last_lux_at is not None and (now-last_lux_at)*1000 <= cfg.ambient.stale_ms
-                    target = lux_to_brightness(last_lux,cfg.ambient) if valid else cfg.ambient.fallback_brightness
-                    current_brightness = smoother.tick(target,now*1000)
+                    valid = last_lux is not None and last_lux_at is not None and (now-last_lux_at)*1000 <= config.ambient.stale_ms
+                    target_brightness = lux_to_brightness(last_lux,config.ambient) if valid else config.ambient.fallback_brightness
+                    current_brightness = smoother.tick(target_brightness,now*1000)
                 duties = renderer.tick(state, now*1000, brightness=current_brightness)
                 if backend is not None:
                     backend.write(*duties)
@@ -401,7 +396,7 @@ def main(argv=None):
                                           'lux': last_lux if executor is not None else None,
                                           'ambient_error': last_sensor_error if executor is not None else None}), flush=True)
                         last_print = summary
-                time.sleep(cfg.tick_ms/1000)
+                time.sleep(config.tick_ms/1000)
     except KeyboardInterrupt:
         pass
     finally:

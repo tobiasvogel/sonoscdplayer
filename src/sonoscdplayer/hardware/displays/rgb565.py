@@ -8,14 +8,14 @@ def image_to_frame(image, size):
     if image.size != size:
         raise ValueError('image does not match logical display size')
     width, height = size
-    data = bytearray(width*height*2)
+    pixel_bytes = bytearray(width*height*2)
     pixels = image.convert('RGB').tobytes()
     for offset in range(0, len(pixels), 3):
         red, green, blue = pixels[offset:offset+3]
         value = ((red >> 3) << 11) | ((green >> 2) << 5) | (blue >> 3)
         index = (offset//3)*2
-        data[index:index+2] = value.to_bytes(2, 'big')
-    return GraphicFrame(width, height, 'rgb565', bytes(data))
+        pixel_bytes[index:index+2] = value.to_bytes(2, 'big')
+    return GraphicFrame(width, height, 'rgb565', bytes(pixel_bytes))
 
 
 def native_bytes(frame, *, native_size, rotation):
@@ -32,11 +32,11 @@ def native_bytes(frame, *, native_size, rotation):
     for y in range(frame.height):
         for x in range(frame.width):
             if rotation == 90:
-                nx, ny = width-1-y, x
+                native_x, native_y = width-1-y, x
             elif rotation == 180:
-                nx, ny = width-1-x, height-1-y
+                native_x, native_y = width-1-x, height-1-y
             else:
-                nx, ny = y, height-1-x
-            source, target = 2*(y*frame.width+x), 2*(ny*width+nx)
-            result[target:target+2] = frame.data[source:source+2]
+                native_x, native_y = y, height-1-x
+            logical_offset, native_offset = 2*(y*frame.width+x), 2*(native_y*width+native_x)
+            result[native_offset:native_offset+2] = frame.data[logical_offset:logical_offset+2]
     return bytes(result)

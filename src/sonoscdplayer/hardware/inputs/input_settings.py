@@ -29,13 +29,13 @@ INVERT = 'encoder_input.invert_direction'
 FIELDS = frozenset(BOUNDS) | {STEPS, INVERT}
 
 
-def valid(key, value):
-    if key in BOUNDS:
-        low, high = BOUNDS[key]
+def valid(setting_name, value):
+    if setting_name in BOUNDS:
+        low, high = BOUNDS[setting_name]
         return type(value) is int and low <= value <= high
-    if key == STEPS:
+    if setting_name == STEPS:
         return type(value) is int and value in (1, 2, 4)
-    return key == INVERT and type(value) is bool
+    return setting_name == INVERT and type(value) is bool
 
 
 def read_settings(directory=None):
@@ -43,48 +43,51 @@ def read_settings(directory=None):
     root = Path(directory) if directory is not None else default_state_dir()
     path = root / FILE_NAME
     try:
-        fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+        file_descriptor = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
     except FileNotFoundError:
         return {}, 'none'
     except OSError as exc:
         raise ValueError('input settings unreadable') from exc
     try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= MAX_BYTES:
+        file_status = os.fstat(file_descriptor)
+        if not stat.S_ISREG(file_status.st_mode) or not 0 < file_status.st_size <= MAX_BYTES:
             raise ValueError('input settings file invalid')
-        with os.fdopen(fd, 'rb') as stream:
-            fd = -1
-            raw = stream.read(MAX_BYTES + 1)
+        with os.fdopen(file_descriptor, 'rb') as stream:
+            file_descriptor = -1
+            file_bytes = stream.read(MAX_BYTES + 1)
     finally:
-        if fd >= 0:
-            os.close(fd)
-    if len(raw) > MAX_BYTES:
+        if file_descriptor >= 0:
+            os.close(file_descriptor)
+    if len(file_bytes) > MAX_BYTES:
         raise ValueError('input settings too large')
     try:
-        data = json.loads(raw.decode('utf-8'))
+        stored_settings = json.loads(file_bytes.decode('utf-8'))
     except (ValueError, UnicodeError) as exc:
         raise ValueError('input settings invalid JSON') from exc
-    if (type(data) is not dict or set(data) != {'version', 'values'} or
-            type(data['version']) is not int or data['version'] != 1 or
-            type(data['values']) is not dict or
-            any(key not in FIELDS or not valid(key, value)
-                for key, value in data['values'].items())):
+    if (type(stored_settings) is not dict or set(stored_settings) != {'version', 'values'} or
+            type(stored_settings['version']) is not int or stored_settings['version'] != 1 or
+            type(stored_settings['values']) is not dict or
+            any(setting_name not in FIELDS or not valid(setting_name, value)
+                for setting_name, value in stored_settings['values'].items())):
         raise ValueError('input settings invalid values')
-    return dict(data['values']), sha256(raw).hexdigest()
+    return dict(stored_settings['values']), sha256(file_bytes).hexdigest()
 
 
 def apply_settings(config, changes):
     """Apply only validated timing/direction settings to the parsed Config."""
-    if type(changes) is not dict or any(not valid(k, v) for k, v in changes.items()):
+    if type(changes) is not dict or any(not valid(setting_name, setting_value)
+                                        for setting_name, setting_value in changes.items()):
         raise ValueError('invalid input settings overlay')
-    cfg = config
+    updated_config = config
     if 'gpio.poll_interval_ms' in changes:
-        cfg = replace(cfg, poll_interval_ms=changes['gpio.poll_interval_ms'])
+        updated_config = replace(updated_config, poll_interval_ms=changes['gpio.poll_interval_ms'])
     if 'volume.repeat_delay_ms' in changes:
-        cfg = replace(cfg, volume_repeat_delay_ms=changes['volume.repeat_delay_ms'])
+        updated_config = replace(updated_config,
+                                 volume_repeat_delay_ms=changes['volume.repeat_delay_ms'])
     if 'volume.repeat_interval_ms' in changes:
-        cfg = replace(cfg, volume_repeat_interval_ms=changes['volume.repeat_interval_ms'])
-    encoder = cfg.encoder
+        updated_config = replace(updated_config,
+                                 volume_repeat_interval_ms=changes['volume.repeat_interval_ms'])
+    encoder = updated_config.encoder
     if 'encoder_input.button_debounce_ms' in changes:
         encoder = replace(encoder, switch=replace(
             encoder.switch, debounce_ms=changes['encoder_input.button_debounce_ms']))
@@ -92,7 +95,7 @@ def apply_settings(config, changes):
         encoder = replace(encoder, steps_per_detent=changes[STEPS])
     if INVERT in changes:
         encoder = replace(encoder, invert_direction=changes[INVERT])
-    return replace(cfg, encoder=encoder)
+    return replace(updated_config, encoder=encoder)
 
 
 def merged_settings(config, directory=None):

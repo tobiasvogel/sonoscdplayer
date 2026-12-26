@@ -29,17 +29,18 @@ class AmbientConfig:
         if type(self.enabled) is not bool: raise ValueError('enabled must be boolean')
         if not isinstance(self.socket_path,str) or not self.socket_path.startswith('/') or '\x00' in self.socket_path: raise ValueError('socket_path must be absolute')
         if not isinstance(self.request,str) or '\n' in self.request or '\r' in self.request or len(self.request)>128 or not self.request.isascii(): raise ValueError('invalid request')
-        for k,lo,hi in [('timeout_ms',10,1000),('poll_ms',100,60000),('smoothing_ms',0,60000),('stale_ms',100,120000)]:
-            v=getattr(self,k)
-            if type(v) is not int or not lo<=v<=hi: raise ValueError(k+' invalid')
+        for field_name,lowest,highest in [('timeout_ms',10,1000),('poll_ms',100,60000),('smoothing_ms',0,60000),('stale_ms',100,120000)]:
+            field_value=getattr(self,field_name)
+            if type(field_value) is not int or not lowest<=field_value<=highest:
+                raise ValueError(field_name+' invalid')
         if self.stale_ms < self.poll_ms: raise ValueError('stale_ms must be >= poll_ms')
-        for k in ('min_brightness','max_brightness','fallback_brightness'):
-            v=getattr(self,k)
-            if type(v) not in (float,int) or not math.isfinite(v) or not 0<=v<=1: raise ValueError(k+' must be 0..1')
+        for field_name in ('min_brightness','max_brightness','fallback_brightness'):
+            field_value=getattr(self,field_name)
+            if type(field_value) not in (float,int) or not math.isfinite(field_value) or not 0<=field_value<=1: raise ValueError(field_name+' must be 0..1')
         if self.min_brightness>self.max_brightness: raise ValueError('min brightness exceeds max')
-        for k in ('lux_dark','lux_bright'):
-            v=getattr(self,k)
-            if type(v) not in (float,int) or not math.isfinite(v) or v<0: raise ValueError(k+' invalid')
+        for field_name in ('lux_dark','lux_bright'):
+            field_value=getattr(self,field_name)
+            if type(field_value) not in (float,int) or not math.isfinite(field_value) or field_value<0: raise ValueError(field_name+' invalid')
         if self.lux_bright<=self.lux_dark: raise ValueError('lux_bright must exceed lux_dark')
 
 
@@ -51,15 +52,15 @@ class SensorUnavailable(ValueError):
     """The daemon answered, but has no current value (not-ready, stale, i2c)."""
 
 
-def parse_lux(raw: bytes) -> float:
+def parse_lux(reply_bytes: bytes) -> float:
     """Parse the APDS9306 daemon's single unitless, nonnegative decimal lux value.
 
     Whitespace (including a trailing newline) is permitted; JSON, units,
     exponent notation, NaN/Inf, and multi-value replies are rejected.
     """
-    if len(raw) > 2048:
+    if len(reply_bytes) > 2048:
         raise ValueError('sensor reply too long')
-    text = raw.decode('ascii', errors='strict').strip()
+    text = reply_bytes.decode('ascii', errors='strict').strip()
     if _DAEMON_ERROR.fullmatch(text):
         # Callers fall back as for any failed read; the reason helps diagnosis.
         raise SensorUnavailable('sensor ' + text[4:])
@@ -71,12 +72,12 @@ def parse_lux(raw: bytes) -> float:
     return value
 
 
-def read_lux(cfg: AmbientConfig) -> float:
+def read_lux(config: AmbientConfig) -> float:
     """Current lux value from the sensor daemon; raises SensorUnavailable."""
     with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as sock:
-        sock.settimeout(cfg.timeout_ms/1000)
-        sock.connect(cfg.socket_path)
-        if cfg.request: sock.sendall((cfg.request+'\n').encode('ascii'))
+        sock.settimeout(config.timeout_ms/1000)
+        sock.connect(config.socket_path)
+        if config.request: sock.sendall((config.request+'\n').encode('ascii'))
         chunks=bytearray()
         while len(chunks)<=2048 and b'\n' not in chunks:
             part=sock.recv(min(512,2049-len(chunks)))
@@ -85,26 +86,27 @@ def read_lux(cfg: AmbientConfig) -> float:
     return parse_lux(bytes(chunks).split(b'\n',1)[0])
 
 
-def lux_to_brightness(lux: float,cfg: AmbientConfig) -> float:
+def lux_to_brightness(lux: float,config: AmbientConfig) -> float:
     """LED brightness (0..1) for a lux value, by the configured curve."""
     if not math.isfinite(lux) or lux<0: raise ValueError('invalid lux')
     # Logarithmic response better matches visual perception; clamp to endpoints.
-    position=(math.log1p(lux)-math.log1p(cfg.lux_dark))/(math.log1p(cfg.lux_bright)-math.log1p(cfg.lux_dark))
+    position=(math.log1p(lux)-math.log1p(config.lux_dark))/(math.log1p(config.lux_bright)-math.log1p(config.lux_dark))
     position=min(1.0,max(0.0,position))
-    return cfg.min_brightness+(cfg.max_brightness-cfg.min_brightness)*position
+    return config.min_brightness+(config.max_brightness-config.min_brightness)*position
 
 class BrightnessSmoother:
     """Changes the brightness gradually instead of jumping."""
-    def __init__(self,cfg:AmbientConfig):
-        self.cfg=cfg
-        self.value=float(cfg.fallback_brightness)
+    def __init__(self,config:AmbientConfig):
+        self.config=config
+        self.value=float(config.fallback_brightness)
         self.last_ms=None
-    def tick(self,target:float,now_ms:float)->float:
+    def tick(self,target_brightness:float,now_ms:float)->float:
         """Brightness for ``now_ms``, moving towards ``target``."""
-        if not 0<=target<=1 or not math.isfinite(target) or not math.isfinite(now_ms): raise ValueError('invalid target/time')
+        if not 0<=target_brightness<=1 or not math.isfinite(target_brightness) or not math.isfinite(now_ms): raise ValueError('invalid target/time')
         if self.last_ms is not None and now_ms<self.last_ms: raise ValueError('clock moved backwards')
-        dt=0 if self.last_ms is None else now_ms-self.last_ms
+        elapsed_ms=0 if self.last_ms is None else now_ms-self.last_ms
         self.last_ms=now_ms
-        alpha=1.0 if self.cfg.smoothing_ms==0 else 1-math.exp(-dt/self.cfg.smoothing_ms)
-        self.value+=(target-self.value)*alpha
+        alpha = (1.0 if self.config.smoothing_ms == 0
+                 else 1 - math.exp(-elapsed_ms / self.config.smoothing_ms))
+        self.value+=(target_brightness-self.value)*alpha
         return self.value

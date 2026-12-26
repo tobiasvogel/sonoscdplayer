@@ -167,7 +167,7 @@ class TestOLEDAmbient(unittest.TestCase):
             result=readings.pop(0)
             if isinstance(result,Exception): raise result
             return result
-        c=OLEDContrastControl(OLEDAmbientConfig(poll_ms=1000,stale_ms=3000,smoothing_ms=1000),reader=read)
+        c=OLEDContrastControl(OLEDAmbientConfig(poll_ms=1000,stale_ms=3000,smoothing_ms=1000),read_light_sensor=read)
         self.assertEqual(c.tick(0),128)
         value=c.tick(1000)
         self.assertGreater(value,128)

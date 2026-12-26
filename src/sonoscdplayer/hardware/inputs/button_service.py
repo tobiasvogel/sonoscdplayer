@@ -12,21 +12,20 @@ the installed unit; otherwise it only prints what it detects.
 import argparse
 import queue
 import json
-import socket
-import stat
 import threading
 import time
 from pathlib import Path
 
 from sonoscdplayer.hardware.inputs.event_engine import load_config, InputEngine
 from sonoscdplayer.hardware.inputs.button_commands import map_event
-from sonoscdplayer.hardware.inputs.play_button_preview import SelectedTargetPreview
-from sonoscdplayer.hardware.inputs.play_button_execute import SelectedTargetExecutor, restart_player_service
+from sonoscdplayer.hardware.inputs.play_button_preview import SelectedPlaybackTargetPreview
+from sonoscdplayer.hardware.inputs.play_button_execute import SelectedPlaybackTargetExecutor, restart_player_service
 from sonoscdplayer.hardware.inputs.power_gesture import PowerCoordinator
-from sonoscdplayer.hardware.inputs.volume_buttons import VolumeExecutor, VolumeRepeat, NoTargetSelected
+from sonoscdplayer.hardware.inputs.volume_buttons import VolumeExecutor, VolumeRepeat, NoPlaybackTargetSelected
 from sonoscdplayer.hardware.inputs.connect_gesture import ConnectGesture
 
 from sonoscdplayer.system import config_paths
+from sonoscdplayer.system.player_socket import request_player
 
 DEFAULT_SOCKET = config_paths.PLAYER_CONTROL_SOCKET
 
@@ -43,109 +42,33 @@ TRANSPORT_RESPONSE_TIMEOUTS = {
     'drive-activity': 30.0,
 }
 DEFAULT_COMMAND_RESPONSE_TIMEOUT = 1.0
+REPLY_LIMIT_BYTES = 16384
 # The first volume step on a stopped target may discover the speakers (~5 s).
 VOLUME_RESPONSE_TIMEOUT = 15.0
 
 
-def read_uid(path):
-    """Read a private per-device UID file, never place the UID in argv or logs."""
-    if path.is_symlink():
-        raise ValueError('UID file must not be a symlink')
-    info = path.stat()
-    if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
-        raise ValueError('UID file must be regular and inaccessible to group/others')
-    uid = path.read_text(encoding='ascii').strip()
-    import re
-    if not re.fullmatch(r'[A-Za-z0-9_:-]{1,128}', uid):
-        raise ValueError('invalid UID file content')
-    return uid
-
-
-def send_command(socket_path, command, uid=None):
+def send_command(socket_path, command):
     """One attempt only: never queue or replay a hardware event."""
-    request_reply(socket_path, command, uid)
+    request_reply(socket_path, command)
     return True
 
 
-def request_reply(socket_path, command, uid=None):
+def request_reply(socket_path, command):
     """Like send_command, but return the player's reply dict."""
-    request = {'command': command}
-    if command == 'playpause':
-        if not uid:
-            raise ValueError('playpause requires a private UID file')
-        request['uid'] = uid
     response_timeout = (VOLUME_RESPONSE_TIMEOUT if command.startswith('volume ')
                         else TRANSPORT_RESPONSE_TIMEOUTS.get(
                             command, DEFAULT_COMMAND_RESPONSE_TIMEOUT))
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-        # Fail quickly on connect/send; allow bounded time for player work.
-        client.settimeout(1.0)
-        client.connect(socket_path)
-        client.sendall((json.dumps(request) + '\n').encode('utf-8'))
-        deadline = time.monotonic() + response_timeout
-        data = bytearray()
-        while b'\n' not in data and len(data) <= 16384:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError('player response deadline exceeded')
-            client.settimeout(remaining)
-            chunk = client.recv(4096)
-            if not chunk:
-                break
-            data.extend(chunk)
-    if b'\n' not in data or len(data) > 16384:
-        raise ValueError('invalid player response')
-    reply = json.loads(data.split(b'\n', 1)[0])
-    if (isinstance(reply, dict) and command.startswith('volume ')
+    # Fail quickly on connect/send; allow bounded time for player work.
+    reply = request_player({'command': command}, socket_path=socket_path,
+                           connect_timeout_seconds=1.0, timeout_seconds=response_timeout,
+                           max_reply_bytes=REPLY_LIMIT_BYTES)
+    if (command.startswith('volume ')
             and reply.get('ok') is False
             and reply.get('error') == 'ValueError: no confirmed target'):
-        raise NoTargetSelected('no confirmed target')
-    if not isinstance(reply, dict) or reply.get('ok') is not True:
+        raise NoPlaybackTargetSelected('no confirmed target')
+    if reply.get('ok') is not True:
         raise ValueError('player rejected command')
     return reply
-
-
-class CommandDispatcher:
-    """At most one in-flight command; never queue, block GPIO, or retry.
-
-    A daemon worker is intentionally abandoned at shutdown. The player may already
-    have accepted a command when the local socket times out: never resend it.
-    """
-    def __init__(self, socket_path=DEFAULT_SOCKET, uid=None, sender=send_command):
-        self.socket_path = socket_path
-        self.uid = uid
-        self.sender = sender
-        self._lock = threading.Lock()
-        self._busy = False
-
-    def submit(self, command):
-        """Send ``command`` in the background; dropped if one is still running."""
-        if command == 'playpause' and self.uid is None:
-            print('command skipped: playpause UID unavailable', flush=True)
-            return False
-        with self._lock:
-            if self._busy:
-                print(f'command dropped ({command}): dispatcher busy', flush=True)
-                return False
-            self._busy = True
-
-        def perform():
-            try:
-                self.sender(self.socket_path, command, self.uid)
-            except Exception as exc:
-                print(f'command failed ({command}): {type(exc).__name__}; not retrying', flush=True)
-            finally:
-                with self._lock:
-                    self._busy = False
-
-        try:
-            threading.Thread(target=perform, name='button-command', daemon=True).start()
-        except Exception:
-            with self._lock:
-                self._busy = False
-            raise
-        return True
-
 
 
 class DriveActivityPublisher:
@@ -189,7 +112,7 @@ class DriveActivityPublisher:
             if self._closed.is_set():
                 break
             try:
-                self.sender(self.socket_path, 'drive-activity', None)
+                self.sender(self.socket_path, 'drive-activity')
             except Exception as exc:
                 print(
                     'drive activity: unavailable ('
@@ -226,35 +149,29 @@ def should_publish_drive_activity(name, event, *, safe_executor):
     )
 
 
-def handle_event(name, event, *, commands=False, execute=False, socket_path=DEFAULT_SOCKET, uid=None, dispatcher=None, target_preview=None, target_executor=None):
+def handle_event(name, event, *, commands=False, execute=False, playback_target_preview=None,
+                 playback_target_executor=None):
     """Turn one button event into a player command (if commands are enabled)."""
     command = map_event(name, event)
     print(f'{name}: {event}' + (f' -> {command}' if command else ''), flush=True)
     if not command or not commands:
         return
     if not execute:
-        if command == 'playpause' and target_preview is not None:
-            target_preview.submit()
+        if command == 'playpause' and playback_target_preview is not None:
+            playback_target_preview.submit()
         else:
             print(f'command preview: {command}', flush=True)
         return
-    if target_executor is not None:
-        # Explicitly allow only policy-checked transport actions. Other hardware
-        # buttons remain blocked in safe execute mode.
-        if command == 'playpause':
-            target_executor.submit()
-        elif command in ('stop', 'next', 'previous', 'eject'):
-            target_executor.submit(command)
-        else:
-            print(f'command skipped in safe execute mode: {command}', flush=True)
-        return
-    if command == 'playpause' and uid is None:
-        print('command skipped: playpause UID unavailable', flush=True)
-        return
-    if dispatcher is not None:
-        dispatcher.submit(command)
-        return
-    raise RuntimeError('executing commands requires a nonblocking dispatcher')
+    if playback_target_executor is None:
+        raise RuntimeError('executing commands requires the selected-target executor')
+    # Explicitly allow only policy-checked transport actions. Other hardware
+    # buttons remain blocked in safe execute mode.
+    if command == 'playpause':
+        playback_target_executor.submit()
+    elif command in ('stop', 'next', 'previous', 'eject'):
+        playback_target_executor.submit(command)
+    else:
+        print(f'command skipped in safe execute mode: {command}', flush=True)
 
 
 
@@ -263,8 +180,8 @@ def make_power_shutdown(enabled, requester=None, start=None):
     if enabled and requester is None:
         from sonoscdplayer.system.power_action import PowerRequester
         requester = PowerRequester()
-    start = start or (lambda target: threading.Thread(
-        target=target, name='power-shutdown', daemon=True).start())
+    start = start or (lambda shutdown_step: threading.Thread(
+        target=shutdown_step, name='power-shutdown', daemon=True).start())
 
     def shutdown():
         if not enabled:
@@ -307,45 +224,48 @@ def tick_connect_event(gesture, now_ms, publish):
     return action
 
 
-def pins_for(cfg):
+def pins_for(config):
     """GPIO pins of all buttons and the encoder from the configuration."""
-    return {b.pin: b.pull for b in cfg.buttons.values()
-            if isinstance(b.pin, int)} | {
-        cfg.encoder.a: cfg.encoder.pull, cfg.encoder.b: cfg.encoder.pull,
-        cfg.encoder.switch.pin: cfg.encoder.switch.pull}
+    return {button_config.pin: button_config.pull for button_config in config.buttons.values()
+            if isinstance(button_config.pin, int)} | {
+        config.encoder.channel_a_pin: config.encoder.pull,
+        config.encoder.channel_b_pin: config.encoder.pull,
+        config.encoder.switch.pin: config.encoder.switch.pull}
 
 
-def input_sources(cfg):
+def input_sources(config):
     """Where each input is read from: a GPIO pin or a shift-register channel."""
-    return set(pins_for(cfg)) | {
-        button.pin for button in cfg.buttons.values()
+    return set(pins_for(config)) | {
+        button.pin for button in config.buttons.values()
         if isinstance(button.pin, str)
     }
 
 
-def run_sim(cfg, input_file):
+def run_sim(config, input_file):
     """JSON Lines input levels keyed by BCM pin or 'sr0:0'; first snapshot full."""
     engine = None
     levels = {}
-    with open(input_file, encoding='utf8') as f:
-        for line in f:
+    with open(input_file, encoding='utf8') as simulation_file:
+        for line in simulation_file:
             if not line.strip() or line.lstrip().startswith('#'):
                 continue
             step = json.loads(line)
-            levels.update({int(k) if k.isdecimal() else k: int(v)
-                           for k, v in step['levels'].items()})
-            if not input_sources(cfg).issubset(levels):
+            levels.update({(int(input_source) if input_source.isdecimal() else input_source):
+                           int(level) for input_source, level in step['levels'].items()})
+            if not input_sources(config).issubset(levels):
                 raise ValueError('First simulation sample must include all configured input sources')
-            if any(v not in (0, 1) for v in levels.values()):
+            if any(level not in (0, 1) for level in levels.values()):
                 raise ValueError('Simulation levels must be 0 or 1')
             if engine is None:
-                engine = InputEngine(cfg, levels, step['ms'])
+                engine = InputEngine(config, levels, step['ms'])
             else:
                 for name, event in engine.sample(levels, step['ms']):
                     print(f'{step["ms"]}ms {name}: {event}', flush=True)
 
 
-def run_gpio(cfg, *, commands=False, execute=False, socket_path=DEFAULT_SOCKET, uid=None, ui_events_socket=None, target_preview_enabled=False, target_execute_enabled=False,
+def run_gpio(config, *, commands=False, execute=False, socket_path=DEFAULT_SOCKET,
+             ui_events_socket=None, playback_target_preview_enabled=False,
+             playback_target_execute_enabled=False,
              drive_activity_enabled=False, power_actions=False,
              connect_gestures=False, gpio_warnings=False):
     """Main loop: sample the inputs, detect presses and gestures, send commands and UI events."""
@@ -354,9 +274,9 @@ def run_gpio(cfg, *, commands=False, execute=False, socket_path=DEFAULT_SOCKET, 
     except ImportError as exc:
         raise RuntimeError('RPi.GPIO not installed; use --simulate FILE on other systems') from exc
     pulls = {'off': GPIO.PUD_OFF, 'up': GPIO.PUD_UP, 'down': GPIO.PUD_DOWN}
-    pins = pins_for(cfg)
+    pins = pins_for(config)
     from sonoscdplayer.hardware.inputs.shift_register_74hc165 import ShiftRegisterReader
-    shift_reader = ShiftRegisterReader(GPIO, cfg.shift_registers)
+    shift_register_reader = ShiftRegisterReader(GPIO, config.shift_registers)
     # Optional UI transport is started once, outside the GPIO sampling loop.
     # The producer uses put_nowait only; the worker owns all socket I/O.
     publisher = None
@@ -372,14 +292,14 @@ def run_gpio(cfg, *, commands=False, execute=False, socket_path=DEFAULT_SOCKET, 
         GPIO.setmode(GPIO.BCM)
         for pin, pull in pins.items():
             GPIO.setup(pin, GPIO.IN, pull_up_down=pulls[pull])
-        shift_reader.setup()
+        shift_register_reader.setup()
         def sample():
-            return {pin: GPIO.input(pin) for pin in pins} | shift_reader.sample()
-        engine = InputEngine(cfg, sample(), time.monotonic_ns() // 1_000_000)
-        dispatcher = None  # CLI execution only uses the safe selected-target path.
-        target_preview = SelectedTargetPreview(socket_path) if target_preview_enabled else None
-        target_executor = (
-            SelectedTargetExecutor(
+            return {pin: GPIO.input(pin) for pin in pins} | shift_register_reader.sample()
+        engine = InputEngine(config, sample(), time.monotonic_ns() // 1_000_000)
+        playback_target_preview = (SelectedPlaybackTargetPreview(socket_path)
+                                   if playback_target_preview_enabled else None)
+        playback_target_executor = (
+            SelectedPlaybackTargetExecutor(
                 socket_path,
                 sender=send_command,
                 activity_before_read=drive_activity_enabled,
@@ -387,27 +307,27 @@ def run_gpio(cfg, *, commands=False, execute=False, socket_path=DEFAULT_SOCKET, 
                         if publisher is not None else None),
                 restart_player=restart_player_service,
             )
-            if target_execute_enabled else None
+            if playback_target_execute_enabled else None
         )
         if publisher is not None:
             publisher.start()
         if activity_publisher is not None:
             activity_publisher.start()
         power = PowerCoordinator(
-            cfg.power_hold_ms,
+            config.power_hold_ms,
             publish=(publisher.enqueue if publisher is not None else (lambda *_: False)),
             shutdown=make_power_shutdown(power_actions))
         connect = ConnectGesture() if connect_gestures else None
         # Volume buttons act only in the safe selected-target execute mode;
         # otherwise their presses are merely logged like other diagnostics.
-        volume_repeat = VolumeRepeat(cfg.volume_repeat_delay_ms,
-                                     cfg.volume_repeat_interval_ms)
+        volume_repeat = VolumeRepeat(config.volume_repeat_delay_ms,
+                                     config.volume_repeat_interval_ms)
         volume = (
             VolumeExecutor(socket_path, sender=request_reply,
                            publish=(publisher.enqueue if publisher is not None else None))
-            if execute and target_executor is not None else None
+            if execute and playback_target_executor is not None else None
         )
-        separate_speaker_button = 'speaker_select' in cfg.buttons
+        separate_speaker_button = 'speaker_select' in config.buttons
         print('GPIO command mode active.' if execute else 'GPIO diagnostics active; Ctrl+C to exit. No Sonos commands.', flush=True)
         while True:
             now_ms = time.monotonic_ns() // 1_000_000
@@ -425,11 +345,13 @@ def run_gpio(cfg, *, commands=False, execute=False, socket_path=DEFAULT_SOCKET, 
                     activity_publisher is not None
                     and should_publish_drive_activity(
                         name, event,
-                        safe_executor=target_executor is not None,
+                        safe_executor=playback_target_executor is not None,
                     )
                 ):
                     activity_publisher.enqueue()
-                handle_event(name, event, commands=commands, execute=execute, socket_path=socket_path, uid=uid, dispatcher=dispatcher, target_preview=target_preview, target_executor=target_executor)
+                handle_event(name, event, commands=commands, execute=execute,
+                             playback_target_preview=playback_target_preview,
+                             playback_target_executor=playback_target_executor)
                 step = volume_repeat.event(name, event, now_ms)
                 if volume is not None:
                     volume.submit(step)
@@ -443,7 +365,7 @@ def run_gpio(cfg, *, commands=False, execute=False, socket_path=DEFAULT_SOCKET, 
                     connect, tick_ms,
                     publisher.enqueue if publisher is not None
                     else (lambda *_: False))
-            time.sleep(cfg.poll_interval_ms / 1000)
+            time.sleep(config.poll_interval_ms / 1000)
     except KeyboardInterrupt:
         pass
     finally:
@@ -456,74 +378,70 @@ def run_gpio(cfg, *, commands=False, execute=False, socket_path=DEFAULT_SOCKET, 
 
 def main():
     """Command line of the button service (sonoscdplayer-buttons.service)."""
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--config', type=Path, default=None,
-                   help='interface TOML (default: interface.toml in the standard config directory)')
-    group = p.add_mutually_exclusive_group(required=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--config', type=Path, default=None,
+                        help='interface TOML (default: interface.toml in the standard config directory)')
+    group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument('--gpio', action='store_true')
     group.add_argument('--simulate', type=Path, metavar='JSONL')
-    p.add_argument('--commands', action='store_true', help='show allowed command mappings')
-    p.add_argument('--execute', action='store_true', help='execute safe PLAY/PAUSE, STOP, track changes and idle-only EJECT (requires --selected-target-execute)')
-    p.add_argument('--selected-target-preview', action='store_true',
-                   help='read-only status/get-target planning for PLAY/PAUSE; never sends transport')
-    p.add_argument('--selected-target-execute', action='store_true',
-                   help='with --execute: safe state-checked one-shot transport actions')
-    p.add_argument('--socket', default=DEFAULT_SOCKET)
-    p.add_argument(
+    parser.add_argument('--commands', action='store_true', help='show allowed command mappings')
+    parser.add_argument('--execute', action='store_true', help='execute safe PLAY/PAUSE, STOP, track changes and idle-only EJECT (requires --selected-target-execute)')
+    parser.add_argument('--selected-target-preview', action='store_true',
+                        help='read-only status/get-target planning for PLAY/PAUSE; never sends transport')
+    parser.add_argument('--selected-target-execute', action='store_true',
+                        help='with --execute: safe state-checked one-shot transport actions')
+    parser.add_argument('--socket', default=DEFAULT_SOCKET)
+    parser.add_argument(
         '--drive-activity-events',
         action='store_true',
         help='opt-in asynchronous physical activity RPC for idle drive wake',
     )
-    p.add_argument('--connect-gestures', action='store_true',
-                   help='opt-in semantic CONNECT/network UI gestures; no network writes')
-    p.add_argument('--power-actions', action='store_true',
-                   help='with --gpio: holding the power button really powers the system off '
+    parser.add_argument('--connect-gestures', action='store_true',
+                        help='opt-in semantic CONNECT/network UI gestures; no network writes')
+    parser.add_argument('--power-actions', action='store_true',
+                        help='with --gpio: holding the power button really powers the system off '
                         '(needs the polkit rule from docs/POWER_BUTTON.md); otherwise preview only')
-    p.add_argument('--ui-events-socket', default=None,
-                   help='optional nonblocking read-only UI event observer')
-    p.add_argument('--uid-file', type=Path, help='private 0600 file for playpause UID; never logged')
-    args = p.parse_args()
+    parser.add_argument('--ui-events-socket', default=None,
+                        help='optional nonblocking read-only UI event observer')
+    args = parser.parse_args()
     if args.config is None:
         args.config = config_paths.interface_config()
     if args.execute and (not args.commands or not args.gpio):
-        p.error('--execute requires --commands --gpio')
+        parser.error('--execute requires --commands --gpio')
     if args.selected_target_preview and (not args.gpio or not args.commands or args.execute):
-        p.error('--selected-target-preview requires --gpio --commands without --execute')
+        parser.error('--selected-target-preview requires --gpio --commands without --execute')
     if args.execute and not args.selected_target_execute:
-        p.error('--execute requires --selected-target-execute (legacy dispatch disabled)')
+        parser.error('--execute requires --selected-target-execute (legacy dispatch disabled)')
     if args.selected_target_execute and (not args.gpio or not args.commands or
                                          not args.execute or args.selected_target_preview):
-        p.error('--selected-target-execute requires --gpio --commands --execute without --selected-target-preview')
-    if args.uid_file:
-        p.error('--uid-file is not used by safe selected-target execution')
+        parser.error('--selected-target-execute requires --gpio --commands --execute without --selected-target-preview')
     if args.drive_activity_events and not args.gpio:
-        p.error('--drive-activity-events requires --gpio')
+        parser.error('--drive-activity-events requires --gpio')
     if args.connect_gestures and (not args.gpio or args.ui_events_socket is None):
-        p.error('--connect-gestures requires --gpio and --ui-events-socket')
+        parser.error('--connect-gestures requires --gpio and --ui-events-socket')
     if args.power_actions and not args.gpio:
-        p.error('--power-actions requires --gpio')
+        parser.error('--power-actions requires --gpio')
     if args.ui_events_socket is not None and not args.gpio:
-        p.error('--ui-events-socket requires --gpio')
-    cfg = load_config(args.config)
+        parser.error('--ui-events-socket requires --gpio')
+    config = load_config(args.config)
     if args.gpio:
         # Only the physical service consumes the validated staged input tuning.
         # Simulation continues to exercise the original interface.toml.
         from sonoscdplayer.hardware.inputs.input_settings import merged_settings
-        cfg = merged_settings(cfg)
+        config = merged_settings(config)
     if args.simulate:
-        run_sim(cfg, args.simulate)
+        run_sim(config, args.simulate)
     else:
-        uid = read_uid(args.uid_file) if args.uid_file else None
         from sonoscdplayer.system.gpio_settings import gpio_warnings_enabled
         try:
             # GPIO library settings are shared with the other services in player.toml.
             gpio_warnings = gpio_warnings_enabled()
         except (OSError, ValueError) as exc:
-            p.error(f'invalid [gpio] settings in {config_paths.player_config()}: {exc}')
-        run_gpio(cfg, commands=args.commands, execute=args.execute, socket_path=args.socket,
-                 uid=uid, ui_events_socket=args.ui_events_socket,
-                 target_preview_enabled=args.selected_target_preview,
-                 target_execute_enabled=args.selected_target_execute,
+            parser.error(f'invalid [gpio] settings in {config_paths.player_config()}: {exc}')
+        run_gpio(config, commands=args.commands, execute=args.execute, socket_path=args.socket,
+                 ui_events_socket=args.ui_events_socket,
+                 playback_target_preview_enabled=args.selected_target_preview,
+                 playback_target_execute_enabled=args.selected_target_execute,
                  drive_activity_enabled=args.drive_activity_events,
                  power_actions=args.power_actions,
                  connect_gestures=args.connect_gestures,

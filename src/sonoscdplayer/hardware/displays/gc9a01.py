@@ -114,12 +114,12 @@ class GC9A01:
         if parameters:
             self.transport.data(bytes(parameters))
 
-    def _show_native(self, data):
+    def _show_native(self, frame_bytes):
         last = (SIZE - 1).to_bytes(2, 'big')
         self._cmd(0x2A, b'\x00\x00' + last)
         self._cmd(0x2B, b'\x00\x00' + last)
         self._cmd(0x2C)
-        self.transport.data(data)
+        self.transport.data(frame_bytes)
 
     def open(self, *, adopt_existing=False):
         """Reset and initialize; the backlight follows with the first picture."""
@@ -151,8 +151,8 @@ class GC9A01:
         """Show an RGB565 frame from ``image_to_frame``; backlight on."""
         if not self.opened:
             raise RuntimeError('display not opened')
-        data = native_bytes(frame, self.config)  # validate before any bus I/O
-        self._show_native(data)
+        frame_bytes = native_bytes(frame, self.config)  # validate before any bus I/O
+        self._show_native(frame_bytes)
         self.backlight.set(True)
 
     def set_contrast(self, value):
@@ -164,11 +164,11 @@ class GC9A01:
         self.brightness = value
         self.backlight.set_brightness(value)
 
-    def set_display(self, on):
+    def set_display(self, is_on):
         """Standby: panel and backlight on or off; the picture is kept."""
         if not self.opened:
             raise RuntimeError('display not opened')
-        if on:
+        if is_on:
             self._cmd(0x29)
             self.backlight.set(True)
         else:

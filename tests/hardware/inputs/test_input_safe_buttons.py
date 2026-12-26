@@ -17,10 +17,10 @@ from sonoscdplayer.hardware.inputs.button_service import (
     TRANSPORT_RESPONSE_TIMEOUTS,
 )
 from sonoscdplayer.hardware.inputs.play_button_preview import (
-    SelectedTargetPreview,
+    SelectedPlaybackTargetPreview,
     read_snapshot,
 )
-from sonoscdplayer.hardware.inputs.play_button_execute import SelectedTargetExecutor
+from sonoscdplayer.hardware.inputs.play_button_execute import SelectedPlaybackTargetExecutor
 from sonoscdplayer.drive.disc_state import DiscMode, DiscStatus
 from sonoscdplayer.player.state import Mode, PlayerState
 from sonoscdplayer.drive.eject import CDROM_LOCKDOOR, CDROMEJECT, eject_tray, eject_verified_idle
@@ -173,7 +173,7 @@ class PreviewTests(unittest.TestCase):
             messages.append(message)
             done.set()
 
-        worker = SelectedTargetPreview('/fake.sock', reader=reader, report=report)
+        worker = SelectedPlaybackTargetPreview('/fake.sock', read_player_reply=reader, report=report)
         self.assertTrue(worker.submit())
         self.assertTrue(done.wait(2))
         self.assertEqual(calls, [('/fake.sock', 'status'), ('/fake.sock', 'get-target')])
@@ -186,9 +186,9 @@ class PreviewTests(unittest.TestCase):
             messages.append(message)
             done.set()
 
-        worker = SelectedTargetPreview('/fake', reader=lambda path, cmd:
-                                       state() if cmd == 'status' else selection(False),
-                                       report=report)
+        worker = SelectedPlaybackTargetPreview('/fake', read_player_reply=lambda path, cmd:
+                                               state() if cmd == 'status' else selection(False),
+                                               report=report)
         worker.submit()
         self.assertTrue(done.wait(2))
         self.assertEqual(messages, ['selected-target preview: blocked'])
@@ -204,7 +204,7 @@ class PreviewTests(unittest.TestCase):
             messages.append(message)
             done.set()
 
-        worker = SelectedTargetPreview('/fake', reader=reader, report=report)
+        worker = SelectedPlaybackTargetPreview('/fake', read_player_reply=reader, report=report)
         worker.submit()
         self.assertTrue(done.wait(2))
         self.assertEqual(calls, ['status'])
@@ -222,8 +222,8 @@ class PreviewTests(unittest.TestCase):
                 return state()
             return selection()
 
-        worker = SelectedTargetPreview('/fake', reader=reader,
-                                       report=lambda msg: done.set())
+        worker = SelectedPlaybackTargetPreview('/fake', read_player_reply=reader,
+                                               report=lambda msg: done.set())
         self.assertTrue(worker.submit())
         self.assertTrue(entered.wait(2))
         self.assertFalse(worker.submit())
@@ -240,10 +240,10 @@ class PreviewTests(unittest.TestCase):
                 return True
 
         with contextlib.redirect_stdout(io.StringIO()):
-            handle_event('playpause', 'pressed', commands=True, target_preview=Fake())
-            handle_event('playpause', 'released', commands=True, target_preview=Fake())
-            handle_event('stop', 'pressed', commands=True, target_preview=Fake())
-            handle_event('playpause', 'pressed', commands=False, target_preview=Fake())
+            handle_event('playpause', 'pressed', commands=True, playback_target_preview=Fake())
+            handle_event('playpause', 'released', commands=True, playback_target_preview=Fake())
+            handle_event('stop', 'pressed', commands=True, playback_target_preview=Fake())
+            handle_event('playpause', 'pressed', commands=False, playback_target_preview=Fake())
         self.assertEqual(messages, ['preview'])
 
     def test_preview_and_execute_are_separate_paths(self):
@@ -253,13 +253,13 @@ class PreviewTests(unittest.TestCase):
 
         sent = []
 
-        class Dispatcher:
-            def submit(self, cmd):
-                sent.append(cmd)
+        class Executor:
+            def submit(self, command='playpause'):
+                sent.append(command)
 
         with contextlib.redirect_stdout(io.StringIO()):
             handle_event('playpause', 'pressed', commands=True, execute=True,
-                         uid='DUMMY_UID', dispatcher=Dispatcher())
+                         playback_target_preview=Fake(), playback_target_executor=Executor())
         self.assertEqual(sent, ['playpause'])
 
     def test_reader_disallows_mutating_commands_before_socket(self):
@@ -284,8 +284,8 @@ def run_one(reader, sender, action='playpause'):
         log.append(message)
         done.set()
 
-    worker = SelectedTargetExecutor('/not-a-socket', reader=reader,
-                                    sender=sender, report=report)
+    worker = SelectedPlaybackTargetExecutor('/not-a-socket', read_player_reply=reader,
+                                            sender=sender, report=report)
     assert worker.submit(action)
     assert done.wait(2), 'executor did not finish'
     return log
@@ -301,7 +301,7 @@ class ExecuteTests(unittest.TestCase):
 
         log = run_one(reader, lambda *args: sends.append(args))
         self.assertEqual(reads, ['status', 'get-target'])
-        self.assertEqual(sends, [('/not-a-socket', 'play-selected', None)])
+        self.assertEqual(sends, [('/not-a-socket', 'play-selected')])
         self.assertIn('acknowledged', log[0])
 
     def test_pause_and_resume_under_ownership(self):
@@ -311,7 +311,7 @@ class ExecuteTests(unittest.TestCase):
                 run_one(lambda path, cmd: status_reply(mode, True, True)
                         if cmd == 'status' else target(),
                         lambda *args: sends.append(args))
-                self.assertEqual(sends, [('/not-a-socket', expected, None)])
+                self.assertEqual(sends, [('/not-a-socket', expected)])
 
     def test_unselected_stopped_blocks(self):
         sends = []
@@ -355,7 +355,7 @@ class ExecuteTests(unittest.TestCase):
 
         log = run_one(lambda path, cmd: status_reply() if cmd == 'status' else target(),
                       sender)
-        self.assertEqual(sends, [('/not-a-socket', 'play-selected', None)])
+        self.assertEqual(sends, [('/not-a-socket', 'play-selected')])
         self.assertIn('not retrying', log[0])
 
     def test_busy_button_dropped(self):
@@ -369,9 +369,9 @@ class ExecuteTests(unittest.TestCase):
                 return status_reply()
             return target()
 
-        worker = SelectedTargetExecutor('/fake', reader=reader,
-                                        sender=lambda *args: sends.append(args),
-                                        report=lambda message: done.set())
+        worker = SelectedPlaybackTargetExecutor('/fake', read_player_reply=reader,
+                                                sender=lambda *args: sends.append(args),
+                                                report=lambda message: done.set())
         self.assertTrue(worker.submit())
         self.assertTrue(entered.wait(2))
         self.assertFalse(worker.submit())
@@ -379,34 +379,29 @@ class ExecuteTests(unittest.TestCase):
         self.assertTrue(done.wait(2))
         self.assertEqual(len(sends), 1)
 
-    def test_gpio_safe_path_supersedes_legacy_playpause(self):
-        safe, legacy = [], []
+    def test_gpio_safe_path_handles_transport_buttons(self):
+        safe = []
 
         class Safe:
             def submit(self, action='playpause'):
                 safe.append(action)
 
-        class Legacy:
-            def submit(self, cmd):
-                legacy.append(cmd)
-
         with contextlib.redirect_stdout(io.StringIO()):
             handle_event('playpause', 'pressed', commands=True, execute=True,
-                         target_executor=Safe(), dispatcher=Legacy())
+                         playback_target_executor=Safe())
             handle_event('playpause', 'released', commands=True, execute=True,
-                         target_executor=Safe(), dispatcher=Legacy())
+                         playback_target_executor=Safe())
             handle_event('stop', 'pressed', commands=True, execute=True,
-                         target_executor=Safe(), dispatcher=Legacy())
+                         playback_target_executor=Safe())
             handle_event('skip', 'pressed', commands=True, execute=True,
-                         target_executor=Safe(), dispatcher=Legacy())
+                         playback_target_executor=Safe())
         self.assertEqual(safe, ['playpause', 'stop', 'next'])
-        self.assertEqual(legacy, [])
 
     def test_stop_sends_reset_for_released_error(self):
         sends = []
         log = run_one(lambda path, command: status_reply('ERROR') if command == 'status'
                       else target(), lambda *args: sends.append(args), action='stop')
-        self.assertEqual(sends, [('/not-a-socket', 'reset', None)])
+        self.assertEqual(sends, [('/not-a-socket', 'reset')])
         self.assertEqual(log, ['selected-target execute: reset acknowledged'])
 
     def test_stop_one_shot_with_no_uid(self):
@@ -414,7 +409,7 @@ class ExecuteTests(unittest.TestCase):
         run_one(lambda path, cmd: status_reply('PLAYING', True, True)
                 if cmd == 'status' else target(),
                 lambda *args: sends.append(args), action='stop')
-        self.assertEqual(sends, [('/not-a-socket', 'stop', None)])
+        self.assertEqual(sends, [('/not-a-socket', 'stop')])
 
     def test_stop_blocks_when_unowned_or_cleanup_pending(self):
         for snap in (status_reply('PLAYING', False, True),
@@ -433,14 +428,14 @@ class ExecuteTests(unittest.TestCase):
                 sends = []
                 run_one(lambda path, cmd: snap if cmd == 'status' else target(False),
                         lambda *args: sends.append(args), action='stop')
-                self.assertEqual(sends, [('/not-a-socket', 'reset', None)])
+                self.assertEqual(sends, [('/not-a-socket', 'reset')])
 
     def test_stop_while_stopped_goes_back_to_track_one(self):
         sends = []
         run_one(lambda path, cmd: status_reply('STOPPED', False, False)
                 if cmd == 'status' else target(False),
                 lambda *args: sends.append(args), action='stop')
-        self.assertEqual(sends, [('/not-a-socket', 'stop', None)])
+        self.assertEqual(sends, [('/not-a-socket', 'stop')])
 
     def test_stop_sender_timeout_does_not_retry(self):
         sends = []
@@ -450,7 +445,7 @@ class ExecuteTests(unittest.TestCase):
         log = run_one(lambda path, cmd: status_reply('PAUSED', True, True)
                       if cmd == 'status' else target(),
                       sender, action='stop')
-        self.assertEqual(sends, [('/not-a-socket', 'stop', None)])
+        self.assertEqual(sends, [('/not-a-socket', 'stop')])
         self.assertIn('not retrying', log[0])
 
     def test_foreign_playback_cannot_pause_resume_or_stop(self):
@@ -517,8 +512,8 @@ class ExecuteTests(unittest.TestCase):
 
     def test_unknown_action_never_dispatches(self):
         sends = []
-        worker = SelectedTargetExecutor('/fake',
-                  reader=lambda *args: (_ for _ in ()).throw(AssertionError()),
+        worker = SelectedPlaybackTargetExecutor('/fake',
+                  read_player_reply=lambda *args: (_ for _ in ()).throw(AssertionError()),
                   sender=lambda *args: sends.append(args))
         self.assertFalse(worker.submit('power'))
         self.assertEqual(sends, [])
@@ -567,7 +562,7 @@ class TransportAcknowledgementTests(unittest.TestCase):
         ):
             with self.subTest(command=command):
                 client = self.Socket()
-                with mock.patch('sonoscdplayer.hardware.inputs.button_service.socket.socket',
+                with mock.patch('sonoscdplayer.system.player_socket.socket.socket',
                                 return_value=client):
                     self.assertTrue(send_command('/fake', command))
                 self.assertEqual(client.connections, ['/fake'])
@@ -579,7 +574,7 @@ class TransportAcknowledgementTests(unittest.TestCase):
 
     def test_timeout_never_reconnects_or_resends(self):
         client = self.Socket(fail_recv=True)
-        with mock.patch('sonoscdplayer.hardware.inputs.button_service.socket.socket',
+        with mock.patch('sonoscdplayer.system.player_socket.socket.socket',
                         return_value=client):
             with self.assertRaises(TimeoutError):
                 send_command('/fake', 'play-selected')
@@ -589,9 +584,9 @@ class TransportAcknowledgementTests(unittest.TestCase):
 
     def test_total_response_deadline_expires_without_retry(self):
         client = self.Socket()
-        with mock.patch('sonoscdplayer.hardware.inputs.button_service.socket.socket',
+        with mock.patch('sonoscdplayer.system.player_socket.socket.socket',
                         return_value=client), mock.patch(
-                        'sonoscdplayer.hardware.inputs.button_service.time.monotonic',
+                        'sonoscdplayer.system.player_socket.time.monotonic',
                         side_effect=[100.0, 111.0]):
             with self.assertRaisesRegex(TimeoutError, 'deadline exceeded'):
                 send_command('/fake', 'stop')
@@ -673,8 +668,8 @@ class TrackExecuteTests(unittest.TestCase):
             reports.append(message)
             done.set()
 
-        executor = SelectedTargetExecutor('/offline', reader=reader,
-                                          sender=send, report=report)
+        executor = SelectedPlaybackTargetExecutor('/offline', read_player_reply=reader,
+                                                  sender=send, report=report)
         self.assertTrue(executor.submit(action))
         self.assertTrue(done.wait(2))
         return calls, sends, reports
@@ -683,14 +678,14 @@ class TrackExecuteTests(unittest.TestCase):
         for action in ('next', 'previous'):
             calls, sends, reports = self.run_once(action)
             self.assertEqual(calls, ['status', 'get-target'])
-            self.assertEqual(sends, [('/offline', action, None)])
+            self.assertEqual(sends, [('/offline', action)])
             self.assertEqual(reports, [
                 'selected-target execute: ' + action + ' acknowledged'])
 
     def test_stopped_selection_changes_without_ownership(self):
         _, sends, _ = self.run_once('next',
                                    current=status('STOPPED', False, False))
-        self.assertEqual(sends, [('/offline', 'next', None)])
+        self.assertEqual(sends, [('/offline', 'next')])
 
     def test_foreign_and_uncertain_playback_never_send(self):
         for snap in (status('PLAYING', False, True),
@@ -707,7 +702,7 @@ class TrackExecuteTests(unittest.TestCase):
             sends.append(args)
             raise TimeoutError('ambiguous acceptance')
         _, issued, reports = self.run_once('next', sender=timeout)
-        self.assertEqual(issued, [('/offline', 'next', None)])
+        self.assertEqual(issued, [('/offline', 'next')])
         self.assertEqual(sends, issued)
         self.assertIn('not retrying', reports[0])
 
@@ -727,7 +722,7 @@ class TrackExecuteTests(unittest.TestCase):
                     return status('STOPPED', False, False)
                 return status(mode_after, mode_after != 'STOPPED', mode_after != 'STOPPED')
             return target()
-        executor = SelectedTargetExecutor('/offline', reader=reader,
+        executor = SelectedPlaybackTargetExecutor('/offline', read_player_reply=reader,
                    sender=lambda *args: sends.append(args), report=lambda _: None)
         return executor, entered, release, sends
 
@@ -749,7 +744,7 @@ class TrackExecuteTests(unittest.TestCase):
         release.set()
         self.wait_idle(executor)
         # 1 press, then the net +3 of the presses made meanwhile, one by one.
-        self.assertEqual(sends, [('/offline', 'next', None)] * 4)
+        self.assertEqual(sends, [('/offline', 'next')] * 4)
 
     def test_presses_while_busy_add_up_with_direction(self):
         for extra, expected in ((['previous', 'previous'], ['next', 'previous', 'previous']),
@@ -762,7 +757,7 @@ class TrackExecuteTests(unittest.TestCase):
                     self.assertTrue(executor.submit(action))
                 release.set()
                 self.wait_idle(executor)
-                self.assertEqual(sends, [('/offline', a, None) for a in expected])
+                self.assertEqual(sends, [('/offline', a) for a in expected])
 
     def test_counted_presses_dropped_once_playback_started(self):
         # Playback behaviour is unchanged: no queued jumps on Sonos.
@@ -772,7 +767,7 @@ class TrackExecuteTests(unittest.TestCase):
         self.assertTrue(executor.submit('next'))
         release.set()
         self.wait_idle(executor)
-        self.assertEqual(sends, [('/offline', 'next', None)])
+        self.assertEqual(sends, [('/offline', 'next')])
 
     def test_other_busy_presses_still_dropped(self):
         executor, entered, release, sends = self.busy_executor()
@@ -782,7 +777,7 @@ class TrackExecuteTests(unittest.TestCase):
             self.assertFalse(executor.submit(action))
         release.set()
         self.wait_idle(executor)
-        self.assertEqual(sends, [('/offline', 'next', None)])
+        self.assertEqual(sends, [('/offline', 'next')])
 
     def test_gpio_events_and_release_mapping(self):
         submitted = []
@@ -793,9 +788,9 @@ class TrackExecuteTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             for button in ('skip', 'previous'):
                 handle_event(button, 'pressed', commands=True, execute=True,
-                             target_executor=FakeExecutor())
+                             playback_target_executor=FakeExecutor())
                 handle_event(button, 'released', commands=True, execute=True,
-                             target_executor=FakeExecutor())
+                             playback_target_executor=FakeExecutor())
         self.assertEqual(submitted, ['next', 'previous'])
 
     def test_track_command_ack_deadline(self):
@@ -935,9 +930,9 @@ class EjectPolicyTests(unittest.TestCase):
                 return True
         with contextlib.redirect_stdout(io.StringIO()):
             handle_event('eject', 'pressed', commands=True, execute=True,
-                         target_executor=Executor())
+                         playback_target_executor=Executor())
             handle_event('eject', 'released', commands=True, execute=True,
-                         target_executor=Executor())
+                         playback_target_executor=Executor())
         self.assertEqual(actions, ['eject'])
 
     def test_execute_reads_only_status_and_sends_once(self):
@@ -952,20 +947,20 @@ class EjectPolicyTests(unittest.TestCase):
             reports.append(msg)
             done.set()
 
-        executor = SelectedTargetExecutor('/offline', reader=reader,
-                                          sender=lambda *args: sent.append(args),
-                                          report=report)
+        executor = SelectedPlaybackTargetExecutor('/offline', read_player_reply=reader,
+                                                  sender=lambda *args: sent.append(args),
+                                                  report=report)
         self.assertTrue(executor.submit('eject'))
         self.assertTrue(done.wait(2))
         self.assertEqual(calls, ['status'])
-        self.assertEqual(sent, [('/offline', 'eject', None)])
+        self.assertEqual(sent, [('/offline', 'eject')])
         self.assertEqual(reports, ['selected-target execute: eject acknowledged'])
 
     def test_execute_rejection_never_sends(self):
         sent, reports = [], []
         done = threading.Event()
-        executor = SelectedTargetExecutor(
-            '/offline', reader=lambda *_: eject_snapshot(mode='PLAYING'),
+        executor = SelectedPlaybackTargetExecutor(
+            '/offline', read_player_reply=lambda *_: eject_snapshot(mode='PLAYING'),
             sender=lambda *args: sent.append(args),
             report=lambda msg: (reports.append(msg), done.set()))
         self.assertTrue(executor.submit('eject'))
@@ -1138,17 +1133,17 @@ class PlayerRestartTests(unittest.TestCase):
         self.now = [100.0]
 
     def worker(self, reader):
-        from sonoscdplayer.hardware.inputs.play_button_execute import SelectedTargetExecutor
-        return SelectedTargetExecutor('/not-a-socket', reader=reader,
-                                      sender=lambda *args: self.sends.append(args),
-                                      restart_player=lambda: self.restarts.append(True),
-                                      clock=lambda: self.now[0])
+        from sonoscdplayer.hardware.inputs.play_button_execute import SelectedPlaybackTargetExecutor
+        return SelectedPlaybackTargetExecutor('/not-a-socket', read_player_reply=reader,
+                                              sender=lambda *args: self.sends.append(args),
+                                              restart_player=lambda: self.restarts.append(True),
+                                              clock=lambda: self.now[0])
 
     def test_second_stop_in_persisting_error_restarts_the_player(self):
         worker = self.worker(lambda path, cmd: status_reply('ERROR', False, False)
                              if cmd == 'status' else target())
         self.press(worker)
-        self.assertEqual(self.sends, [('/not-a-socket', 'reset', None)])
+        self.assertEqual(self.sends, [('/not-a-socket', 'reset')])
         self.assertEqual(self.restarts, [])
         self.now[0] += 10
         self.press(worker)

@@ -57,16 +57,16 @@ def render_scene(model, *, raster='pixel', elapsed=0):
     """Render an unchanged UI view, varying the configured text rasterization."""
     if raster not in ('pixel', 'aa'):
         raise ValueError('unknown raster mode')
-    aa = raster == 'aa'
-    renderer = Renderer(use_antialiasing=aa)
+    use_antialiasing = raster == 'aa'
+    renderer = Renderer(use_antialiasing=use_antialiasing)
     renderer.bottom = partial(renderer.bottom, elapsed=elapsed)
     if isinstance(model, DisplayModel):
         # Pin title/artist scrolling so snapshots isolate status/footer movement.
         return renderer.render(model, elapsed=0, grayscale=False)
-    multi = MultiRenderer(use_antialiasing=aa)
-    nav = NavigationRenderer(use_antialiasing=aa)
-    for target in (multi, nav):
-        target.bottom = partial(target.bottom, elapsed=elapsed)
+    multi = MultiRenderer(use_antialiasing=use_antialiasing)
+    nav = NavigationRenderer(use_antialiasing=use_antialiasing)
+    for scene_renderer in (multi, nav):
+        scene_renderer.bottom = partial(scene_renderer.bottom, elapsed=elapsed)
     return render_screen(model, renderer=multi, navigation_renderer=nav, gray=False)
 
 

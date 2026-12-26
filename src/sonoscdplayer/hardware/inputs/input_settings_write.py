@@ -57,7 +57,8 @@ def update_input_settings(directory, base_config, request):
             type(values) is not dict):
         raise ValueError('invalid input settings request')
     if action == 'save' and (set(values) != FIELDS or
-                             any(not valid(key, value) for key, value in values.items())):
+                             any(not valid(setting_name, value)
+                                 for setting_name, value in values.items())):
         raise ValueError('invalid input settings values')
     if action == 'reset' and values:
         raise ValueError('reset must not include values')
@@ -84,9 +85,9 @@ def update_input_settings(directory, base_config, request):
         else:
             payload = (json.dumps({'version': 1, 'values': values}, sort_keys=True,
                                   separators=(',', ':')) + '\n').encode('utf-8')
-            fd, temporary = tempfile.mkstemp(prefix='.input-settings-', dir=root)
+            file_descriptor, temporary = tempfile.mkstemp(prefix='.input-settings-', dir=root)
             try:
-                with os.fdopen(fd, 'wb') as stream:
+                with os.fdopen(file_descriptor, 'wb') as stream:
                     os.fchmod(stream.fileno(), 0o600)
                     stream.write(payload)
                     stream.flush()

@@ -83,7 +83,7 @@ static int sensor_open(uint8_t cfg, uint8_t *id) {
 int main(int argc, char **argv) {
     int ms = 25;
     if (argc > 2) {
-        fprintf(stderr, "Aufruf: %s [3|25|50|100|200|400]\n", argv[0]);
+        fprintf(stderr, "usage: %s [3|25|50|100|200|400]\n", argv[0]);
         return 1;
     }
     if (argc == 2) {
@@ -91,14 +91,14 @@ int main(int argc, char **argv) {
         errno = 0;
         long n = strtol(argv[1], &end, 10);
         if (errno || *end || n < 0 || n > 400) {
-            fprintf(stderr, "Ungueltige Integrationszeit\n"); return 1;
+            fprintf(stderr, "invalid integration time\n"); return 1;
         }
         ms = (int)n;
     }
     uint8_t cfg;
     double actual;
     if (integration(ms, &cfg, &actual)) {
-        fprintf(stderr, "Erlaubte Zeiten: 3, 25, 50, 100, 200, 400 ms\n");
+        fprintf(stderr, "allowed times: 3, 25, 50, 100, 200, 400 ms\n");
         return 1;
     }
     signal(SIGINT, stop);
@@ -133,33 +133,41 @@ int main(int argc, char **argv) {
             if (i2c >= 0) {
                 state.i2c_error = 0;
                 state.valid = 0;                   /* no stale value after a restart */
-                fprintf(stderr, "APDS9306: ID=0x%02x, Integration=%.3f ms, Socket=%s\n",
+                fprintf(stderr, "APDS9306: ID=0x%02x, integration=%.3f ms, socket=%s\n",
                         id, actual, SOCKET_PATH);
                 reported = 1;
             } else if (reported != -1) {
-                fprintf(stderr, "APDS9306 nicht erreichbar (0x52); neuer Versuch jede Sekunde\n");
+                fprintf(stderr, "APDS9306 not reachable (0x52); trying again every second\n");
                 reported = -1;
             }
         }
         if (i2c >= 0) {
             uint8_t status = 0;
             uint8_t data[3];
-            if (rd(i2c, STATUS, &status, 1)) {
-                perror("Sensorstatus");
+            /* Read first, decide afterwards: the status register, then the
+               measurement only if the sensor runs and has a new one. */
+            const int status_read_failed = rd(i2c, STATUS, &status, 1) != 0;
+            const int sensor_was_reset = !status_read_failed && (status & STATUS_POWER_ON);
+            const int has_new_data = !status_read_failed && !sensor_was_reset
+                                     && (status & STATUS_DATA);
+            const int data_read_failed = has_new_data
+                                         && rd(i2c, ALS_DATA, data, sizeof data) != 0;
+            if (status_read_failed) {
+                perror("sensor status");
                 state.i2c_error = 1;
-            } else if (status & STATUS_POWER_ON) {
+            } else if (sensor_was_reset) {
                 /* Reset (e.g. supply dip): it no longer measures. Reconfigure. */
-                fprintf(stderr, "APDS9306 wurde zurueckgesetzt; neu konfigurieren\n");
+                fprintf(stderr, "APDS9306 was reset; configuring it again\n");
                 state.i2c_error = 1;
-            } else if ((status & STATUS_DATA) && rd(i2c, ALS_DATA, data, sizeof data)) {
-                perror("Sensordaten");
+            } else if (data_read_failed) {
+                perror("sensor data");
                 state.i2c_error = 1;
-            } else if (!(status & STATUS_DATA) && state.valid && now > state.sample_ms
+            } else if (!has_new_data && state.valid && now > state.sample_ms
                        && now - state.sample_ms > stale_ms) {
                 /* Answers, but measures no more (e.g. switched off): start it again. */
-                fprintf(stderr, "APDS9306 liefert keine neuen Messwerte; neu konfigurieren\n");
+                fprintf(stderr, "APDS9306 delivers no new measurements; configuring it again\n");
                 state.i2c_error = 1;
-            } else if (status & STATUS_DATA) {
+            } else if (has_new_data) {
                 uint32_t raw = (uint32_t)data[0] | ((uint32_t)data[1] << 8) | ((uint32_t)data[2] << 16);
                 double base = id == 0xb3 ? 0.146845 : 0.170067;
                 state.lux = raw * base * (100.0 / actual);

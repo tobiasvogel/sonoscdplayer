@@ -228,11 +228,11 @@ class SPITransport:
         self.gpio.output(self.config.rst_pin, self.gpio.HIGH)
         self.sleep(.02)
 
-    def _write(self, payload, level):
+    def _write(self, payload, dc_level):
         self._require_open()
         if not isinstance(payload, bytes):
             raise TypeError('transport payload must be bytes')
-        self.gpio.output(self.config.dc_pin, level)
+        self.gpio.output(self.config.dc_pin, dc_level)
         for offset in range(0, len(payload), 4096):
             self.spi.writebytes(list(payload[offset:offset + 4096]))
 
