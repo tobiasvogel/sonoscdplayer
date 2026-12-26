@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Zwei SolidCraft-Abläufe: DATEI ORDNER exportiert das gesamte Modell als eine 3MF-Datei, DATEI erstellt eine Archivkopie."""
+"""Two SolidCraft tasks.
+
+FILE FOLDER exports the whole model as one 3MF file into FOLDER;
+FILE alone saves an archive copy without model cache next to it.
+"""
 
 import argparse
 import json
@@ -20,25 +24,26 @@ def run_commands(cli, source, commands):
 
 def export_3mf(cli, source, folder):
     folder.mkdir(parents=True, exist_ok=True)
-    target = folder / source.with_suffix(".3mf").name
+    model_path = folder / source.with_suffix(".3mf").name
     with tempfile.TemporaryDirectory(dir=folder) as staging:
-        staged = Path(staging) / target.name
+        staged = Path(staging) / model_path.name
         run_commands(cli, source, [{"command": "file.export", "params": {
             "path": str(staged), "format": "3mf", "quality": "finest",
             "objects": "component",
         }}])
         with ZipFile(staged) as archive:
             if not any(name.lower().endswith(".model") for name in archive.namelist()):
-                raise ValueError(f"3MF ohne Modell: {target.name}")
-        staged.replace(target)
-    print(target)
+                raise ValueError(f"3MF file without a model: {model_path.name}")
+        staged.replace(model_path)
+    print(model_path)
 
 
-def save_nocache(cli, source):
-    target = source.with_name(source.stem + "-nocache.sc")
-    # Im Zielordner speichern, damit relative Verweise nach dem Umbenennen stimmen.
-    fd, temporary = tempfile.mkstemp(prefix="sc-archiv-", suffix=".sc", dir=source.parent)
-    os.close(fd)
+def save_without_cache(cli, source):
+    archive_path = source.with_name(source.stem + "-nocache.sc")
+    # Saved in the target folder so relative references are right after the rename.
+    file_descriptor, temporary = tempfile.mkstemp(prefix="sc-archive-", suffix=".sc",
+                                                  dir=source.parent)
+    os.close(file_descriptor)
     staged = Path(temporary)
     try:
         run_commands(cli, source, [{"command": "file.save_as", "params": {
@@ -47,34 +52,36 @@ def save_nocache(cli, source):
         }}])
         with ZipFile(staged) as archive:
             names = archive.namelist()
-            if "document.json" not in names or any(n.startswith("cache/") for n in names):
-                raise ValueError("Der erzeugte Container enthält kein Dokument oder noch Modell-Cache.")
-        staged.replace(target)
-        print(target)
+            if "document.json" not in names or any(name.startswith("cache/") for name in names):
+                raise ValueError("The saved container has no document or still holds model cache.")
+        staged.replace(archive_path)
+        print(archive_path)
     finally:
         staged.unlink(missing_ok=True)
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("datei", type=Path, help="SolidCraft-Datei (.sc)")
-    parser.add_argument("ordner", type=Path, nargs="?", help="Ausgabeordner für die 3MF-Datei")
-    parser.add_argument("--cli", default="solidcraft-cli", help="Programmname oder Pfad zur SolidCraft-CLI")
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("file", type=Path, help="SolidCraft file (.sc)")
+    parser.add_argument("folder", type=Path, nargs="?", help="output folder for the 3MF file")
+    parser.add_argument("--cli", default="solidcraft-cli",
+                        help="name or path of the SolidCraft command line program")
     args = parser.parse_args()
-    source = args.datei.expanduser().absolute()
+    source = args.file.expanduser().absolute()
     if source.suffix.lower() != ".sc" or not source.is_file():
-        parser.error(f"Keine lesbare .sc-Datei: {source}")
+        parser.error(f"Not a readable .sc file: {source}")
     cli = shutil.which(args.cli)
     if cli is None:
-        parser.error("SolidCraft-CLI nicht gefunden. Programmpfad mit --cli angeben.")
-    if args.ordner is None:
-        save_nocache(cli, source)
+        parser.error("SolidCraft command line program not found. Give its path with --cli.")
+    if args.folder is None:
+        save_without_cache(cli, source)
     else:
-        export_3mf(cli, source, args.ordner.expanduser().resolve())
+        export_3mf(cli, source, args.folder.expanduser().resolve())
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, KeyError, BadZipFile, subprocess.CalledProcessError) as exc:
-        sys.exit(f"Fehler: {exc}")
+    except (OSError, ValueError, BadZipFile, subprocess.CalledProcessError) as exc:
+        sys.exit(f"Error: {exc}")

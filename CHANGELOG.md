@@ -6,6 +6,11 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Code audit (helper scripts for the case): the SolidCraft scripts in
+  3d-model/ speak English like the rest of the project (arguments are now
+  "folder" and "file"; their position is unchanged). The print preview
+  renderer names its values by content and reports a 3MF file without a
+  model element clearly.
 - Code audit (tools): clearer names from the project glossary; no change
   in behaviour. tools/config_swap.py keeps its own small socket client
   because it also runs without the installed program.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SolidCraft-Designs eines Ordners als JSON für Git sichern."""
+"""Save the SolidCraft designs of a folder as JSON for Git."""
 
 import argparse
 import shutil
@@ -10,8 +10,8 @@ from pathlib import Path
 
 
 def export(cli, script, source):
-    target = source.with_suffix(".json")
-    # Im selben Ordner speichern, damit relative Modellverweise gültig bleiben.
+    json_path = source.with_suffix(".json")
+    # Saved in the same folder so relative model references stay valid.
     with tempfile.NamedTemporaryFile(dir=source.parent, prefix="sc-export-",
                                      suffix=".json", delete=False) as handle:
         temporary = Path(handle.name)
@@ -19,40 +19,42 @@ def export(cli, script, source):
         subprocess.run([cli, "run", str(script), "--in", str(source),
                         "--save", str(temporary)], check=True, stdout=subprocess.DEVNULL)
         if temporary.stat().st_size == 0:
-            raise ValueError("SolidCraft hat eine leere Ausgabe erzeugt")
-        temporary.replace(target)
+            raise ValueError("SolidCraft produced an empty output")
+        temporary.replace(json_path)
     finally:
         temporary.unlink(missing_ok=True)
-    print(f"{source.name} → {target.name}")
+    print(f"{source.name} → {json_path.name}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("ordner", type=Path, help="Ordner mit den .sc-Dateien")
-    parser.add_argument("--cli", default="solidcraft-cli", help="Name oder Pfad zur SolidCraft-CLI")
+    parser.add_argument("folder", type=Path, help="folder with the .sc files")
+    parser.add_argument("--cli", default="solidcraft-cli",
+                        help="name or path of the SolidCraft command line program")
     args = parser.parse_args()
-    folder = args.ordner.expanduser().resolve()
-    sources = sorted(p for p in folder.iterdir() if p.suffix.lower() == ".sc" and p.is_file())
+    folder = args.folder.expanduser().resolve()
+    sources = sorted(source_path for source_path in folder.iterdir()
+                     if source_path.suffix.lower() == ".sc" and source_path.is_file())
     if not sources:
-        print("Keine .sc-Dateien im angegebenen Ordner.")
+        print("No .sc files in the given folder.")
         return 0
-    targets = [p.with_suffix(".json") for p in sources]
-    if len(set(targets)) != len(targets):
-        parser.error("Mehrere .sc-Dateien ergeben denselben JSON-Dateinamen.")
+    json_paths = [source_path.with_suffix(".json") for source_path in sources]
+    if len(set(json_paths)) != len(json_paths):
+        parser.error("Several .sc files would give the same JSON file name.")
     cli = shutil.which(args.cli)
     if cli is None:
-        parser.error("SolidCraft-CLI nicht gefunden. Bitte den Programmpfad mit --cli angeben.")
+        parser.error("SolidCraft command line program not found. Give its path with --cli.")
     failed = 0
-    with tempfile.TemporaryDirectory() as work:
-        script = Path(work) / "commands.json"
+    with tempfile.TemporaryDirectory() as work_directory:
+        script = Path(work_directory) / "commands.json"
         script.write_text('{"commands":[]}', encoding="utf-8")
         for source in sources:
             try:
                 export(cli, script, source)
             except (OSError, ValueError, subprocess.CalledProcessError) as exc:
-                print(f"Fehler bei {source.name}: {exc}", file=sys.stderr)
+                print(f"Failed: {source.name}: {exc}", file=sys.stderr)
                 failed += 1
-    print(f"{len(sources) - failed} exportiert, {failed} fehlgeschlagen.")
+    print(f"{len(sources) - failed} exported, {failed} failed.")
     return int(failed > 0)
 
 
@@ -60,4 +62,4 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except OSError as exc:
-        sys.exit(f"Dateifehler: {exc}")
+        sys.exit(f"File error: {exc}")

@@ -43,11 +43,12 @@ def transform_3mf(element):
 
 def read_3mf(path):
     meshes, assemblies, build = {}, {}, []
+    scale = None
     with ZipFile(path) as archive:
         relationships = ET.fromstring(archive.read("_rels/.rels"))
         model_path = next(
-            rel.attrib["Target"] for rel in relationships
-            if rel.attrib["Type"].endswith("/3dmodel")
+            relationship.attrib["Target"] for relationship in relationships
+            if relationship.attrib["Type"].endswith("/3dmodel")
         )
         with archive.open(unquote(model_path).lstrip("/")) as model:
             stack = []
@@ -82,6 +83,8 @@ def read_3mf(path):
                 stack.pop()
                 if stack:
                     stack[-1].remove(element)
+    if scale is None:
+        raise ValueError("The 3MF file has no model element")
     return meshes, assemblies, build, scale
 
 
@@ -98,18 +101,20 @@ def import_model(path, material):
 
         name, vertices, triangles = meshes[object_id]
         matrix = np.asarray(transform)
-        coords = np.asarray(vertices) @ matrix[:3, :3].T + matrix[:3, 3]
-        minima.append(coords.min(axis=0))
-        maxima.append(coords.max(axis=0))
+        placed_vertices = np.asarray(vertices) @ matrix[:3, :3].T + matrix[:3, 3]
+        minima.append(placed_vertices.min(axis=0))
+        maxima.append(placed_vertices.max(axis=0))
         if transform.to_3x3().determinant() < 0:
-            triangles = [(a, c, b) for a, b, c in triangles]
+            # A mirroring transform turns the faces inside out: swap the winding.
+            triangles = [(first_index, third_index, second_index)
+                         for first_index, second_index, third_index in triangles]
         mesh = bpy.data.meshes.new(name)
-        mesh.from_pydata(coords.tolist(), [], triangles)
+        mesh.from_pydata(placed_vertices.tolist(), [], triangles)
         mesh.update()
-        obj = bpy.data.objects.new(name, mesh)
-        bpy.context.collection.objects.link(obj)
-        obj.data.materials.append(material)
-        objects.append(obj)
+        blender_object = bpy.data.objects.new(name, mesh)
+        bpy.context.collection.objects.link(blender_object)
+        blender_object.data.materials.append(material)
+        objects.append(blender_object)
 
     for object_id, transform in build:
         add_part(object_id, Matrix.Scale(scale, 4) @ transform)
@@ -120,8 +125,8 @@ def import_model(path, material):
     maximum = np.max(maxima, axis=0)
     center = (minimum + maximum) / 2
     offset = Vector((-center[0], -center[1], -minimum[2]))
-    for obj in objects:
-        obj.location = offset
+    for blender_object in objects:
+        blender_object.location = offset
 
     return Vector(minimum) + offset, Vector(maximum) + offset
 
@@ -180,10 +185,10 @@ def add_gizmo(camera_rotation):
         text.align_x = "CENTER"
         text.align_y = "CENTER"
         text.materials.append(material)
-        obj = bpy.data.objects.new(label, text)
-        bpy.context.collection.objects.link(obj)
-        obj.location = origin + direction * (shaft_length + tip_length + 4.5)
-        obj.rotation_euler = camera_rotation
+        label_object = bpy.data.objects.new(label, text)
+        bpy.context.collection.objects.link(label_object)
+        label_object.location = origin + direction * (shaft_length + tip_length + 4.5)
+        label_object.rotation_euler = camera_rotation
 
 
 def add_camera(scene, minimum, maximum):
@@ -199,34 +204,39 @@ def add_camera(scene, minimum, maximum):
     bounds = (((-half, -half, -6), (half, half, 0)), (minimum, maximum))
     corners = [
         project @ Vector((x, y, z))
-        for lower, upper in bounds
-        for x in (lower[0], upper[0])
-        for y in (lower[1], upper[1])
-        for z in (lower[2], upper[2])
+        for box_minimum, box_maximum in bounds
+        for x in (box_minimum[0], box_maximum[0])
+        for y in (box_minimum[1], box_maximum[1])
+        for z in (box_minimum[2], box_maximum[2])
     ]
-    low = Vector(tuple(min(corner[i] for corner in corners) for i in range(3)))
-    high = Vector(tuple(max(corner[i] for corner in corners) for i in range(3)))
+    view_minimum = Vector(tuple(min(corner[axis_index] for corner in corners)
+                                for axis_index in range(3)))
+    view_maximum = Vector(tuple(max(corner[axis_index] for corner in corners)
+                                for axis_index in range(3)))
     # Reserve headroom for a 200 mm height at the center of the build plate.
-    low.y -= VERTICAL_MARGIN
-    high.y = max(high.y, (project @ Vector((0, 0, REFERENCE_HEIGHT))).y) + VERTICAL_MARGIN
-    camera.location = rotation @ ((low + high) / 2) + view.normalized() * (view.length + high.z - low.z)
+    view_minimum.y -= VERTICAL_MARGIN
+    reference_top = (project @ Vector((0, 0, REFERENCE_HEIGHT))).y
+    view_maximum.y = max(view_maximum.y, reference_top) + VERTICAL_MARGIN
+    camera.location = (rotation @ ((view_minimum + view_maximum) / 2)
+                       + view.normalized() * (view.length + view_maximum.z - view_minimum.z))
     camera.data.type = "ORTHO"
     camera.data.sensor_fit = "HORIZONTAL"
-    camera.data.ortho_scale = (high.x - low.x) * 1.10
+    camera.data.ortho_scale = (view_maximum.x - view_minimum.x) * 1.10
     scene.render.resolution_x = RENDER_WIDTH
-    scene.render.resolution_y = ceil(RENDER_WIDTH * (high.y - low.y) / camera.data.ortho_scale)
-    camera.data.clip_end = 4 * (view.length + (high - low).length)
+    scene.render.resolution_y = ceil(RENDER_WIDTH * (view_maximum.y - view_minimum.y)
+                                     / camera.data.ortho_scale)
+    camera.data.clip_end = 4 * (view.length + (view_maximum - view_minimum).length)
     return camera.rotation_euler.copy()
 
 
 def add_light(name, location, size, power):
-    data = bpy.data.lights.new(name, "AREA")
-    data.energy = power
-    data.size = size
-    obj = bpy.data.objects.new(name, data)
-    bpy.context.collection.objects.link(obj)
-    obj.location = location
-    obj.rotation_euler = (-obj.location).to_track_quat("-Z", "Y").to_euler()
+    light = bpy.data.lights.new(name, "AREA")
+    light.energy = power
+    light.size = size
+    light_object = bpy.data.objects.new(name, light)
+    bpy.context.collection.objects.link(light_object)
+    light_object.location = location
+    light_object.rotation_euler = (-light_object.location).to_track_quat("-Z", "Y").to_euler()
 
 
 def render_preview(path):
