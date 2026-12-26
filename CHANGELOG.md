@@ -6,6 +6,13 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Code audit (ui package): clearer names from the project glossary
+  (e.g. the display model's "screen" instead of "view", "translate"
+  instead of "tr"). The display's requests to the player (status,
+  standby, speaker selection, disc reset) use the shared socket client,
+  with one overall time limit per reply. A refused speaker selection in
+  the log now also hides network addresses and home paths, not only
+  speaker IDs.
 - Code audit (hardware package): clearer names from the project glossary.
   The button service no longer has the old command path with a speaker ID
   file (the --uid-file option is gone; it had only stopped with an error

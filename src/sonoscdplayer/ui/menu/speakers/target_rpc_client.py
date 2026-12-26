@@ -2,13 +2,20 @@
 
 Worker-only code. No GPIO, playback or Sonos calls. Never log UID.
 """
-import json
-import re
-import socket
-
 from sonoscdplayer.system import config_paths
+from sonoscdplayer.system.player_socket import PlayerReplyError, request_player
 
 DEFAULT_SOCKET = config_paths.PLAYER_CONTROL_SOCKET
+REPLY_LIMIT_BYTES = 16384
+
+
+def _player_reply(request, *, socket_path, timeout):
+    """The player's reply dict; RuntimeError for a missing or broken reply."""
+    try:
+        return request_player(request, timeout_seconds=timeout, socket_path=socket_path,
+                              max_reply_bytes=REPLY_LIMIT_BYTES)
+    except PlayerReplyError as exc:
+        raise RuntimeError('invalid player response') from exc
 
 
 def submit_playback_target(uid, *, members=None, socket_path=DEFAULT_SOCKET, timeout=60.0):
@@ -27,30 +34,14 @@ def submit_playback_target(uid, *, members=None, socket_path=DEFAULT_SOCKET, tim
     if members is not None:
         from sonoscdplayer.sonos.groups import normalize_members
         playback_target_request['members'] = sorted(normalize_members(uid, members))
-    request = json.dumps(playback_target_request,separators=(',',':'))+'\n'
-    with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as sock:
-        sock.settimeout(timeout)
-        sock.connect(str(socket_path))
-        sock.sendall(request.encode('utf-8'))
-        response=bytearray()
-        while b'\n' not in response and len(response)<=16384:
-            chunk=sock.recv(4096)
-            if not chunk:
-                break
-            response.extend(chunk)
-    if b'\n' not in response or len(response)>16384:
-        raise RuntimeError('invalid player response')
-    reply=json.loads(response.split(b'\n',1)[0])
-    if not isinstance(reply,dict) or reply.get('ok') is not True:
-        reason = reply.get('error') if isinstance(reply, dict) else None
+    reply = _player_reply(playback_target_request, socket_path=socket_path, timeout=timeout)
+    if reply.get('ok') is not True:
+        reason = reply.get('error')
         raise RuntimeError(f'player rejected target: {reason or "no reason given"}')
     selection=reply.get('target_selection')
     if not isinstance(selection,dict) or selection.get('selected') is not True:
         raise RuntimeError('missing target acknowledgement')
     return True
-
-
-_UID = re.compile(r'RINCON_[0-9A-Za-z]+')
 
 
 def rejection_notice(reason):
@@ -65,27 +56,10 @@ def rejection_notice(reason):
     return 'status.target_rejected'
 
 
-def loggable(reason):
-    """The reason without speaker UIDs, for the log."""
-    return _UID.sub('<speaker>', str(reason))
-
-
 def read_playback_target(*, socket_path=DEFAULT_SOCKET, timeout=2.0):
     """UIDs of the player's current (possibly restored) selection; read-only."""
-    with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as sock:
-        sock.settimeout(timeout)
-        sock.connect(str(socket_path))
-        sock.sendall(b'{"command":"get-target"}\n')
-        response=bytearray()
-        while b'\n' not in response and len(response)<=16384:
-            chunk=sock.recv(4096)
-            if not chunk:
-                break
-            response.extend(chunk)
-    if b'\n' not in response or len(response)>16384:
-        raise RuntimeError('invalid player response')
-    reply=json.loads(response.split(b'\n',1)[0])
-    selection=reply.get('target_selection') if isinstance(reply,dict) else None
+    reply = _player_reply({'command': 'get-target'}, socket_path=socket_path, timeout=timeout)
+    selection=reply.get('target_selection')
     if reply.get('ok') is not True or not isinstance(selection,dict):
         raise RuntimeError('player did not report a target')
     speakers=selection.get('speakers',[]) if selection.get('selected') is True else []
@@ -97,19 +71,7 @@ def read_playback_target(*, socket_path=DEFAULT_SOCKET, timeout=2.0):
 
 def reset_disc(*, socket_path=DEFAULT_SOCKET, timeout=4.0):
     """Ask the player to forget the inserted CD's stored metadata."""
-    with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as sock:
-        sock.settimeout(timeout)
-        sock.connect(str(socket_path))
-        sock.sendall(b'{"command":"reset-disc"}\n')
-        response=bytearray()
-        while b'\n' not in response and len(response)<=16384:
-            chunk=sock.recv(4096)
-            if not chunk:
-                break
-            response.extend(chunk)
-    if b'\n' not in response or len(response)>16384:
-        raise RuntimeError('invalid player response')
-    reply=json.loads(response.split(b'\n',1)[0])
-    if not isinstance(reply,dict) or reply.get('ok') is not True:
+    reply = _player_reply({'command': 'reset-disc'}, socket_path=socket_path, timeout=timeout)
+    if reply.get('ok') is not True:
         raise RuntimeError('player rejected the reset')
     return True

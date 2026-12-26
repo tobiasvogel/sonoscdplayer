@@ -1,30 +1,21 @@
 """Read-only projection of the player service's status into display state."""
-import json
-import socket
 from sonoscdplayer.system import config_paths
+from sonoscdplayer.system.player_socket import request_player
 from sonoscdplayer.ui.screens.model import DisplayModel
 
 MAX_RESPONSE = 65536
 
 
 def read_status(path=config_paths.PLAYER_CONTROL_SOCKET, timeout=0.35):
-    """Ask the player service for its status over the control socket."""
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
-        conn.settimeout(timeout)
-        conn.connect(path)
-        conn.sendall(b'{"command":"status"}\n')
-        buf = bytearray()
-        while b'\n' not in buf:
-            block = conn.recv(4096)
-            if not block:
-                raise ValueError('incomplete status reply')
-            buf.extend(block)
-            if len(buf) > MAX_RESPONSE:
-                raise ValueError('status reply too long')
-    result = json.loads(buf.split(b'\n', 1)[0])
-    if result.get('ok') is not True or not isinstance(result.get('state'), dict):
+    """Ask the player service for its status over the control socket.
+
+    Raises OSError (TimeoutError included) or ValueError (PlayerReplyError).
+    """
+    reply = request_player({'command': 'status'}, timeout_seconds=timeout, socket_path=path,
+                           max_reply_bytes=MAX_RESPONSE)
+    if reply.get('ok') is not True or not isinstance(reply.get('state'), dict):
         raise ValueError('invalid status reply')
-    return result['state']
+    return reply['state']
 
 
 def _text(value):

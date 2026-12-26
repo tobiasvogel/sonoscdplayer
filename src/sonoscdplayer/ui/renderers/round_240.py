@@ -368,7 +368,7 @@ class RoundRenderer:
                  (_clock(total), theme.secondary, 18))
         widths = [self._text_width(text, size=size, bold=True) for text, _, size in parts]
         x = CENTER - sum(widths) // 2
-        for (text, color, size), width in zip(parts, widths):
+        for (text, color, size), width in zip(parts, widths, strict=True):
             self._text(canvas, (x, 163, width + 2, 26), text, size=size, bold=True,
                        fill=color, align='left')
             x += width

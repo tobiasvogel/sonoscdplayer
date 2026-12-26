@@ -79,7 +79,7 @@ class OLEDStatusTests(unittest.TestCase):
             def sendall(self,b):self.sent.append(b)
             def recv(self,n):return b'{"ok":true,"state":{"player":{"mode":"STOPPED"}}}\n'
         fake=FakeSocket()
-        with patch('sonoscdplayer.ui.display_service.socket.socket',return_value=fake):
+        with patch('sonoscdplayer.system.player_socket.socket.socket',return_value=fake):
             st=request_status()
         self.assertEqual(st['player']['mode'],'STOPPED')
         self.assertEqual(fake.sent,[b'{"command":"status"}\n'])

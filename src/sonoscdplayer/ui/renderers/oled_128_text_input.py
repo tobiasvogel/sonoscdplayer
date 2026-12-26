@@ -62,7 +62,7 @@ def render_text_entry(renderer, entry, *, title, subtitle='', gray=False):
                       height=10)
 
     # Character wheel: neighbours small, current character large and framed.
-    for x, offset in zip(NEIGHBOUR_X, (-2, -1, 1, 2)):
+    for x, offset in zip(NEIGHBOUR_X, (-2, -1, 1, 2), strict=True):
         char = entry.neighbour(offset)
         fill = theme.secondary if abs(offset) == 1 else theme.muted
         renderer.text(image, (x, WHEEL_TOP + 9), shown(char), fill=fill, size=11,

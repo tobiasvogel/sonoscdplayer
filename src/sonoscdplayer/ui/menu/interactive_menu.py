@@ -11,7 +11,8 @@ import time
 from sonoscdplayer.ui.menu.speakers.multi_target import MultiSelection, discover_targets
 from sonoscdplayer.ui.renderers.oled_128_speakers import MultiRenderer
 from sonoscdplayer.ui.i18n import Translator, available_languages
-from sonoscdplayer.ui.menu.speakers.target_rpc_client import rejection_notice, loggable
+from sonoscdplayer.system.private_details import without_private_details
+from sonoscdplayer.ui.menu.speakers.target_rpc_client import rejection_notice
 from sonoscdplayer.ui.menu import play_feedback
 from sonoscdplayer.ui.menu.speakers.selection_plan import plan_from_applied
 from sonoscdplayer.ui.menu.connect_notice import ConnectNoticeView
@@ -608,7 +609,8 @@ class InteractiveMenu:
                 result = 'status.target_accepted'
             except Exception as exc:
                 result = rejection_notice(exc)
-                print(f'[ui] speaker selection rejected: {loggable(exc)}', flush=True)
+                reason = without_private_details(str(exc))
+                print(f'[ui] speaker selection rejected: {reason}', flush=True)
             with self._lock:
                 self._playback_target_result = (playback_target_generation, result)
         self.state = replace(self.state, notice='status.target_pending')

@@ -23,6 +23,7 @@ import time
 from PIL import Image
 from sonoscdplayer.system import config_paths
 from sonoscdplayer.system.package_paths import SCREEN_IMAGES
+from sonoscdplayer.system.player_socket import request_player
 from sonoscdplayer.hardware.displays.frames import image_to_frame
 from sonoscdplayer.hardware.displays.runtime import backend_for
 from sonoscdplayer.hardware.displays.pins import load_display_pins, DisplayPins
@@ -103,35 +104,28 @@ def player_ready_timeout(default_seconds, *, preserve=False, environ=None):
     return default_seconds
 
 
+STATUS_REPLY_LIMIT_BYTES = 8192
+
+
 def request_status(path=DEFAULT_SOCKET, timeout=1.5):
-    """Strictly read-only, bounded socket read; no replays or state mutation."""
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-        s.settimeout(timeout)
-        s.connect(path)
-        s.sendall(b'{"command":"status"}\n')
-        response = bytearray()
-        while b'\n' not in response:
-            if len(response) >= 8192:
-                raise ValueError('status response too large')
-            block = s.recv(min(2048, 8193-len(response)))
-            if not block:
-                raise ValueError('status response truncated')
-            response.extend(block)
-    payload = json.loads(response.split(b'\n',1)[0])
-    if payload.get('ok') is not True or not isinstance(payload.get('state'), dict):
+    """Strictly read-only, bounded socket read; no replays or state mutation.
+
+    Raises OSError (TimeoutError included) or ValueError (PlayerReplyError).
+    """
+    reply = request_player({'command': 'status'}, timeout_seconds=timeout, socket_path=path,
+                           max_reply_bytes=STATUS_REPLY_LIMIT_BYTES)
+    if reply.get('ok') is not True or not isinstance(reply.get('state'), dict):
         raise ValueError('invalid player status')
-    return payload['state']
+    return reply['state']
 
 
 def send_standby_command(path, command, timeout=0.5):
     """``wake`` or ``standby`` to the player; answered without its worker."""
     if command not in ('wake', 'standby'):
         raise ValueError('invalid standby command')
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-        s.settimeout(timeout)
-        s.connect(path)
-        s.sendall(json.dumps({'command': command}).encode() + b'\n')
-        s.recv(1)  # the reply itself is not needed
+    # The reply itself is not needed; waiting for it only confirms delivery.
+    request_player({'command': command}, timeout_seconds=timeout, socket_path=path,
+                   max_reply_bytes=STATUS_REPLY_LIMIT_BYTES)
 
 
 def save_snapshot(frame, path, *, dark=False):
