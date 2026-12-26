@@ -34,7 +34,7 @@ class PlayerState:
 
     def __post_init__(self):
         if self.track_numbers and (tuple(sorted(set(self.track_numbers))) != self.track_numbers
-                                   or any(n < 1 for n in self.track_numbers)):
+                                   or any(track_number < 1 for track_number in self.track_numbers)):
             raise ValueError('track_numbers must be sorted positive unique numbers')
         if self.mode == Mode.NO_DISC and (self.track_numbers or self.selected_track is not None):
             raise ValueError('NO_DISC cannot have a disc or selection')

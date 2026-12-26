@@ -821,7 +821,7 @@ class FakeServer:
     def alive(self):
         return self.running
 
-    def reader_active(self):
+    def is_disc_audio_reader_active(self):
         return self.reading
 
 

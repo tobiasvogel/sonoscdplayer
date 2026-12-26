@@ -45,9 +45,9 @@ def dashboard_tracks(controller):
     metadata = getattr(controller, 'metadata_snapshot', None) or {}
     if not isinstance(metadata, dict):
         metadata = {}
-    raw_tracks = metadata.get('tracks') or ()
-    entries = {t['number']: t for t in raw_tracks if isinstance(t, dict)
-               and type(t.get('number')) is int}
+    listed_tracks = metadata.get('tracks') or ()
+    entries = {track_entry['number']: track_entry for track_entry in listed_tracks
+               if isinstance(track_entry, dict) and type(track_entry.get('number')) is int}
     return [
         {'number': number,
          'title': safe_text(entries.get(number, {}).get('title')),
@@ -119,7 +119,7 @@ class DashboardPublisher:
                 'tracks': tracks,
                 'speaker_names': [self._names[uid] for uid in uids if uid in self._names],
                 'speaker_count': len(uids),
-                'target_rev': getattr(controller, 'target_rev', 0),
+                'target_rev': getattr(controller, 'playback_target_revision', 0),
                 'playing_on_selection': playing,
                 'album': metadata.get('album'),
                 'artist': metadata.get('artist'),

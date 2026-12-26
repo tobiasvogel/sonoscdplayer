@@ -15,6 +15,7 @@ from pathlib import Path
 import stat
 import tempfile
 
+from sonoscdplayer.audio.pcm_ring_buffer import MAX_BUFFER_MIB, MIN_BUFFER_MIB
 from sonoscdplayer.system.state_files import default_state_dir
 
 FILE_NAME = 'player-settings.json'
@@ -32,18 +33,18 @@ def valid(field, value):
     if field in FIELDS[:2]:
         return type(value) is bool
     if field == FIELDS[2]:
-        return type(value) is int and 16 <= value <= 512
+        return type(value) is int and MIN_BUFFER_MIB <= value <= MAX_BUFFER_MIB
     return False
 
 
 def _base_value(config, field):
-    section, key = field.split('.')
+    section, config_key = field.split('.')
     group = config.get(section)
     if not isinstance(group, dict):
         if field in FIELDS[:2] and group is None:
             return True  # The documented runtime default.
         raise ValueError('invalid playback configuration')
-    value = group.get(key, True if field in FIELDS[:2] else None)
+    value = group.get(config_key, True if field in FIELDS[:2] else None)
     if not valid(field, value):
         raise ValueError('invalid playback configuration')
     return value
@@ -55,15 +56,17 @@ def base_values(config):
     return {field: _base_value(config, field) for field in FIELDS}
 
 
-def _decode(raw):
+def _decode(file_bytes):
     try:
-        data = json.loads(raw.decode('utf-8'))
+        stored_settings = json.loads(file_bytes.decode('utf-8'))
     except (ValueError, UnicodeError):
         return None
-    if type(data) is not dict or set(data) != {'version', 'values'} or type(data['version']) is not int or data['version'] != VERSION:
+    if (type(stored_settings) is not dict or set(stored_settings) != {'version', 'values'}
+            or type(stored_settings['version']) is not int
+            or stored_settings['version'] != VERSION):
         return None
-    values = data['values']
-    if type(values) is not dict or any(not valid(key, value) for key, value in values.items()):
+    values = stored_settings['values']
+    if type(values) is not dict or any(not valid(field, value) for field, value in values.items()):
         return None
     return values
 
@@ -72,29 +75,29 @@ def _read(state_dir):
     """Read only a bounded, regular file. Invalid or missing state is ignored."""
     path = Path(state_dir) / FILE_NAME
     try:
-        fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+        file_descriptor = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
     except FileNotFoundError:
         return {}, 'none'
     except OSError:
         return {}, 'invalid'
     try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_BYTES:
+        file_status = os.fstat(file_descriptor)
+        if not stat.S_ISREG(file_status.st_mode) or file_status.st_size > MAX_BYTES:
             return {}, 'invalid'
-        with os.fdopen(fd, 'rb') as stream:
-            fd = -1
-            data = stream.read(MAX_BYTES + 1)
-        if len(data) > MAX_BYTES:
+        with os.fdopen(file_descriptor, 'rb') as stream:
+            file_descriptor = -1
+            file_bytes = stream.read(MAX_BYTES + 1)
+        if len(file_bytes) > MAX_BYTES:
             return {}, 'invalid'
     except OSError:
         return {}, 'invalid'
     finally:
-        if fd >= 0:
-            os.close(fd)
-    values = _decode(data)
+        if file_descriptor >= 0:
+            os.close(file_descriptor)
+    values = _decode(file_bytes)
     if values is None:
         return {}, 'invalid'
-    revision = sha256(data).hexdigest()
+    revision = sha256(file_bytes).hexdigest()
     return values, revision
 
 
@@ -109,8 +112,8 @@ def merged(config, *, state_dir=None):
     overlay, revision = read_overrides(state_dir)
     result = deepcopy(config)
     for field in FIELDS:
-        section, key = field.split('.')
-        result.setdefault(section, {})[key] = overlay.get(field, base[field])
+        section, config_key = field.split('.')
+        result.setdefault(section, {})[config_key] = overlay.get(field, base[field])
     return result, revision
 
 
@@ -118,9 +121,10 @@ def _atomic_write(path, payload):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if path.is_symlink():
         raise OSError('invalid settings state path')
-    fd, temporary = tempfile.mkstemp(prefix='.player-settings-', suffix='.tmp', dir=path.parent)
+    file_descriptor, temporary = tempfile.mkstemp(prefix='.player-settings-', suffix='.tmp',
+                                                  dir=path.parent)
     try:
-        with os.fdopen(fd, 'wb') as handle:
+        with os.fdopen(file_descriptor, 'wb') as handle:
             os.fchmod(handle.fileno(), 0o600)
             handle.write(payload)
             handle.flush()
@@ -136,15 +140,15 @@ def _write_lock(state_dir):
     """Serialize revision checks and writes across web server processes."""
     root = Path(state_dir)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    fd = os.open(root / LOCK_FILE,
-                 os.O_CREAT | os.O_RDWR | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+    lock_file_descriptor = os.open(root / LOCK_FILE,
+                                   os.O_CREAT | os.O_RDWR | getattr(os, 'O_NOFOLLOW', 0), 0o600)
     try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        if not stat.S_ISREG(os.fstat(lock_file_descriptor).st_mode):
             raise OSError('invalid playback settings lock')
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        fcntl.flock(lock_file_descriptor, fcntl.LOCK_EX)
         yield
     finally:
-        os.close(fd)
+        os.close(lock_file_descriptor)
 
 
 def update(config, state_dir, request):
@@ -161,7 +165,8 @@ def update(config, state_dir, request):
     if action == 'reset':
         if values != {}:
             raise ValueError('reset must not provide values')
-    elif type(values) is not dict or set(values) != set(FIELDS) or any(not valid(k, v) for k, v in values.items()):
+    elif (type(values) is not dict or set(values) != set(FIELDS)
+          or any(not valid(field, value) for field, value in values.items())):
         raise ValueError('invalid playback settings values')
     base = base_values(config)
     with _write_lock(state_dir):
@@ -178,7 +183,7 @@ def update(config, state_dir, request):
                 raise OSError('invalid settings state path')
             path.unlink(missing_ok=True)
         else:
-            delta = {key: values[key] for key in FIELDS if values[key] != base[key]}
+            delta = {field: values[field] for field in FIELDS if values[field] != base[field]}
             if delta:
                 payload = (json.dumps({'version': VERSION, 'values': delta},
                                       ensure_ascii=False, sort_keys=True, separators=(',', ':')) + '\n').encode('utf-8')

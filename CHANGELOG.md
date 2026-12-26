@@ -6,6 +6,10 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Code audit (player package): clearer names from the project glossary,
+  metadata requests of the control socket handled one function each, an
+  unused drive fallback removed. A refused PLAY shown on the display now
+  also hides network addresses and home paths, not only speaker IDs.
 - Code audit (audio package): clearer names from the project glossary.
   The track server no longer keeps every finished read of a track until
   playback ends, only those still running. The help text of

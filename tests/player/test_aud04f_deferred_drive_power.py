@@ -20,7 +20,7 @@ class Controller:
         self._group_uncertain = False
         self.server = Mock()
         self.server.alive.return_value = False
-        self.server.reader_active.return_value = False
+        self.server.is_disc_audio_reader_active.return_value = False
 
 
 @contextmanager
@@ -66,7 +66,7 @@ def test_cdtext_and_busy_lock_defer_power_commands():
 def test_active_reader_never_triggers_power_probe():
     manager = power()
     controller = Controller(DiscMode.READY)
-    controller.server.reader_active.return_value = True
+    controller.server.is_disc_audio_reader_active.return_value = True
     with patch('sonoscdplayer.player.service.drive_lock', lock):
         assert not _start_power_if_ready(manager, controller, None)
     manager.start.assert_not_called()

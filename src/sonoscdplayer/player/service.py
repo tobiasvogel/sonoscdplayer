@@ -31,7 +31,6 @@ import sys
 import time
 import tomllib
 
-from sonoscdplayer.audio.table_of_contents import read_toc
 from sonoscdplayer.drive.disc_startup import inspect_initial_disc
 from sonoscdplayer.drive.disc_monitor import DiscMonitor, cdtext_busy, locally_idle_for_disc_io
 from sonoscdplayer.metadata.worker import MetadataWorker, matching_policy_from_config
@@ -45,8 +44,9 @@ from sonoscdplayer.player.start_buffer import BufferKey, StartBuffer, max_second
 from sonoscdplayer.drive.power import DrivePowerManager, load_config
 from sonoscdplayer.drive.drive_lock import drive_lock
 from sonoscdplayer.drive.wake_validation import wait_for_woken_disc
-from sonoscdplayer.drive.usb_identity import usb_identity, recovered_device
+from sonoscdplayer.drive.usb_identity import usb_identity
 from sonoscdplayer.player.controller import Controller, TrackServerProcess, routed_source_ip
+from sonoscdplayer.player.metadata_requests import METADATA_REQUEST_HANDLERS
 from sonoscdplayer.player.web_dashboard import DashboardPublisher
 from sonoscdplayer.sonos.target_selection import SelectedPlaybackTarget
 from sonoscdplayer.sonos.target_store import (PlaybackGroupStore, PlaybackTargetStore,
@@ -89,10 +89,10 @@ def handle_command(controller, request, selection=None, eject=None, volume=None)
     """UID is command-scoped; never include it in a reply."""
     if not isinstance(request, dict) or not set(request).issubset({'command', 'uid', 'force', 'members', 'confirm'}) or 'command' not in request:
         return response(controller, ok=False, error='invalid request keys')
-    raw = request['command']
-    if not isinstance(raw, str) or len(raw) > 80:
+    command_text = request['command']
+    if not isinstance(command_text, str) or len(command_text) > 80:
         return response(controller, ok=False, error='invalid command')
-    command = raw.strip().lower()
+    command = command_text.strip().lower()
     uid = request.get('uid')
     force = request.get('force', False)
     if not isinstance(force, bool):
@@ -126,9 +126,9 @@ def handle_command(controller, request, selection=None, eject=None, volume=None)
         if command.startswith('volume '):
             if volume is None:
                 raise RuntimeError('volume control unavailable')
-            level = volume.adjust(controller, selection, parse_volume_command(command))
+            volume = volume.adjust(controller, selection, parse_volume_command(command))
             reply = response(controller, ok=True)
-            reply['volume'] = level
+            reply['volume'] = volume
             return reply
         if command == 'help':
             return response(controller, ok=True, commands=COMMANDS)
@@ -137,7 +137,8 @@ def handle_command(controller, request, selection=None, eject=None, volume=None)
                 raise RuntimeError('target selection unavailable')
             if command == 'set-target':
                 selection.set(controller, uid, members)
-                controller.target_rev = getattr(controller, "target_rev", 0) + 1
+                controller.playback_target_revision = (
+                    getattr(controller, 'playback_target_revision', 0) + 1)
             elif command == 'clear-target':
                 selection.clear(controller)
             reply = response(controller, ok=True)
@@ -183,7 +184,8 @@ def handle_command(controller, request, selection=None, eject=None, volume=None)
                 raise ValueError('RESET only in ERROR or while stopped')
             if controller.recover() and selection is not None:
                 selection.clear(controller)
-                controller.target_rev = getattr(controller, 'target_rev', 0) + 1
+                controller.playback_target_revision = (
+                    getattr(controller, 'playback_target_revision', 0) + 1)
             rescan = getattr(controller, 'rescan_disc', None)
             if rescan is not None:
                 rescan()
@@ -229,14 +231,14 @@ def _diagnosed_wake(power, monitor, *, source):
             monitor, device, diagnostics=diagnostics
         )
 
-    ok = power.wake(verify=verify)
+    is_drive_woken = power.wake(verify=verify)
     elapsed = time.monotonic() - started
 
     # Never print USB serials, complete TOCs or Sonos target identifiers.
     print(
         "[drive-wake] "
         f"source={source} "
-        f"ok={ok} "
+        f"ok={is_drive_woken} "
         f"elapsed_seconds={elapsed:.2f} "
         f"verification_entered={diagnostics.get('verification_entered', False)} "
         f"attempts={diagnostics.get('attempts', 0)} "
@@ -252,15 +254,15 @@ def _diagnosed_wake(power, monitor, *, source):
 
     # The manager's original last_error remains available in the
     # drive_power status snapshot; diagnostics do not modify it.
-    return ok
+    return is_drive_woken
 
 
 
 def _is_new_play_request(request):
     """Use the same command spelling rules as the transport RPC handler."""
-    raw = request.get('command') if isinstance(request, dict) else None
-    return (isinstance(raw, str) and len(raw) <= 80
-            and raw.strip().lower() in ('play', 'play-selected', 'playpause'))
+    command_text = request.get('command') if isinstance(request, dict) else None
+    return (isinstance(command_text, str) and len(command_text) <= 80
+            and command_text.strip().lower() in ('play', 'play-selected', 'playpause'))
 
 
 def wake_before_new_play(power, monitor, request, *, stopped, publish_wake=None):
@@ -358,7 +360,7 @@ class StatusPublisher:
         reply = response(controller, ok=True)
         if power is not None:
             reply['state']['drive_power'] = power.snapshot(
-                is_disc_audio_reader_active=controller.server.reader_active())
+                is_disc_audio_reader_active=controller.server.is_disc_audio_reader_active())
         with self._lock:
             self._reply = copy.deepcopy(reply)
 
@@ -371,17 +373,17 @@ class StatusPublisher:
 def read_request(conn):
     """Read one JSON request line (at most MAX_REQUEST bytes); raises ValueError."""
     conn.settimeout(2)
-    data = bytearray()
-    while len(data) <= MAX_REQUEST:
-        chunk = conn.recv(min(128, MAX_REQUEST + 1 - len(data)))
+    request_bytes = bytearray()
+    while len(request_bytes) <= MAX_REQUEST:
+        chunk = conn.recv(min(128, MAX_REQUEST + 1 - len(request_bytes)))
         if not chunk:
             break
-        data.extend(chunk)
+        request_bytes.extend(chunk)
         if b'\n' in chunk:
             break
-    if len(data) > MAX_REQUEST or b'\n' not in data:
+    if len(request_bytes) > MAX_REQUEST or b'\n' not in request_bytes:
         raise ValueError('request too long or unterminated')
-    return json.loads(bytes(data).split(b'\n', 1)[0].decode('utf-8'))
+    return json.loads(bytes(request_bytes).split(b'\n', 1)[0].decode('utf-8'))
 
 
 def send_reply(conn, reply):
@@ -392,33 +394,6 @@ def send_reply(conn, reply):
         pass
     finally:
         conn.close()
-
-
-def restore_drive_for_explicit_action(controller, power, original_id, original_toc):
-    """Rebind only the original USB drive/disc on an explicit idle action."""
-    from sonoscdplayer.player.state import Mode
-    if controller.state.mode not in (Mode.STOPPED, Mode.ERROR):
-        return False
-    if (controller.owned_url or controller.server.alive() or controller._joined
-            or getattr(controller, '_group_uncertain', False)):
-        return False
-    old = controller.server.device
-    if Path(old).exists():
-        if original_id is None or usb_identity(old) == original_id:
-            return False
-    if original_id is None:
-        raise RuntimeError('original USB identity unavailable; restart required')
-    new = recovered_device(original_id)
-    if usb_identity(new) != original_id:
-        raise RuntimeError('replacement USB drive identity changed')
-    if read_toc(new) != original_toc:
-        raise RuntimeError('reconnected optical drive contains different or unreadable disc')
-    if power is not None:
-        power.rebind_device(new, is_disc_audio_reader_active=controller.server.reader_active())
-    controller.server.device = new
-    print('[drive] verified USB reconnect; reader and keepalive rebound', flush=True)
-    return True
-
 
 
 def disc_poll_allowed(power):
@@ -531,12 +506,15 @@ def _start_power_if_ready(power, controller, disc_monitor):
     return True
 
 
-def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=None, drive_toc=None, disc_monitor=None, target_store=None, metadata_worker=None, drive_cdtext=None, stop_event=None, standby=None, start_buffer=None):
+def serve(controller, socket_path, *, poll_seconds=0.5, power=None,
+          drive_toc=None, disc_monitor=None, playback_target_store=None, metadata_worker=None,
+          drive_cdtext=None, stop_event=None, standby=None, start_buffer=None):
     """Listen on ``socket_path`` and run the worker until SIGTERM/SIGINT.
 
-    The optional arguments connect drive power management, the USB identity
-    and TOC of the drive, the disc monitor, the remembered speaker selection
-    and the metadata worker. A supplied stop_event is for controlled test
+    The optional arguments connect drive power management, the TOC of the
+    disc found at startup, the disc monitor (which also finds the drive
+    again after a USB reconnect), the remembered speaker selection and the
+    metadata worker. A supplied stop_event is for controlled test
     teardown; production runs without one. ``standby`` (player.standby.Standby)
     adds the standby decision to every status reply. ``start_buffer``
     (player.start_buffer.StartBuffer) reads the start of the selected track
@@ -579,14 +557,14 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
         publisher = StatusPublisher(controller, power)
         from sonoscdplayer.sonos.network_timing import TimingDiagnostics
         timing = getattr(controller, 'network_timing', None) or TimingDiagnostics()
-        selection = SelectedPlaybackTarget(store=target_store)
+        selection = SelectedPlaybackTarget(store=playback_target_store)
         if selection.restore():
             print('[target] remembered speaker selection restored; no Sonos action until PLAY', flush=True)
         dashboard = DashboardPublisher(controller, selection)
 
         def follow_app(uid, members):
             selection.follow(uid, members)
-            controller.target_rev += 1
+            controller.playback_target_revision += 1
             print('[target] selection follows the group changed in the Sonos app', flush=True)
         if hasattr(controller, 'selection_hook'):
             controller.selection_hook = follow_app
@@ -603,19 +581,20 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                 # Exact, dedicated RPC: activity alone never authorizes
                 # playback, transport, target changes or EJECT.
                 if isinstance(request, dict) and request == {'command': 'drive-activity'}:
-                    ok = process_drive_activity(
+                    is_drive_woken = process_drive_activity(
                         power, disc_monitor,
                         publish_wake=lambda: publisher.publish(
                             controller, power
                         ),
                     )
                     reply = response(
-                        controller, ok=ok,
-                        error=None if ok else 'drive wake unverified',
+                        controller, ok=is_drive_woken,
+                        error=None if is_drive_woken else 'drive wake unverified',
                     )
                     if power is not None:
                         reply['state']['drive_power'] = power.snapshot(
-                            is_disc_audio_reader_active=controller.server.reader_active()
+                            is_disc_audio_reader_active=(
+                                controller.server.is_disc_audio_reader_active())
                         )
                     publisher.publish(controller, power)
                     return reply
@@ -644,15 +623,6 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                     publisher.publish(controller, power)
                     return reply
                 hand_checked_toc_to_next_play(controller, request, disc_monitor)
-                if (disc_monitor is None and drive_toc is not None
-                        and (_is_new_play_request(request)
-                             or (isinstance(request, dict) and request.get('command') == 'reset'))):
-                    try:
-                        restore_drive_for_explicit_action(controller, power, drive_id, drive_toc)
-                    except Exception as exc:
-                        reply = response(controller, ok=False, error=f'drive unavailable: {type(exc).__name__}: {exc}')
-                        publisher.publish(controller, power)
-                        return reply
                 if (
                     isinstance(request, dict)
                     and isinstance(request.get('command'), str)
@@ -671,186 +641,10 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                     if metadata_worker.observe(current_toc, current_text):
                         controller.metadata_snapshot = None
 
-                if isinstance(request, dict) and request.get('command') == 'edit-metadata':
-                    # Validation and scheduling only; SQLite I/O stays off this worker.
-                    if set(request) - {'command', 'token', 'field', 'track', 'value'} or not all(
-                            key in request for key in ('token', 'field', 'value')):
-                        reply = response(controller, ok=False, error='invalid metadata edit keys')
-                    elif metadata_worker is None:
-                        reply = response(controller, ok=False, error='metadata unavailable')
-                    else:
-                        try:
-                            metadata_worker.enqueue_edit(disc_token=request['token'],
-                                field=request['field'], track=request.get('track'),
-                                value=request['value'])
-                            reply = response(controller, ok=True)
-                            reply['queued'] = True
-                        except (ValueError, RuntimeError) as exc:
-                            reply = response(controller, ok=False, error=str(exc))
-                    publisher.publish(controller, power)
-                    return reply
-
-                if isinstance(request, dict) and request.get('command') in (
-                        'lookup-releases', 'select-release', 'release-detail'):
-                    name = request['command']
-                    if metadata_worker is None:
-                        reply = response(controller, ok=False, error='metadata unavailable')
-                    else:
-                        try:
-                            if name == 'lookup-releases' and set(request) == {'command', 'token'}:
-                                metadata_worker.enqueue_release_search(disc_token=request['token'])
-                                reply = response(controller, ok=True)
-                                reply['queued'] = True
-                            elif name == 'select-release' and set(request) == {
-                                    'command', 'token', 'release_id', 'keep_manual'}:
-                                metadata_worker.enqueue_release_selection(
-                                    disc_token=request['token'], release_id=request['release_id'],
-                                    keep_manual=request['keep_manual'])
-                                reply = response(controller, ok=True)
-                                reply['queued'] = True
-                            elif name == 'release-detail' and set(request) == {
-                                    'command', 'token', 'release_id'}:
-                                detail = metadata_worker.release_detail_for(
-                                    disc_token=request['token'], release_id=request['release_id'])
-                                reply = response(controller, ok=True)
-                                reply['release_detail'] = detail
-                            else:
-                                reply = response(controller, ok=False, error='invalid release request')
-                        except (ValueError, RuntimeError) as exc:
-                            reply = response(controller, ok=False, error=str(exc))
-                    publisher.publish(controller, power)
-                    return reply
-
-                if isinstance(request, dict) and request.get('command') in ('upload-cover', 'remove-cover'):
-                    # Only validate and queue; image processing and file I/O stay off the player thread.
-                    if metadata_worker is None:
-                        reply = response(controller, ok=False, error='metadata unavailable')
-                    else:
-                        try:
-                            if request['command'] == 'upload-cover' and set(request) == {
-                                    'command', 'token', 'upload_id'}:
-                                metadata_worker.enqueue_cover(disc_token=request['token'],
-                                                              upload_id=request['upload_id'])
-                                reply = response(controller, ok=True)
-                                reply['queued'] = True
-                            elif request['command'] == 'remove-cover' and set(request) == {'command', 'token'}:
-                                metadata_worker.enqueue_cover(disc_token=request['token'],
-                                                              remove=True)
-                                reply = response(controller, ok=True)
-                                reply['queued'] = True
-                            else:
-                                reply = response(controller, ok=False, error='invalid cover request')
-                        except (ValueError, RuntimeError) as exc:
-                            reply = response(controller, ok=False, error=str(exc))
-                    publisher.publish(controller, power)
-                    return reply
-
-                if isinstance(request, dict) and request.get('command') == 'library-maintenance':
-                    # No SQLite or cover I/O on the serialized player worker.
-                    if metadata_worker is None:
-                        reply = response(controller, ok=False, error='metadata unavailable')
-                    else:
-                        try:
-                            from sonoscdplayer.metadata.library_maintenance import validate_maintenance
-                            required = {'command', 'action'}
-                            if set(request) not in (required, required | {'tokens'}, required | {'confirmation'}):
-                                raise ValueError('invalid maintenance request')
-                            action, disc_tokens, confirmation = validate_maintenance(
-                                request['action'], request.get('tokens'), request.get('confirmation'))
-                            if action != 'stats':
-                                mode = getattr(getattr(controller, 'state', None), 'mode', None)
-                                if (mode != Mode.STOPPED or getattr(controller, 'owned_url', None) or
-                                        getattr(controller, '_joined', False) or
-                                        getattr(controller, '_group_uncertain', False)):
-                                    raise ValueError('stop playback and finish group cleanup first')
-                            metadata_worker.enqueue_library_maintenance(
-                                action=action,
-                                disc_tokens=list(disc_tokens) if action == 'bulk-delete' else None,
-                                confirmation=confirmation)
-                            reply = response(controller, ok=True)
-                            reply['queued'] = True
-                        except (ValueError, RuntimeError, TypeError, KeyError) as exc:
-                            reply = response(controller, ok=False, error=str(exc))
-                    publisher.publish(controller, power)
-                    return reply
-                if isinstance(request, dict) and request.get('command') == 'library-import':
-                    # The archive was staged by the web service; read it on the executor.
-                    if metadata_worker is None:
-                        reply = response(controller, ok=False, error='metadata unavailable')
-                    else:
-                        try:
-                            if set(request) != {'command', 'upload_id'}:
-                                raise ValueError('invalid import request')
-                            seq = metadata_worker.enqueue_library_import(request['upload_id'])
-                            reply = response(controller, ok=True)
-                            reply['queued'] = True
-                            reply['import_seq'] = seq
-                        except (ValueError, RuntimeError, TypeError, KeyError) as exc:
-                            reply = response(controller, ok=False, error=str(exc))
-                    publisher.publish(controller, power)
-                    return reply
-                if isinstance(request, dict) and request.get('command') == 'library-manage':
-                    # Only scheduling and validation on the serialized player worker.
-                    if metadata_worker is None:
-                        reply = response(controller, ok=False, error='metadata unavailable')
-                    else:
-                        try:
-                            from sonoscdplayer.metadata.library_manage import validate_manage
-                            required = {'command', 'token', 'action'}
-                            if set(request) not in (required, required | {'changes'}):
-                                raise ValueError('invalid library manage fields')
-                            disc_token, action, changes = validate_manage(
-                                request['token'], request['action'], request.get('changes'))
-                            metadata_worker.enqueue_library_manage(
-                                disc_token=disc_token, action=action,
-                                changes=([{'field': f, **({'track': n} if n else {}), 'value': v}
-                                          for f, n, v in changes] if action == 'edit' else None))
-                            reply = response(controller, ok=True)
-                            reply['queued'] = True
-                        except (ValueError, RuntimeError, TypeError, KeyError) as exc:
-                            reply = response(controller, ok=False, error=str(exc))
-                    publisher.publish(controller, power)
-                    return reply
-
-                if isinstance(request, dict) and request.get('command') in ('library-query', 'library-detail'):
-                    # Query scheduling only; SQLite runs in the metadata executor.
-                    if metadata_worker is None:
-                        reply = response(controller, ok=False, error='metadata unavailable')
-                    else:
-                        try:
-                            if request['command'] == 'library-query' and set(request) == {
-                                    'command', 'query', 'offset', 'limit'}:
-                                metadata_worker.enqueue_library(query=request['query'],
-                                    offset=request['offset'], limit=request['limit'])
-                            elif request['command'] == 'library-detail' and set(request) == {
-                                    'command', 'token'}:
-                                metadata_worker.enqueue_library(disc_token=request['token'])
-                            else:
-                                raise ValueError('invalid library request')
-                            reply = response(controller, ok=True)
-                            reply['queued'] = True
-                        except (ValueError, RuntimeError) as exc:
-                            reply = response(controller, ok=False, error=str(exc))
-                    publisher.publish(controller, power)
-                    return reply
-
-                if isinstance(request, dict) and request.get('command') == 'reset-disc':
-                    # forget the inserted CD's stored metadata and look it
-                    # up again. No drive or Sonos access; playback is not touched.
-                    if set(request) != {'command'}:
-                        reply = response(controller, ok=False, error='invalid request keys')
-                    elif metadata_worker is None:
-                        reply = response(controller, ok=False, error='metadata unavailable')
-                    else:
-                        try:
-                            metadata_worker.reset_current()
-                            controller.metadata_snapshot = None
-                            print('[metadata] entry of the inserted CD reset; looking it up again',
-                                  flush=True)
-                            reply = response(controller, ok=True)
-                        except Exception as exc:
-                            reply = response(controller, ok=False,
-                                             error=f'{type(exc).__name__}: {exc}')
+                command_name = request.get('command') if isinstance(request, dict) else None
+                metadata_handler = METADATA_REQUEST_HANDLERS.get(command_name)
+                if metadata_handler is not None:
+                    reply = metadata_handler(controller, request, metadata_worker)
                     publisher.publish(controller, power)
                     return reply
 
@@ -895,10 +689,6 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
             def timed_operate(request):
                 return timing.command(operate, request)
 
-            # Retry only when the old optical path disappears/changes. Avoid
-            # probing healthy drives and preserve the normal keepalive cadence.
-            next_drive_recovery = 0.0
-
             next_disc_check = 0.0
             next_removal_check = 0.0
 
@@ -913,28 +703,7 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                     next_disc_check = 0.0          # let the normal poll report it now
 
             def refresh():
-                nonlocal next_drive_recovery, next_disc_check, drive_toc
-                from sonoscdplayer.player.state import Mode
-                if (disc_monitor is None and drive_toc is not None and power is not None
-                        and controller.state.mode in (Mode.STOPPED, Mode.ERROR)
-                        and not controller.owned_url and not controller.server.alive()
-                        and not controller._joined and not controller._group_uncertain
-                        and not controller.server.reader_active()):
-                    old = controller.server.device
-                    missing = not Path(old).exists()
-                    changed = (not missing and drive_id is not None
-                               and usb_identity(old) != drive_id)
-                    now = time.monotonic()
-                    if (missing or changed) and now >= next_drive_recovery:
-                        next_drive_recovery = now + max(10.0, power.config['interval'])
-                        try:
-                            # Legacy recovery path: this whole block only runs
-                            # without a DiscMonitor (the monitor rebinds itself).
-                            restore_drive_for_explicit_action(
-                                controller, power, drive_id, drive_toc)
-                        except (OSError, RuntimeError, ValueError) as exc:
-                            print(f'[drive] idle USB recovery deferred: {type(exc).__name__}: {exc}',
-                                  flush=True)
+                nonlocal next_disc_check, drive_toc
                 timing.measure('refresh', controller.refresh)
                 now = time.monotonic()
                 check_removal(now)
@@ -967,7 +736,7 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                     # local resource guards, including a still-attached player.
                     power.tick(
                         is_disc_audio_reader_active=(
-                            controller.server.reader_active()
+                            controller.server.is_disc_audio_reader_active()
                             or (start_buffer is not None and start_buffer.active())),
                         is_playback_active=(
                             controller.state.mode not in (Mode.STOPPED, Mode.ERROR)
@@ -1038,7 +807,8 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                     elif isinstance(request, dict) and request == {'command': 'library'}:
                         send_reply(conn, metadata_worker.library_snapshot() if metadata_worker is not None
                                    else {'ok': False, 'error': 'metadata unavailable'})
-                    elif sum(1 for _, f in pending if not f.done()) >= MAX_WAITING_COMMANDS:
+                    elif (sum(1 for _, command_future in pending if not command_future.done())
+                          >= MAX_WAITING_COMMANDS):
                         # While a long PLAY runs, do not collect button presses
                         # that would all run late.
                         send_reply(conn, {'ok': False, 'error': 'busy: try again'})
@@ -1149,31 +919,31 @@ def _metadata_switches(meta):
     """Validate TOML feature switches instead of silently treating typos as off."""
     if not isinstance(meta, dict):
         raise ValueError('metadata must be a TOML table')
-    for key in ('enabled', 'online_lookup', 'read_cd_text'):
-        if type(meta.get(key, True)) is not bool:
-            raise ValueError(f'metadata.{key} must be true or false')
+    for switch_name in ('enabled', 'online_lookup', 'read_cd_text'):
+        if type(meta.get(switch_name, True)) is not bool:
+            raise ValueError(f'metadata.{switch_name} must be true or false')
     return meta
 
 
 def run(argv=None):
     """Command line of the service: read the configuration, find the drive, serve."""
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--device', default='auto')
-    ap.add_argument('--port', type=int, default=8765)
-    ap.add_argument('--config', default=str(config_paths.player_config()))
-    ap.add_argument('--socket', default=config_paths.PLAYER_CONTROL_SOCKET)
-    ap.add_argument('--state-dir', default=str(default_state_dir()),
-                    help='where the last speaker selection is remembered '
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--device', default='auto')
+    parser.add_argument('--port', type=int, default=8765)
+    parser.add_argument('--config', default=str(config_paths.player_config()))
+    parser.add_argument('--socket', default=config_paths.PLAYER_CONTROL_SOCKET)
+    parser.add_argument('--state-dir', default=str(default_state_dir()),
+                        help='where the last speaker selection is remembered '
                          '(default: $STATE_DIRECTORY or /var/lib/sonoscdplayer)')
-    ns = ap.parse_args(argv)
-    if ns.device != 'auto' and not re.fullmatch(r'/dev/sr\d+', ns.device):
-        ap.error('invalid device')
+    arguments = parser.parse_args(argv)
+    if arguments.device != 'auto' and not re.fullmatch(r'/dev/sr\d+', arguments.device):
+        parser.error('invalid device')
     base = SOURCE_ROOT
-    conf = Path(ns.config)
-    if not conf.is_absolute():
-        conf = base / conf
-    if not conf.is_file():
-        ap.error('config file not found')
+    config_path = Path(arguments.config)
+    if not config_path.is_absolute():
+        config_path = base / config_path
+    if not config_path.is_file():
+        parser.error('config file not found')
     ctrl = None
     power = None
     metadata_worker = None
@@ -1181,16 +951,16 @@ def run(argv=None):
     previous_sigterm = (install_sigterm_handler()
                         if threading.current_thread() is threading.main_thread() else None)
     try:
-        refuse_existing_control_socket(ns.socket)
+        refuse_existing_control_socket(arguments.socket)
         from sonoscdplayer.drive.drive_lock import prepare_drive_lock_directory
         lock_dir, repaired = prepare_drive_lock_directory()
         if repaired:
             print(f'[drive] repaired private lock directory permissions (0700): {lock_dir}', flush=True)
-        disc_status, toc = inspect_initial_disc(requested_device=ns.device)
+        disc_status, toc = inspect_initial_disc(requested_device=arguments.device)
         device = disc_status.device or '/dev/sr0'  # placeholder, never opened without a READY TOC
         identity = usb_identity(device) if disc_status.device is not None else None
         state = state_for_disc(toc, 1) if toc is not None else PlayerState()
-        with conf.open('rb') as handle:
+        with config_path.open('rb') as handle:
             settings = tomllib.load(handle)
             shutdown_policy = settings.get('service', {}).get('shutdown_policy', 'stop_owned')
             startup = settings.get('audio_startup', {})
@@ -1208,15 +978,15 @@ def run(argv=None):
             raise ValueError('invalid service.shutdown_policy')
         standby_config = StandbyConfig.from_settings(settings)
         from sonoscdplayer.player.playback_settings import merged, FIELDS as PLAYBACK_FIELDS
-        settings, _ = merged(settings, state_dir=ns.state_dir)
+        settings, _ = merged(settings, state_dir=arguments.state_dir)
         from sonoscdplayer.sonos.network_config import configure_request_timeout
         from sonoscdplayer.sonos.network_timing import TimingDiagnostics
         timing = TimingDiagnostics.from_config(settings)
         timeout = configure_request_timeout(settings)
         timing.log_startup(timeout)
         effective_buffer = settings['streaming']['max_buffer_mib']
-        ctrl = Controller(state, None, None, ns.port,
-                          TrackServerProcess(base, device, conf, ns.port,
+        ctrl = Controller(state, None, None, arguments.port,
+                          TrackServerProcess(base, device, config_path, arguments.port,
                                         startup_prebuffer=startup_enabled,
                                         startup_timeout=float(startup_timeout),
                                         max_buffer_mib=effective_buffer), route=routed_source_ip)
@@ -1228,7 +998,8 @@ def run(argv=None):
                 print(f'[start-buffer] {buffer_seconds} s do not fit [streaming] max_buffer_mib='
                       f'{effective_buffer}; using {fitting} s', flush=True)
             if fitting >= 5:
-                start_buffer = StartBuffer(Path(ns.socket).parent, min(buffer_seconds, fitting))
+                start_buffer = StartBuffer(Path(arguments.socket).parent,
+                                           min(buffer_seconds, fitting))
                 ctrl.start_buffer_for = lambda track: start_buffer.take(
                     BufferKey(ctrl.server.device, ctrl.display_toc, track))
                 print(f'[start-buffer] enabled: {start_buffer.seconds} s', flush=True)
@@ -1247,7 +1018,7 @@ def run(argv=None):
         # Metadata is strictly best-effort, never a prerequisite for playback.
         # No CD commands in this worker; only cached TOC, local DB and network.
         # CD-TEXT is read by the player itself, once, right after a verified TOC.
-        cdtext_reader = None
+        read_cdtext_function = None
         startup_cdtext = None
         try:
             meta = _metadata_switches(settings.get('metadata', {}))
@@ -1264,15 +1035,15 @@ def run(argv=None):
                 online = (meta.get('online_lookup', True) is True
                           and musicbrainz.get('enabled', True) is True)
                 if meta.get('read_cd_text', True) is True:
-                    cdtext_reader = read_cdtext
+                    read_cdtext_function = read_cdtext
                     # The startup CD-TEXT is read in the background by the
                     # disc monitor (below), so the service is ready at once.
                 from sonoscdplayer.metadata.worker import gnudb_settings_from_config, gnudb_contact_from_config
                 gnudb_enabled, gnudb_timeout, gnudb_endpoint = gnudb_settings_from_config(meta)
                 gnudb_contact_email = gnudb_contact_from_config(meta)
                 metadata_worker = MetadataWorker(
-                    cache_path=Path(ns.state_dir) / 'metadata.sqlite3',
-                    cover_dir=Path(ns.state_dir) / 'covers',
+                    cache_path=Path(arguments.state_dir) / 'metadata.sqlite3',
+                    cover_dir=Path(arguments.state_dir) / 'covers',
                     online=online, timeout=timeout,
                     matching_policy=matching_policy_from_config(meta),
                     gnudb_enabled=gnudb_enabled, gnudb_timeout=gnudb_timeout,
@@ -1280,16 +1051,16 @@ def run(argv=None):
                     gnudb_contact_email=gnudb_contact_email,
                     # The OLED shows no covers yet; Sonos shows album art.
                     display_supports_cover=False, sonos_uses_cover=True,
-                    cover_state_dir=ns.state_dir)
+                    cover_state_dir=arguments.state_dir)
                 # With CD-TEXT the lookup starts once the monitor has read it.
-                metadata_worker.observe(toc if cdtext_reader is None else None, None)
+                metadata_worker.observe(toc if read_cdtext_function is None else None, None)
         except (OSError, ValueError) as exc:
             print(f'[metadata] disabled: {type(exc).__name__}', flush=True)
 
         # Prepare the manager even with an empty tray or without a drive (it
         # is moved to the drive when one appears, see on_verified_rebind).
         # Motor commands wait until a verified audio TOC is available.
-        power = DrivePowerManager(device, load_config(conf))
+        power = DrivePowerManager(device, load_config(config_path))
         if toc is not None:
             power.start()
         print(f'[disc] service ready; disc={disc_status.mode.value}; '
@@ -1298,22 +1069,23 @@ def run(argv=None):
             # Same original USB serial, or the first drive that appeared after
             # a start without one; validated by DiscMonitor; only idle.
             if power is not None:
-                power.rebind_device(new_device,
-                                    is_disc_audio_reader_active=ctrl.server.reader_active())
+                power.rebind_device(
+                    new_device,
+                    is_disc_audio_reader_active=ctrl.server.is_disc_audio_reader_active())
             ctrl.server.device = new_device
             print(f'[drive] verified USB identity rebind: {new_device}', flush=True)
 
         # Also without a drive: the monitor then adopts the first drive that
         # appears (USB drive detected late or plugged in after the start).
         monitor = DiscMonitor(disc_status.device, identity,
-                              on_rebind=on_verified_rebind, cdtext=cdtext_reader)
+                              on_rebind=on_verified_rebind, cdtext=read_cdtext_function)
         monitor.loaded_toc = toc  # verified startup TOC, never stale
         if toc is not None:
             monitor.start_cdtext(toc)
-        ctrl.group_store = PlaybackGroupStore(ns.state_dir)
-        serve(ctrl, ns.socket, power=power, drive_id=identity,
+        ctrl.group_store = PlaybackGroupStore(arguments.state_dir)
+        serve(ctrl, arguments.socket, power=power,
               drive_toc=toc, disc_monitor=monitor,
-              target_store=PlaybackTargetStore(ns.state_dir),
+              playback_target_store=PlaybackTargetStore(arguments.state_dir),
               metadata_worker=metadata_worker, drive_cdtext=startup_cdtext,
               standby=Standby(standby_config), start_buffer=start_buffer)
     except KeyboardInterrupt:

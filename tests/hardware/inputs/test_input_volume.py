@@ -59,7 +59,7 @@ class FakeController:
     def verify_existing(self):
         return self.player
 
-    def _ownership(self, player, expected):
+    def confirm_sonos_ownership(self, player, expected):
         self.ownership_checks.append(expected)
 
     def status(self):
@@ -115,7 +115,7 @@ class PlayerVolumeGateTests(unittest.TestCase):
     def test_ownership_failure_changes_nothing(self):
         speaker = FakeSpeaker('A')
         controller = FakeController(Mode.PLAYING, speaker=speaker)
-        controller._ownership = lambda *_: (_ for _ in ()).throw(RuntimeError('foreign'))
+        controller.confirm_sonos_ownership = lambda *_: (_ for _ in ()).throw(RuntimeError('foreign'))
         with self.assertRaises(RuntimeError):
             VolumeControl().adjust(controller, None, 1)
         self.assertEqual(speaker.volume, 30)

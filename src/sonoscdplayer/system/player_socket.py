@@ -1,0 +1,53 @@
+"""Ask the player service over its control socket: one JSON line out, one back.
+
+The display, the buttons, the LEDs, the web server and the command line all
+talk to the player this way. Each caller says how long it may wait and how
+large a reply it accepts. Standard library only.
+"""
+import json
+import socket
+
+from sonoscdplayer.system.config_paths import PLAYER_CONTROL_SOCKET
+
+#: Enough for the full status (state snapshot with metadata of the current CD).
+DEFAULT_MAX_REPLY_BYTES = 65536
+RECEIVE_BLOCK_BYTES = 4096
+
+
+class PlayerReplyError(ValueError):
+    """The player's reply was missing, cut off, too long or not a JSON object."""
+
+
+def request_player(request, *, timeout_seconds, socket_path=PLAYER_CONTROL_SOCKET,
+                   connect_timeout_seconds=None, max_reply_bytes=DEFAULT_MAX_REPLY_BYTES):
+    """Send ``request`` (a dict) and return the reply dict.
+
+    ``connect_timeout_seconds`` limits the connection (default: the same as
+    ``timeout_seconds``, which limits each wait for reply data). Raises
+    OSError (socket.timeout included) when the player cannot be reached or
+    does not answer in time, PlayerReplyError for a broken reply.
+    """
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+        connection.settimeout(timeout_seconds if connect_timeout_seconds is None
+                              else connect_timeout_seconds)
+        connection.connect(str(socket_path))
+        connection.settimeout(timeout_seconds)
+        connection.sendall(json.dumps(request, separators=(',', ':')).encode() + b'\n')
+        reply_bytes = bytearray()
+        while b'\n' not in reply_bytes:
+            if len(reply_bytes) > max_reply_bytes:
+                raise PlayerReplyError('player reply too long')
+            block = connection.recv(RECEIVE_BLOCK_BYTES)
+            if not block:
+                raise PlayerReplyError('incomplete player reply')
+            reply_bytes.extend(block)
+    reply_line = reply_bytes.split(b'\n', 1)[0]
+    if len(reply_line) > max_reply_bytes:
+        raise PlayerReplyError('player reply too long')
+    try:
+        reply = json.loads(reply_line)
+    except ValueError as exc:
+        raise PlayerReplyError('player reply is not JSON') from exc
+    if not isinstance(reply, dict):
+        raise PlayerReplyError('player reply is not a JSON object')
+    return reply

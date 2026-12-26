@@ -19,7 +19,7 @@ class Controller:
             ]}
         self.owned_url = None
         self.uid = 'RINCON_COORD'
-        self.target_rev = 4
+        self.playback_target_revision = 4
 
 
 class Selection:

@@ -10,29 +10,23 @@ import socket
 import sys
 
 from sonoscdplayer.system import config_paths
+from sonoscdplayer.system.player_socket import request_player
+
+# The command line prints short replies; the full status fits as well.
+REPLY_LIMIT_BYTES = 8192
 
 
 def request(path, command, *, uid=None, force=False, response_timeout=120):
     """Send ``command`` to the service's socket at ``path``; return the reply dict."""
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-        client.settimeout(3)  # Local socket connection only
-        client.connect(path)
-        client.settimeout(response_timeout)  # Synchronous CD/Sonos operation
-        payload = {'command': command}
-        if uid is not None:
-            payload['uid'] = uid
-        if force:
-            payload['force'] = True
-        client.sendall((json.dumps(payload) + '\n').encode())
-        data = bytearray()
-        while b'\n' not in data and len(data) < 8192:
-            chunk = client.recv(2048)
-            if not chunk:
-                break
-            data.extend(chunk)
-        if b'\n' not in data:
-            raise RuntimeError('incomplete service reply')
-        return json.loads(data.split(b'\n', 1)[0])
+    payload = {'command': command}
+    if uid is not None:
+        payload['uid'] = uid
+    if force:
+        payload['force'] = True
+    # Connecting to the local socket is quick; the command itself may take long
+    # (synchronous CD/Sonos operation).
+    return request_player(payload, socket_path=path, connect_timeout_seconds=3,
+                          timeout_seconds=response_timeout, max_reply_bytes=REPLY_LIMIT_BYTES)
 
 
 def run(argv=None):

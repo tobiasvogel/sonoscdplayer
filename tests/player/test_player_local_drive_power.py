@@ -21,7 +21,7 @@ from test_player_service import raw_request, wait_until_listening
 
 
 def make_controller(mode=Mode.ERROR, *, pending=True, uncertain=False,
-                    owned=False, server_active=False, reader_active=False,
+                    owned=False, server_active=False, is_disc_audio_reader_active=False,
                     player_attached=False):
     controller = SimpleNamespace(
         state=PlayerState(mode, (1, 2), 2,
@@ -33,7 +33,7 @@ def make_controller(mode=Mode.ERROR, *, pending=True, uncertain=False,
         _group_uncertain=uncertain,
         last_transport='PLAYING',
         server=SimpleNamespace(alive=lambda: server_active,
-                               reader_active=lambda: reader_active),
+                               is_disc_audio_reader_active=lambda: is_disc_audio_reader_active),
         refresh=Mock(), status_hook=None, note_rejection=Mock(),
         can_reset=Mock(return_value=False), play=Mock(), playpause=Mock(),
     )
@@ -167,7 +167,7 @@ def test_local_idle_deadline_and_no_automatic_wake(tmp_path, mode, pending, unce
     (Mode.PAUSED, {}),
     (Mode.ERROR, {'owned': True}),
     (Mode.ERROR, {'server_active': True}),
-    (Mode.ERROR, {'reader_active': True}),
+    (Mode.ERROR, {'is_disc_audio_reader_active': True}),
     (Mode.ERROR, {'player_attached': True}),
 ])
 def test_local_activity_still_prevents_motor_stop(tmp_path, mode, resources):

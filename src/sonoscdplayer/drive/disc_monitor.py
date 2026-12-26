@@ -50,7 +50,7 @@ def locally_idle_for_disc_io(controller) -> bool:
             and not controller.owned_url
             and controller.player is None
             and not controller.server.alive()
-            and not controller.server.reader_active())
+            and not controller.server.is_disc_audio_reader_active())
 
 
 def cdtext_busy(disc_monitor) -> bool:

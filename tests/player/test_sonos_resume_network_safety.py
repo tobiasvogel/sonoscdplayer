@@ -52,14 +52,14 @@ def test_resume_requires_fresh_reads_during_grace(paused):
 def test_resume_second_ownership_check_must_succeed(paused):
     controller, speaker, server = paused
     url = controller.owned_url
-    original = controller._ownership
+    original = controller.confirm_sonos_ownership
     checks = Mock(side_effect=[None, ReadTimeout('second check unavailable')])
 
     def ownership(player, expected):
         checks(player, expected)
         return original(player, expected)
 
-    with patch.object(controller, '_ownership', side_effect=ownership):
+    with patch.object(controller, 'confirm_sonos_ownership', side_effect=ownership):
         with pytest.raises(ReadTimeout):
             controller.resume()
     assert checks.call_count == 2

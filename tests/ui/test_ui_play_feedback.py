@@ -106,7 +106,7 @@ def test_player_reports_refusals_without_uids():
 
     class Server:
         def alive(self): return False
-        def reader_active(self): return False
+        def is_disc_audio_reader_active(self): return False
     ctrl = Controller(PlayerState().disc_loaded((1,)), None, '192.0.2.10', 8765, Server())
     ctrl.note_rejection('play-selected', 'RuntimeError: speaker RINCON_AB12 not found')
     ctrl.note_rejection('play-selected', 'ValueError: no confirmed target')

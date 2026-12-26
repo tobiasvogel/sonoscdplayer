@@ -94,7 +94,7 @@ class VolumeControl:
             raise ValueError('volume requires confirmed owned playback')
         expected = 'PLAYING' if controller.state.mode == Mode.PLAYING else 'PAUSED_PLAYBACK'
         player = controller.verify_existing()
-        controller._ownership(player, expected)
+        controller.confirm_sonos_ownership(player, expected)
         return _group_relative(player, step)
 
     def _selected_players(self, selection):

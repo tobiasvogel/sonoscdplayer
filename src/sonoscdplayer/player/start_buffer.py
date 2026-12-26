@@ -99,34 +99,34 @@ class StartBuffer:
         if wanted is None:
             self._stop_fill(1.0)
             return
-        key, sectors = wanted
+        buffer_key, sectors = wanted
         with self._guard:
-            if self._ready is not None and self._ready.toc != key.toc:
+            if self._ready is not None and self._ready.toc != buffer_key.toc:
                 self._ready = None              # another CD: free the RAM now
                 self._remove(self.path)
             filling = self._fill[0] if self._fill is not None and self._fill[1].is_alive() else None
-            if filling == key or self._ready == key:
+            if filling == buffer_key or self._ready == buffer_key:
                 return
         if filling is not None:
             self._stop_fill(1.0)                # selection changed without an action
             return
         with self._guard:
             now = self.clock()
-            failed = self._failed.get(key)
+            failed = self._failed.get(buffer_key)
             if now < self._quiet_until or (failed is not None and now - failed < RETRY_SECONDS):
                 return
             cancel = threading.Event()
             holder = {}
-            thread = threading.Thread(target=self._run, args=(key, sectors, cancel, holder),
+            thread = threading.Thread(target=self._run, args=(buffer_key, sectors, cancel, holder),
                                       daemon=True, name='start-buffer')
-            self._fill = (key, thread, cancel, holder)
+            self._fill = (buffer_key, thread, cancel, holder)
         thread.start()
 
-    def take(self, key):
+    def take(self, buffer_key):
         """At PLAY: the complete buffer for ``key`` (the server removes it), or None."""
         self._stop_fill(1.0)
         with self._guard:
-            matches = self._ready == key and self.path.is_file()
+            matches = self._ready == buffer_key and self.path.is_file()
             self._ready = None
         if not matches:
             self._remove(self.path)             # another track plays: free the RAM
@@ -154,18 +154,18 @@ class StartBuffer:
             process.kill()
         thread.join(wait)
 
-    def _run(self, key, sectors, cancel, holder):
+    def _run(self, buffer_key, sectors, cancel, holder):
         started = self.clock()
-        ok = busy = False
+        is_buffer_ready = is_drive_busy = False
         try:
-            with self.lock(key.device, blocking=False) as acquired:
+            with self.lock(buffer_key.device, blocking=False) as acquired:
                 if not acquired or cancel.is_set():
-                    busy = True                 # the drive is in use: try again shortly
+                    is_drive_busy = True                 # the drive is in use: try again shortly
                     return
-                with open(self._temp, 'wb') as out:
-                    process = self.popen(['cdparanoia', '-q', '-d', key.device, '-r',
-                                          span(key.track, sectors), '-'],
-                                         stdout=out, stderr=subprocess.DEVNULL)
+                with open(self._temp, 'wb') as output_file:
+                    process = self.popen(['cdparanoia', '-q', '-d', buffer_key.device, '-r',
+                                          span(buffer_key.track, sectors), '-'],
+                                         stdout=output_file, stderr=subprocess.DEVNULL)
                     holder['process'] = process
                     if cancel.is_set():
                         process.kill()
@@ -174,27 +174,27 @@ class StartBuffer:
                 return
             size = self._temp.stat().st_size
             if code != 0 or size != sectors * SECTOR_BYTES:
-                self.log(f'[start-buffer] track={key.track} not filled '
+                self.log(f'[start-buffer] track={buffer_key.track} not filled '
                          f'(exit {code}, {size} of {sectors * SECTOR_BYTES} bytes)')
                 return
             os.replace(self._temp, self.path)
             with self._guard:
                 if not cancel.is_set():
-                    self._ready = key
-                    ok = True
-            if ok:
-                self.log(f'[start-buffer] track={key.track} ready: '
+                    self._ready = buffer_key
+                    is_buffer_ready = True
+            if is_buffer_ready:
+                self.log(f'[start-buffer] track={buffer_key.track} ready: '
                          f'{sectors / SECTORS_PER_SECOND:.0f} s in {self.clock() - started:.1f} s')
         except Exception as exc:  # never let the buffer disturb the player
-            self.log(f'[start-buffer] track={key.track} failed: {type(exc).__name__}: {exc}')
+            self.log(f'[start-buffer] track={buffer_key.track} failed: {type(exc).__name__}: {exc}')
         finally:
-            if not ok:
+            if not is_buffer_ready:
                 self._remove(self._temp)
                 with self._guard:
-                    if busy:
+                    if is_drive_busy:
                         self._quiet_until = self.clock() + QUIET_SECONDS
                     elif not cancel.is_set():
-                        self._failed[key] = self.clock()
+                        self._failed[buffer_key] = self.clock()
 
     @staticmethod
     def _remove(path):

@@ -39,7 +39,7 @@ class ServerCommandTests(unittest.TestCase):
         for toc in (TOC, None):
             with self.assertRaises(OSError):
                 server.start(1, verified_toc=toc)
-            server.proc = None
+            server.server_process = None
         with_toc, without_toc = started
         self.assertEqual(with_toc[with_toc.index('--verified-toc') + 1],
                          encode_toc_for_command_line(TOC))

@@ -224,7 +224,7 @@ def test_missing_medium_is_rejected_before_any_sonos_contact(residual_group):
 
 def test_local_reader_blocks_recovery_even_on_direct_controller_call(residual_group):
     controller, topology, a, b, c = residual_group
-    controller.server.reader_active = lambda: True
+    controller.server.is_disc_audio_reader_active = lambda: True
     reply = selected_play(controller)
     assert not reply['ok']
     assert 'group cleanup uncertain' in reply['error']

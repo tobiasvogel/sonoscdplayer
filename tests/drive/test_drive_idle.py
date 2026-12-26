@@ -614,7 +614,7 @@ class FakeController:
     def __init__(self):
         self.state = SimpleNamespace(mode=Mode.STOPPED)
         self.server = SimpleNamespace(
-            reader_active=lambda: False,
+            is_disc_audio_reader_active=lambda: False,
             alive=lambda: False,
             device="/dev/fake-drive-eject",
         )

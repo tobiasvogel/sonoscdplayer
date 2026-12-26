@@ -209,13 +209,13 @@ class ModePageKeepaliveTests(unittest.TestCase):
         p=TrackServerProcess('.', '/dev/sr0', 'config.toml', 8765)
         class Live:
             def poll(self):return None
-        p.proc=Live()
+        p.server_process=Live()
         p._observe_line('[+ 0.0s] READER started')
-        self.assertTrue(p.reader_active())
+        self.assertTrue(p.is_disc_audio_reader_active())
         p._observe_line('[+ 33.0s] READER end written=30491328/30491328 error=None')
-        self.assertFalse(p.reader_active())
+        self.assertFalse(p.is_disc_audio_reader_active())
         p._observe_line('[+ 0.0s] READER started')
-        self.assertTrue(p.reader_active())
+        self.assertTrue(p.is_disc_audio_reader_active())
 
     def test_lock_busy_suppresses_keepalive_and_then_allows_it(self):
         import os

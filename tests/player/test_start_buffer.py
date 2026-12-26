@@ -194,7 +194,7 @@ class StartBufferTests(unittest.TestCase):
 class WantedTests(unittest.TestCase):
     def controller(self, **changes):
         state = SimpleNamespace(mode=Mode.STOPPED, selected_track=2)
-        server = SimpleNamespace(device='/dev/sr0', alive=lambda: False, reader_active=lambda: False)
+        server = SimpleNamespace(device='/dev/sr0', alive=lambda: False, is_disc_audio_reader_active=lambda: False)
         controller = SimpleNamespace(
             state=state, display_toc=TOC, disc_status=SimpleNamespace(mode=SimpleNamespace(value='READY')),
             owned_url=None, player=None, server=server)

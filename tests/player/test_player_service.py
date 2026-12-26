@@ -151,7 +151,7 @@ class ServiceTests(unittest.TestCase):
             path = str(Path(td) / 'control.sock')
             c = DummyController()
             with contextlib.redirect_stdout(io.StringIO()):
-                start_test_service(self, c, path, poll_seconds=0.01, target_store=store)
+                start_test_service(self, c, path, poll_seconds=0.01, playback_target_store=store)
                 reply = request(path, 'get-target')
             self.assertTrue(reply['target_selection']['selected'])
             self.assertEqual(reply['target_selection']['speakers'], ['RINCON_A'])
@@ -603,7 +603,7 @@ class PauseLifecycleTests(unittest.TestCase):
 
 class FakeServer:
     def alive(self): return False
-    def reader_active(self): return False
+    def is_disc_audio_reader_active(self): return False
 
 
 class FakeState:
@@ -724,8 +724,8 @@ class EarlySocketGuardTests(unittest.TestCase):
             config.write_text('', encoding='utf-8')
             occupied = Path(directory) / 'control.sock'
             occupied.touch()
-            with (patch('sonoscdplayer.player.service.inspect_initial_disc', side_effect=AssertionError('drive touched')),
-                  patch('sonoscdplayer.player.service.read_toc', side_effect=AssertionError('CD read'))):
+            with patch('sonoscdplayer.player.service.inspect_initial_disc',
+                       side_effect=AssertionError('drive touched')):
                 self.assertEqual(run(['--config', str(config), '--socket', str(occupied)]), 1)
             self.assertTrue(occupied.exists())
 

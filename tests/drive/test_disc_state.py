@@ -29,7 +29,7 @@ class FakeServer:
     def alive(self):
         return False
 
-    def reader_active(self):
+    def is_disc_audio_reader_active(self):
         return False
 
 
