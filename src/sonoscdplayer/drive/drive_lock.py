@@ -39,20 +39,21 @@ def prepare_drive_lock_directory():
     except FileExistsError:
         pass
     # O_NOFOLLOW and fstat/fchmod prevent replacing a checked symlink.
-    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    directory_descriptor = os.open(root,
+                                   os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
     repaired = False
     try:
-        s = os.fstat(fd)
-        if s.st_uid != os.getuid() or s.st_mode & 0o077:
+        file_status = os.fstat(directory_descriptor)
+        if file_status.st_uid != os.getuid() or file_status.st_mode & 0o077:
             raise PermissionError('drive lock directory must be private and owned by current user')
-        if not runtime_dir and (s.st_mode & 0o777) == 0o600:
-            os.fchmod(fd, 0o700)
+        if not runtime_dir and (file_status.st_mode & 0o777) == 0o600:
+            os.fchmod(directory_descriptor, 0o700)
             repaired = True
-            s = os.fstat(fd)
-        if (s.st_mode & 0o700) != 0o700:
+            file_status = os.fstat(directory_descriptor)
+        if (file_status.st_mode & 0o700) != 0o700:
             raise PermissionError('drive lock directory needs owner rwx permissions')
     finally:
-        os.close(fd)
+        os.close(directory_descriptor)
     return root, repaired
 
 
@@ -63,19 +64,20 @@ def drive_lock(device, *, blocking=True):
     With ``blocking=False`` it yields False at once if the lock is taken.
     """
     path = lock_path(device)
-    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    lock_file_descriptor = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC,
+                                   0o600)
     try:
-        s = os.fstat(fd)
-        if s.st_uid != os.getuid() or s.st_mode & 0o077:
+        file_status = os.fstat(lock_file_descriptor)
+        if file_status.st_uid != os.getuid() or file_status.st_mode & 0o077:
             raise PermissionError('drive lock file is not private')
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
+            fcntl.flock(lock_file_descriptor, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
         except BlockingIOError:
             yield False
         else:
             try:
                 yield True
             finally:
-                fcntl.flock(fd, fcntl.LOCK_UN)
+                fcntl.flock(lock_file_descriptor, fcntl.LOCK_UN)
     finally:
-        os.close(fd)
+        os.close(lock_file_descriptor)

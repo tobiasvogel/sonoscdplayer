@@ -74,9 +74,10 @@ class TimingReport:
                   'track': self.track, 'offset_seconds': self.offset_seconds,
                   'summary': self.summary(), 'cycles': []}
         for cycle in self.cycles:
-            data = asdict(cycle)
-            data['arrivals'] = [[round(t, 2), round(a, 2)] for t, a in cycle.arrivals]
-            result['cycles'].append(data)
+            cycle_record = asdict(cycle)
+            cycle_record['arrivals'] = [[round(arrival_seconds, 2), round(audio_seconds, 2)]
+                                        for arrival_seconds, audio_seconds in cycle.arrivals]
+            result['cycles'].append(cycle_record)
         return result
 
 
@@ -99,8 +100,12 @@ def read_speed(arrivals):
     """Audio seconds per second between the first and the last arrival."""
     if len(arrivals) < 2:
         return None
-    (t0, a0), (t1, a1) = arrivals[0], arrivals[-1]
-    return (a1 - a0) / (t1 - t0) if t1 > t0 else None
+    first_arrival_seconds, first_audio_seconds = arrivals[0]
+    last_arrival_seconds, last_audio_seconds = arrivals[-1]
+    if last_arrival_seconds <= first_arrival_seconds:
+        return None
+    return ((last_audio_seconds - first_audio_seconds)
+            / (last_arrival_seconds - first_arrival_seconds))
 
 
 def span(track, offset_seconds):

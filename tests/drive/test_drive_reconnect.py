@@ -40,7 +40,7 @@ class ReconnectTests(unittest.TestCase):
         server = NS(device='/dev/sr0',alive=lambda:False,reader_active=lambda:False)
         controller = NS(state=NS(mode=Mode.STOPPED),owned_url=None,server=server,_joined={})
         power = NS(device='/dev/sr0',active_strategy='keepalive',
-                   config={'interval':10},rebind_device=lambda dev,reader_active=False:setattr(power,'device',dev))
+                   config={'interval':10},rebind_device=lambda dev,is_disc_audio_reader_active=False:setattr(power,'device',dev))
         with patch('sonoscdplayer.player.service.Path.exists',return_value=False), patch(
                 'sonoscdplayer.player.service.recovered_device',return_value='/dev/sr1'), patch(
                 'sonoscdplayer.player.service.usb_identity',return_value=original), patch(

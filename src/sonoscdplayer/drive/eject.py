@@ -38,15 +38,15 @@ def eject_tray(device):
     The unlock must succeed before sending any eject command. No retry or
     automatic fallback is permitted; one operator action means one attempt.
     """
-    fd = os.open(device, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC | os.O_NOFOLLOW)
+    file_descriptor = os.open(device, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC | os.O_NOFOLLOW)
     try:
-        fcntl.ioctl(fd, CDROM_LOCKDOOR, 0)
-        fcntl.ioctl(fd, CDROMEJECT)
+        fcntl.ioctl(file_descriptor, CDROM_LOCKDOOR, 0)
+        fcntl.ioctl(file_descriptor, CDROMEJECT)
     finally:
-        os.close(fd)
+        os.close(file_descriptor)
 
 
-def eject_verified_idle(controller, monitor, *, identity_reader=usb_identity,
+def eject_verified_idle(controller, monitor, *, read_disc_identity=usb_identity,
                         lock=drive_lock, media=drive_media_status,
                         actuate=eject_tray, path_exists=None,
                         sleep=time.sleep):
@@ -69,13 +69,13 @@ def eject_verified_idle(controller, monitor, *, identity_reader=usb_identity,
         raise RuntimeError('EJECT refused: player is not fully idle')
 
     device = monitor.device
-    if (monitor._disconnected or monitor.identity is None
+    if (monitor.is_disconnected or monitor.identity is None
             or disc_mode not in EJECTABLE_DISC_MODES
             or disc.device != device or controller.server.device != device
             or (disc_mode == DiscMode.READY and monitor.loaded_toc is None)):
         raise RuntimeError('EJECT refused: drive/disc state not verified')
     exists = path_exists if path_exists is not None else lambda p: Path(p).exists()
-    if not exists(device) or identity_reader(device) != monitor.identity:
+    if not exists(device) or read_disc_identity(device) != monitor.identity:
         raise RuntimeError('EJECT refused: drive identity mismatch')
 
     with lock(device, blocking=False) as acquired:
@@ -84,7 +84,7 @@ def eject_verified_idle(controller, monitor, *, identity_reader=usb_identity,
         # Revalidate within the same device lock before touching the tray.
         if (controller.state.mode not in idle_modes
                 or not locally_idle_for_disc_io(controller)
-                or not exists(device) or identity_reader(device) != monitor.identity
+                or not exists(device) or read_disc_identity(device) != monitor.identity
                 or media(device) not in EJECTABLE_MEDIA_CODES[disc_mode]):
             raise RuntimeError('EJECT refused: idle/drive verification changed')
         actuate(device)

@@ -27,40 +27,40 @@ from sonoscdplayer.ui.display_service import request_status
 class IdleDrivePolicyTests(unittest.TestCase):
     def test_idle_deadline_and_one_stop_per_idle_epoch(self):
         p = IdleDrivePolicy(last_activity=10)
-        self.assertIsNone(p.idle_action(309, playback_active=False, reader_active=False))
-        self.assertEqual(p.idle_action(310, playback_active=False, reader_active=False), 'stop')
-        self.assertIsNone(p.idle_action(900, playback_active=False, reader_active=False))
+        self.assertIsNone(p.idle_action(309, is_playback_active=False, is_disc_audio_reader_active=False))
+        self.assertEqual(p.idle_action(310, is_playback_active=False, is_disc_audio_reader_active=False), 'stop')
+        self.assertIsNone(p.idle_action(900, is_playback_active=False, is_disc_audio_reader_active=False))
 
     def test_active_playback_and_reader_never_stop(self):
         for playing, reading in ((True, False), (False, True), (True, True)):
             with self.subTest(playing=playing, reading=reading):
                 p = IdleDrivePolicy(last_activity=0)
-                self.assertIsNone(p.idle_action(600, playback_active=playing, reader_active=reading))
-                self.assertIsNone(p.idle_action(601, playback_active=False, reader_active=False))
+                self.assertIsNone(p.idle_action(600, is_playback_active=playing, is_disc_audio_reader_active=reading))
+                self.assertIsNone(p.idle_action(601, is_playback_active=False, is_disc_audio_reader_active=False))
 
     def test_unknown_drive_blocks_stop(self):
         p = IdleDrivePolicy()
-        self.assertIsNone(p.idle_action(600, playback_active=False, reader_active=False, drive_ready=False))
+        self.assertIsNone(p.idle_action(600, is_playback_active=False, is_disc_audio_reader_active=False, drive_ready=False))
 
     def test_remote_cleanup_does_not_block_local_stop(self):
         p = IdleDrivePolicy()
-        self.assertEqual(p.idle_action(600, playback_active=False, reader_active=False,
+        self.assertEqual(p.idle_action(600, is_playback_active=False, is_disc_audio_reader_active=False,
                                        group_cleanup_pending=True), 'stop')
 
     def test_stop_failure_does_not_claim_asleep_or_immediately_retry(self):
         p = IdleDrivePolicy()
-        self.assertEqual(p.idle_action(301, playback_active=False, reader_active=False), 'stop')
+        self.assertEqual(p.idle_action(301, is_playback_active=False, is_disc_audio_reader_active=False), 'stop')
         p.stop_result(acknowledged=False)
         self.assertFalse(p.spun_down)
-        self.assertIsNone(p.idle_action(602, playback_active=False, reader_active=False))
+        self.assertIsNone(p.idle_action(602, is_playback_active=False, is_disc_audio_reader_active=False))
         p.activity(603)
         # An unconfirmed STOP is not cleared by another button press.
         # No automatic motor retry is permitted, even after a new deadline.
         self.assertTrue(p.stop_attempted)
         self.assertFalse(p.spun_down)
         self.assertFalse(p.keepalive_allowed(604))
-        self.assertIsNone(p.idle_action(902, playback_active=False, reader_active=False))
-        self.assertIsNone(p.idle_action(903, playback_active=False, reader_active=False))
+        self.assertIsNone(p.idle_action(902, is_playback_active=False, is_disc_audio_reader_active=False))
+        self.assertIsNone(p.idle_action(903, is_playback_active=False, is_disc_audio_reader_active=False))
         self.assertTrue(p.stop_attempted)
 
     def test_keepalive_continues_every_interval_before_idle_deadline(self):
@@ -71,11 +71,11 @@ class IdleDrivePolicyTests(unittest.TestCase):
             with self.subTest(seconds=seconds):
                 self.assertTrue(p.keepalive_allowed(seconds))
                 self.assertIsNone(p.idle_action(
-                    seconds, playback_active=False, reader_active=False))
+                    seconds, is_playback_active=False, is_disc_audio_reader_active=False))
         self.assertEqual(p.last_activity, 0)
         self.assertFalse(p.keepalive_allowed(300))
         self.assertEqual(p.idle_action(
-            300, playback_active=False, reader_active=False), 'stop')
+            300, is_playback_active=False, is_disc_audio_reader_active=False), 'stop')
         self.assertFalse(p.keepalive_allowed(301))
         p.stop_result(acknowledged=True)
         self.assertFalse(p.keepalive_allowed(350))
@@ -87,26 +87,26 @@ class IdleDrivePolicyTests(unittest.TestCase):
         self.assertTrue(p.keepalive_allowed(590))
         self.assertFalse(p.keepalive_allowed(595))
         self.assertEqual(p.idle_action(
-            595, playback_active=False, reader_active=False), 'stop')
+            595, is_playback_active=False, is_disc_audio_reader_active=False), 'stop')
 
     def test_uncertain_stop_disables_keepalive_without_blind_retry(self):
         p = IdleDrivePolicy(idle_seconds=300)
         self.assertEqual(p.idle_action(
-            300, playback_active=False, reader_active=False), 'stop')
+            300, is_playback_active=False, is_disc_audio_reader_active=False), 'stop')
         p.stop_result(acknowledged=False)
         self.assertFalse(p.keepalive_allowed(301))
         self.assertIsNone(p.idle_action(
-            900, playback_active=False, reader_active=False))
+            900, is_playback_active=False, is_disc_audio_reader_active=False))
 
     def test_button_and_encoder_reset_idle_timer(self):
         p = IdleDrivePolicy()
         self.assertIsNone(p.activity(299))
-        self.assertIsNone(p.idle_action(300, playback_active=False, reader_active=False))
-        self.assertEqual(p.idle_action(599, playback_active=False, reader_active=False), 'stop')
+        self.assertIsNone(p.idle_action(300, is_playback_active=False, is_disc_audio_reader_active=False))
+        self.assertEqual(p.idle_action(599, is_playback_active=False, is_disc_audio_reader_active=False), 'stop')
 
     def test_first_play_after_stop_requires_wake_then_verified_drive(self):
         p = IdleDrivePolicy()
-        self.assertEqual(p.idle_action(301, playback_active=False, reader_active=False), 'stop')
+        self.assertEqual(p.idle_action(301, is_playback_active=False, is_disc_audio_reader_active=False), 'stop')
         p.stop_result(acknowledged=True)
         self.assertTrue(p.play_must_wait)
         self.assertEqual(p.activity(320), 'wake')
@@ -118,14 +118,14 @@ class IdleDrivePolicyTests(unittest.TestCase):
         self.assertIsNone(p.activity(330))  # No implicit retry after failure.
         self.assertTrue(p.play_must_wait)
         self.assertFalse(p.keepalive_allowed(331))
-        self.assertIsNone(p.idle_action(999, playback_active=False,
-                                        reader_active=False))
+        self.assertIsNone(p.idle_action(999, is_playback_active=False,
+                                        is_disc_audio_reader_active=False))
 
     def test_stop_while_waiting_to_wake_is_forbidden(self):
         p = IdleDrivePolicy()
         p.stop_result(acknowledged=True)
         self.assertEqual(p.activity(400), 'wake')
-        self.assertIsNone(p.idle_action(900, playback_active=False, reader_active=False))
+        self.assertIsNone(p.idle_action(900, is_playback_active=False, is_disc_audio_reader_active=False))
         self.assertTrue(p.play_must_wait)
 
     def test_config_bounds(self):
@@ -183,7 +183,8 @@ class PowerManagerTests(unittest.TestCase):
             '/dev/sr0',
             {'enabled': True, 'strategy': 'keepalive', 'interval': 10.0,
              'overrides': {}, 'idle_spin_down_seconds': 300.0},
-            runner=runner, clock=lambda: now[0],
+            runner=runner, device_exists=lambda _device: True,
+            clock=lambda: now[0],
             active_strategy='keepalive', last_start=0.0)
         p.supported['start_stop_unit'] = True
         p.idle_policy = IdleDrivePolicy(idle_seconds=300, last_activity=0)
@@ -193,7 +194,7 @@ class PowerManagerTests(unittest.TestCase):
         p, now, commands = self.make_manager()
         with mock.patch('sonoscdplayer.drive.power.drive_lock', side_effect=unlocked):
             for now[0] in range(10, 300, 10):
-                p.tick(playback_active=False)
+                p.tick(is_playback_active=False)
             self.assertEqual([c[1] for c in commands], ['--start'] * 29)
             now[0] = 300
             p.tick()
@@ -207,8 +208,8 @@ class PowerManagerTests(unittest.TestCase):
         p, now, commands = self.make_manager()
         now[0] = 400
         with mock.patch('sonoscdplayer.drive.power.drive_lock', side_effect=unlocked):
-            p.tick(playback_active=True)
-            p.tick(reader_active=True)
+            p.tick(is_playback_active=True)
+            p.tick(is_disc_audio_reader_active=True)
         self.assertNotIn('--stop', [a[1] for a in commands])
         self.assertFalse(p.idle_policy.spun_down)
 
@@ -216,7 +217,7 @@ class PowerManagerTests(unittest.TestCase):
         p, now, commands = self.make_manager()
         with mock.patch('sonoscdplayer.drive.power.drive_lock', side_effect=unlocked):
             now[0] = 400
-            p.tick(reader_active=True)
+            p.tick(is_disc_audio_reader_active=True)
             self.assertEqual(commands, [])
             self.assertEqual(p.idle_policy.last_activity, 400)
             now[0] = 699
@@ -246,7 +247,7 @@ class PowerManagerTests(unittest.TestCase):
         self.assertTrue(p.idle_policy.play_must_wait)
         self.assertTrue(p.idle_policy.wake_fault_latched)
         self.assertEqual([a[1] for a in commands], ['--stop', '--start'])
-        self.assertTrue(p.snapshot(reader_active=False)['idle_wake_fault_latched'])
+        self.assertTrue(p.snapshot(is_disc_audio_reader_active=False)['idle_wake_fault_latched'])
 
     def failing_wake_manager(self):
         p, now, commands = self.make_manager()
@@ -285,7 +286,7 @@ class PowerManagerTests(unittest.TestCase):
             for now[0] in (400, 500, 900):
                 p.tick()
             self.assertEqual([a[1] for a in commands], ['--stop', '--start'])
-            self.assertEqual(p.snapshot(reader_active=False)['idle_wake_retry_in_seconds'], 0)
+            self.assertEqual(p.snapshot(is_disc_audio_reader_active=False)['idle_wake_retry_in_seconds'], 0)
             now[0] = 361   # 61 s after the failure at t=300
             self.assertTrue(p.activity())
             self.assertFalse(p.wake(verify=lambda dev: True))
@@ -300,7 +301,7 @@ class PowerManagerTests(unittest.TestCase):
                 if p.activity():
                     p.wake(verify=lambda dev: True)
         self.assertEqual([a[1] for a in commands].count('--start'), 3)
-        snap = p.snapshot(reader_active=False)
+        snap = p.snapshot(is_disc_audio_reader_active=False)
         self.assertTrue(snap['idle_wake_fault_latched'])
         self.assertTrue(snap['idle_wake_retries_exhausted'])
         self.assertIsNone(snap['idle_wake_retry_in_seconds'])
@@ -448,8 +449,8 @@ class UncertainStopTests(unittest.TestCase):
 
         action = policy.idle_action(
             300,
-            playback_active=False,
-            reader_active=False,
+            is_playback_active=False,
+            is_disc_audio_reader_active=False,
         )
         self.assertEqual(action, 'stop')
 
@@ -482,8 +483,8 @@ class UncertainStopTests(unittest.TestCase):
 
         action = power.idle_policy.idle_action(
             700,
-            playback_active=False,
-            reader_active=False,
+            is_playback_active=False,
+            is_disc_audio_reader_active=False,
         )
 
         self.assertIsNone(action)
@@ -530,8 +531,8 @@ class UncertainStopTests(unittest.TestCase):
         self.assertEqual(
             policy.idle_action(
                 300,
-                playback_active=False,
-                reader_active=False,
+                is_playback_active=False,
+                is_disc_audio_reader_active=False,
             ),
             'stop',
         )
@@ -646,7 +647,7 @@ class FakePower:
             if flags is not None else None
         )
 
-    def snapshot(self, *, reader_active):
+    def snapshot(self, *, is_disc_audio_reader_active):
         policy = self.idle_policy
         return {
             "idle_stop_attempted": (

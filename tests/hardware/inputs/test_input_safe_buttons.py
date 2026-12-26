@@ -847,7 +847,7 @@ class FakeMonitor:
     device = DEVICE
     identity = IDENTITY
     loaded_toc = TOC
-    _disconnected = False
+    is_disconnected = False
 
 
 @contextlib.contextmanager
@@ -986,7 +986,7 @@ class EjectDriveTests(unittest.TestCase):
     def invoke(self, **kw):
         return eject_verified_idle(
             self.ctrl, self.monitor,
-            identity_reader=kw.get('identity_reader', self.identity),
+            read_disc_identity=kw.get('read_disc_identity', self.identity),
             lock=kw.get('lock', fake_lock),
             media=kw.get('media', self.media),
             actuate=self.actuate,
@@ -1056,7 +1056,7 @@ class EjectDriveTests(unittest.TestCase):
                 elif kind == 'disc_unready':
                     self.ctrl.disc_status = DiscStatus(DiscMode.NO_DISC, DEVICE)
                 elif kind == 'monitor_disconnected':
-                    self.monitor._disconnected = True
+                    self.monitor.is_disconnected = True
                 elif kind == 'toc_missing':
                     self.monitor.loaded_toc = None
                 with self.assertRaises(RuntimeError):

@@ -6,6 +6,8 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Code audit (drive package): clearer names from the project glossary;
+  no change in behaviour.
 - Code audit (metadata package): clearer names from the project glossary.
   MusicBrainz, GnuDB and the Cover Art Archive now get the real program
   version (from VERSION) instead of an outdated "0.1" or "0.9". When a

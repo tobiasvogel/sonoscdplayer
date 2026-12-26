@@ -357,7 +357,8 @@ class StatusPublisher:
         """Store the current status (called by the worker only)."""
         reply = response(controller, ok=True)
         if power is not None:
-            reply['state']['drive_power'] = power.snapshot(reader_active=controller.server.reader_active())
+            reply['state']['drive_power'] = power.snapshot(
+                is_disc_audio_reader_active=controller.server.reader_active())
         with self._lock:
             self._reply = copy.deepcopy(reply)
 
@@ -413,7 +414,7 @@ def restore_drive_for_explicit_action(controller, power, original_id, original_t
     if read_toc(new) != original_toc:
         raise RuntimeError('reconnected optical drive contains different or unreadable disc')
     if power is not None:
-        power.rebind_device(new, reader_active=controller.server.reader_active())
+        power.rebind_device(new, is_disc_audio_reader_active=controller.server.reader_active())
     controller.server.device = new
     print('[drive] verified USB reconnect; reader and keepalive rebound', flush=True)
     return True
@@ -614,7 +615,7 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                     )
                     if power is not None:
                         reply['state']['drive_power'] = power.snapshot(
-                            reader_active=controller.server.reader_active()
+                            is_disc_audio_reader_active=controller.server.reader_active()
                         )
                     publisher.publish(controller, power)
                     return reply
@@ -965,9 +966,10 @@ def serve(controller, socket_path, *, poll_seconds=0.5, power=None, drive_id=Non
                     # Remote cleanup is not local disc activity. Retain all
                     # local resource guards, including a still-attached player.
                     power.tick(
-                        reader_active=(controller.server.reader_active()
-                                       or (start_buffer is not None and start_buffer.active())),
-                        playback_active=(
+                        is_disc_audio_reader_active=(
+                            controller.server.reader_active()
+                            or (start_buffer is not None and start_buffer.active())),
+                        is_playback_active=(
                             controller.state.mode not in (Mode.STOPPED, Mode.ERROR)
                             or not locally_idle_for_disc_io(controller)
                         ),
@@ -1297,7 +1299,7 @@ def run(argv=None):
             # a start without one; validated by DiscMonitor; only idle.
             if power is not None:
                 power.rebind_device(new_device,
-                                    reader_active=ctrl.server.reader_active())
+                                    is_disc_audio_reader_active=ctrl.server.reader_active())
             ctrl.server.device = new_device
             print(f'[drive] verified USB identity rebind: {new_device}', flush=True)
 

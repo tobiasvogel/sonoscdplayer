@@ -53,7 +53,7 @@ class MonitorWithoutToc:
     device = DEVICE
     identity = IDENTITY
     loaded_toc = None
-    _disconnected = False
+    is_disconnected = False
 
 
 @contextlib.contextmanager
@@ -65,7 +65,7 @@ def free_lock(device, *, blocking=False):
 def eject(controller, media_codes, monitor=None):
     actuate = Mock()
     result = eject_verified_idle(
-        controller, monitor or MonitorWithoutToc(), identity_reader=lambda _device: IDENTITY,
+        controller, monitor or MonitorWithoutToc(), read_disc_identity=lambda _device: IDENTITY,
         lock=free_lock, media=Mock(side_effect=media_codes), actuate=actuate,
         path_exists=lambda _device: True, sleep=lambda _seconds: None)
     return result, actuate

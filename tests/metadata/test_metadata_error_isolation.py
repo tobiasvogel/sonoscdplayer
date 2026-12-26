@@ -92,7 +92,7 @@ class BackgroundCdtextLockTests(unittest.TestCase):
     def monitor(self, reader, lock):
         from sonoscdplayer.drive.disc_monitor import DiscMonitor
         monitor = DiscMonitor('/dev/sr0', None, lock=lock, cdtext=reader,
-                              path_exists=lambda _: True, identity_reader=lambda _: None)
+                              path_exists=lambda _: True, read_disc_identity=lambda _: None)
         return monitor
 
     def run_job(self, monitor):

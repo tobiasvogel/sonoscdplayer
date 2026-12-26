@@ -39,21 +39,21 @@ def find_audio_cd_drive(*, report=print, probe_drive=probe_drive,
                    key=lambda p: int(os.path.basename(p)[2:]) if os.path.basename(p)[2:].isdigit() else 9999)
     if not paths:
         raise RuntimeError("no optical drive found")
-    valid = []
+    drives_with_audio_cd = []
     for sys_path in paths:
         device_path = "/dev/" + os.path.basename(sys_path)
         if not os.path.exists(device_path):
             report(f"SKIP {device_path}: device node missing")
             continue
-        ok, description = probe_drive(device_path)
-        report(f"{'PASS' if ok else 'SKIP'} {device_path}: {description}")
-        if ok:
-            valid.append(device_path)
-    if not valid:
+        is_audio_cd, description = probe_drive(device_path)
+        report(f"{'PASS' if is_audio_cd else 'SKIP'} {device_path}: {description}")
+        if is_audio_cd:
+            drives_with_audio_cd.append(device_path)
+    if not drives_with_audio_cd:
         raise RuntimeError("no drive with a readable audio CD")
-    if len(valid) > 1:
+    if len(drives_with_audio_cd) > 1:
         raise RuntimeError("several drives hold an audio CD; select one explicitly")
-    return valid[0]
+    return drives_with_audio_cd[0]
 
 
 def main():

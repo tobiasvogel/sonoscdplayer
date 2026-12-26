@@ -6,6 +6,12 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 from sonoscdplayer.drive.power import DrivePowerManager, load_config, parse_power_page
 from sonoscdplayer.drive.drive_lock import drive_lock
+
+
+def device_always_present(_device):
+    return True
+
+
 from sonoscdplayer.player.controller import TrackServerProcess
 from sonoscdplayer.ui.display_service import StatusHold
 PAGE = ''' /dev/sr0: TSSTcorp CDDVDW TS-U633J [cd/dvd]\nPower condition mode page:\n IACT 370 [cha: n, def:370]\n SZCT 430 [cha: n, def:430]\n IDLE_A 1 [cha: n, def: 1]\n'''
@@ -42,24 +48,24 @@ class Tests(unittest.TestCase):
         self.assertTrue(parse_power_page(CHANGEABLE)['IACT']['changeable'])
     def test_disabled_has_no_commands(self):
         fake = FakeRun()
-        m = DrivePowerManager('/dev/sr0', self.cfg(enabled=False), runner=fake)
+        m = DrivePowerManager('/dev/sr0', self.cfg(enabled=False), device_exists=device_always_present, runner=fake)
         m.start(); m.tick(); m.close()
         self.assertEqual(fake.calls, [])
     def test_auto_falls_back_for_readonly_drive(self):
         fake = FakeRun()
         now = [0.0]
-        m = DrivePowerManager('/dev/sr0', self.cfg(), runner=fake, clock=lambda:now[0])
+        m = DrivePowerManager('/dev/sr0', self.cfg(), device_exists=device_always_present, runner=fake, clock=lambda:now[0])
         m.start()
         self.assertEqual(m.active_strategy, 'keepalive')
         self.assertFalse(m.supported['power_condition_write'])
         now[0] = 12
-        m.tick(reader_active=True)
+        m.tick(is_disc_audio_reader_active=True)
         self.assertEqual(len([x for x in fake.calls if x[0]=='sg_start']),1)
-        m.tick(reader_active=False)
+        m.tick(is_disc_audio_reader_active=False)
         self.assertEqual(len([x for x in fake.calls if x[0]=='sg_start']),2)
     def test_auto_write_verify_and_restore(self):
         fake=FakeRun(CHANGEABLE)
-        m=DrivePowerManager('/dev/sr0',self.cfg(overrides={'IACT':0}),runner=fake)
+        m=DrivePowerManager('/dev/sr0',self.cfg(overrides={'IACT':0}),device_exists=device_always_present, runner=fake)
         m.start()
         self.assertEqual(m.active_strategy,'power_condition')
         self.assertIn(['sdparm','--set=IACT=0','--page=0x1a','/dev/sr0'],fake.calls)
@@ -67,13 +73,13 @@ class Tests(unittest.TestCase):
         self.assertIn(['sdparm','--set=IACT=370','--page=0x1a','/dev/sr0'],fake.calls)
     def test_no_unsafe_write_when_read_only(self):
         fake=FakeRun()
-        m=DrivePowerManager('/dev/sr0',self.cfg(overrides={'IACT':0}),runner=fake)
+        m=DrivePowerManager('/dev/sr0',self.cfg(overrides={'IACT':0}),device_exists=device_always_present, runner=fake)
         m.start()
         self.assertEqual(m.active_strategy,'keepalive')
         self.assertFalse(any(any(v.startswith('--set') for v in call) for call in fake.calls))
     def test_no_fallback_for_explicit_power_condition(self):
         fake=FakeRun()
-        m=DrivePowerManager('/dev/sr0',self.cfg('power_condition',{'IACT':0}),runner=fake)
+        m=DrivePowerManager('/dev/sr0',self.cfg('power_condition',{'IACT':0}),device_exists=device_always_present, runner=fake)
         m.start()
         self.assertEqual(m.active_strategy,'off')
         self.assertFalse(any(c[0]=='sg_start' for c in fake.calls))
@@ -86,14 +92,14 @@ class Tests(unittest.TestCase):
             self.assertTrue(load_config(p)['enabled'])
     def test_missing_binary_degrades_without_crash(self):
         def missing(*a,**kw): raise FileNotFoundError('sg_start')
-        m=DrivePowerManager('/dev/sr0',self.cfg(),runner=missing)
+        m=DrivePowerManager('/dev/sr0',self.cfg(),device_exists=device_always_present, runner=missing)
         m.start()
         self.assertEqual(m.active_strategy,'off')
         self.assertIsNotNone(m.last_error)
     def test_snapshot_cached_only(self):
         fake=FakeRun()
-        m=DrivePowerManager('/dev/sr0',self.cfg(),runner=fake)
-        self.assertFalse(m.snapshot(reader_active=False)['reader_active'])
+        m=DrivePowerManager('/dev/sr0',self.cfg(),device_exists=device_always_present, runner=fake)
+        self.assertFalse(m.snapshot(is_disc_audio_reader_active=False)['reader_active'])
         self.assertEqual(fake.calls,[])
 
 
@@ -105,9 +111,9 @@ def cfg(strategy='auto', overrides=None):
 class ProbeTests(unittest.TestCase):
     def test_keepalive_still_probes_mode_page(self):
         fake = FakeRun(PAGE)
-        manager = DrivePowerManager('/dev/sr0', cfg('keepalive'), runner=fake)
+        manager = DrivePowerManager('/dev/sr0', cfg('keepalive'), device_exists=device_always_present, runner=fake)
         manager.start()
-        snap = manager.snapshot(reader_active=False)
+        snap = manager.snapshot(is_disc_audio_reader_active=False)
         self.assertEqual(snap['active_strategy'], 'keepalive')
         self.assertEqual(snap['power_condition_probe'], 'supported')
         self.assertTrue(snap['supported']['power_condition_read'])
@@ -117,7 +123,7 @@ class ProbeTests(unittest.TestCase):
 
     def test_auto_never_writes_without_overrides(self):
         fake = FakeRun(CHANGEABLE)
-        manager = DrivePowerManager('/dev/sr0', cfg('auto'), runner=fake)
+        manager = DrivePowerManager('/dev/sr0', cfg('auto'), device_exists=device_always_present, runner=fake)
         manager.start()
         self.assertEqual(manager.active_strategy, 'keepalive')
         self.assertTrue(manager.supported['power_condition_write'])
@@ -125,7 +131,7 @@ class ProbeTests(unittest.TestCase):
 
     def test_auto_writes_only_explicit_changeable_override(self):
         fake = FakeRun(CHANGEABLE)
-        manager = DrivePowerManager('/dev/sr0', cfg('auto', {'IACT': 0}), runner=fake)
+        manager = DrivePowerManager('/dev/sr0', cfg('auto', {'IACT': 0}), device_exists=device_always_present, runner=fake)
         manager.start()
         self.assertEqual(manager.active_strategy, 'power_condition')
         self.assertEqual(manager.power_condition_probe, 'supported')
@@ -138,7 +144,7 @@ class ProbeTests(unittest.TestCase):
             if args[0] == 'sdparm':
                 raise FileNotFoundError('sdparm unavailable')
             return fake(args, **kw)
-        manager = DrivePowerManager('/dev/sr0', cfg('auto'), runner=run)
+        manager = DrivePowerManager('/dev/sr0', cfg('auto'), device_exists=device_always_present, runner=run)
         manager.start()
         self.assertEqual(manager.active_strategy, 'keepalive')
         self.assertEqual(manager.power_condition_probe, 'failed')
@@ -146,22 +152,22 @@ class ProbeTests(unittest.TestCase):
 
     def test_snapshot_does_not_issue_drive_commands(self):
         fake = FakeRun()
-        manager = DrivePowerManager('/dev/sr0', cfg('auto'), runner=fake)
+        manager = DrivePowerManager('/dev/sr0', cfg('auto'), device_exists=device_always_present, runner=fake)
         manager.start()
         before = len(fake.calls)
         for _ in range(10):
-            manager.snapshot(reader_active=False)
+            manager.snapshot(is_disc_audio_reader_active=False)
         self.assertEqual(len(fake.calls), before)
 
     def test_reader_active_suspends_keepalive(self):
         fake = FakeRun()
         current = [0.0]
-        manager = DrivePowerManager('/dev/sr0', cfg('keepalive'), runner=fake, clock=lambda: current[0])
+        manager = DrivePowerManager('/dev/sr0', cfg('keepalive'), device_exists=device_always_present, runner=fake, clock=lambda: current[0])
         manager.start()
         current[0] = 30
-        manager.tick(reader_active=True)
+        manager.tick(is_disc_audio_reader_active=True)
         self.assertEqual(len([a for a in fake.calls if a[0] == 'sg_start']), 1)
-        manager.tick(reader_active=False)
+        manager.tick(is_disc_audio_reader_active=False)
         self.assertEqual(len([a for a in fake.calls if a[0] == 'sg_start']), 2)
 
 
@@ -175,9 +181,9 @@ class ModePageKeepaliveTests(unittest.TestCase):
             if args[0] == 'sdparm':
                 r.returncode = 5
             return r
-        manager = DrivePowerManager('/dev/sr0', self.cfg(), runner=run)
+        manager = DrivePowerManager('/dev/sr0', self.cfg(), device_exists=device_always_present, runner=run)
         manager.start()
-        s = manager.snapshot(reader_active=False)
+        s = manager.snapshot(is_disc_audio_reader_active=False)
         self.assertEqual(s['power_condition_probe'], 'partial')
         self.assertEqual(s['power_condition_probe_exit_code'], 5)
         self.assertTrue(s['supported']['power_condition_read'])
@@ -194,7 +200,7 @@ class ModePageKeepaliveTests(unittest.TestCase):
             if args[0] == 'sdparm':r.returncode=5
             return r
         cfg = self.cfg(); cfg['overrides']={'IACT':0}
-        m=DrivePowerManager('/dev/sr0',cfg,runner=run)
+        m=DrivePowerManager('/dev/sr0',cfg,device_exists=device_always_present, runner=run)
         m.start()
         self.assertEqual(m.active_strategy,'keepalive')
         self.assertFalse(any('--set=' in part for a in calls for part in a))
@@ -217,13 +223,13 @@ class ModePageKeepaliveTests(unittest.TestCase):
             with patch.dict(os.environ, {'XDG_RUNTIME_DIR':directory}):
                 clock=[0.0]
                 fake=FakeRun()
-                m=DrivePowerManager('/dev/sr0',self.cfg(),runner=fake,clock=lambda:clock[0])
+                m=DrivePowerManager('/dev/sr0',self.cfg(),device_exists=device_always_present, runner=fake,clock=lambda:clock[0])
                 m.start();clock[0]=11.0
                 with drive_lock('/dev/sr0'):
-                    m.tick(reader_active=False)
+                    m.tick(is_disc_audio_reader_active=False)
                 # flock in same process on a distinct fd still conflicts on Linux.
                 self.assertEqual(sum(c[0]=='sg_start' for c in fake.calls),1)
-                m.tick(reader_active=False)
+                m.tick(is_disc_audio_reader_active=False)
                 self.assertEqual(sum(c[0]=='sg_start' for c in fake.calls),2)
 
     def test_probe_result_survives_successful_keepalive(self):
@@ -232,11 +238,11 @@ class ModePageKeepaliveTests(unittest.TestCase):
             if args[0]=='sdparm':r.returncode=5
             return r
         clock=[0.0]
-        m=DrivePowerManager('/dev/sr0',self.cfg(),runner=run,clock=lambda:clock[0])
+        m=DrivePowerManager('/dev/sr0',self.cfg(),device_exists=device_always_present, runner=run,clock=lambda:clock[0])
         m.start();clock[0]=12
         m.tick()
-        self.assertEqual(m.snapshot(reader_active=False)['power_condition_probe'], 'partial')
-        self.assertEqual(m.snapshot(reader_active=False)['power_condition_probe_exit_code'],5)
+        self.assertEqual(m.snapshot(is_disc_audio_reader_active=False)['power_condition_probe'], 'partial')
+        self.assertEqual(m.snapshot(is_disc_audio_reader_active=False)['power_condition_probe_exit_code'],5)
 
 
 class DriveStatusGraceTests(unittest.TestCase):
@@ -279,6 +285,16 @@ class DriveDisappearanceTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'device disappeared'):
                 manager._start_motor()
 
+    def test_missing_device_is_checked_also_with_an_injected_runner(self):
+        commands = []
+        manager = DrivePowerManager('/dev/sr0', {
+            'enabled': True, 'strategy': 'keepalive',
+            'interval': 10.0, 'overrides': {},
+        }, runner=lambda args, **_: commands.append(args), device_exists=lambda _device: False)
+        with self.assertRaisesRegex(RuntimeError, 'device disappeared'):
+            manager._start_motor()
+        self.assertEqual(commands, [])
+
     def test_rebind_preserves_keepalive_and_rearms_polling(self):
         clock = lambda: 100.0
         manager = DrivePowerManager('/dev/sr0', {
@@ -300,7 +316,7 @@ class DriveDisappearanceTests(unittest.TestCase):
             'interval': 10.0, 'overrides': {},
         })
         with self.assertRaises(RuntimeError):
-            manager.rebind_device('/dev/sr1', reader_active=True)
+            manager.rebind_device('/dev/sr1', is_disc_audio_reader_active=True)
         self.assertEqual(manager.device, '/dev/sr0')
 
     def test_rebind_refuses_missing_or_unexpected_device(self):

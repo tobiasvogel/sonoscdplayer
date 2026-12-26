@@ -255,7 +255,7 @@ class DiscMonitorTests(unittest.TestCase):
                 disc = SimpleNamespace(tracks=[SimpleNamespace(number=1)])
                 m, counts = make_monitor(codes, disc)
                 m.identity = object()
-                m.identity_reader = lambda _: m.identity
+                m.read_disc_identity = lambda _: m.identity
                 m.loaded_toc = SimpleNamespace(tracks=[object(), object()])
                 self.assertTrue(m.poll(c))
                 self.assertEqual(c.disc_status.mode, DiscMode.EJECTED)
@@ -336,7 +336,7 @@ class DiscMonitorTests(unittest.TestCase):
                         media=lambda p: media_calls.append(p) or CDS_DISC_OK,
                         toc=lambda _: new_disc,
                         path_exists=lambda _: present[0],
-                        identity_reader=lambda _: expected_id,
+                        read_disc_identity=lambda _: expected_id,
                         recover=lambda _: '/dev/sr0',
                         on_rebind=rebindings.append, lock=fake_lock)
         self.assertTrue(m.poll(c))
@@ -360,7 +360,7 @@ class DiscMonitorTests(unittest.TestCase):
         m = DiscMonitor('/dev/sr0', expected_id,
                         media=lambda _: CDS_NO_DISC,
                         path_exists=lambda p: device_paths[p],
-                        identity_reader=lambda p: expected_id if p == '/dev/sr1' else None,
+                        read_disc_identity=lambda p: expected_id if p == '/dev/sr1' else None,
                         recover=lambda _: '/dev/sr1',
                         on_rebind=observed.append, lock=fake_lock)
         self.assertTrue(m.poll(c))
@@ -376,7 +376,7 @@ class DiscMonitorTests(unittest.TestCase):
         counts = {'media': 0, 'rebind': 0}
         m = DiscMonitor('/dev/sr0', expected_id,
                         path_exists=lambda _: True,
-                        identity_reader=lambda _: None,
+                        read_disc_identity=lambda _: None,
                         recover=lambda _: '/dev/sr1',
                         media=lambda _: counts.__setitem__('media', counts['media']+1),
                         on_rebind=lambda _: counts.__setitem__('rebind', counts['rebind']+1),
@@ -412,14 +412,14 @@ class DiscMonitorTests(unittest.TestCase):
         def failed_rebind(_):
             raise RuntimeError('cannot update power manager')
         m = DiscMonitor('/dev/sr0', expected_id, path_exists=lambda _: present[0],
-                        identity_reader=lambda _: expected_id,
+                        read_disc_identity=lambda _: expected_id,
                         recover=lambda _: '/dev/sr0',
                         on_rebind=failed_rebind, lock=fake_lock)
         self.assertTrue(m.poll(c))
         present[0] = True
         self.assertFalse(m.poll(c))
         self.assertEqual(c.disc_status.mode, DiscMode.NO_DRIVE)
-        self.assertTrue(m._disconnected)
+        self.assertTrue(m.is_disconnected)
 
 
     def test_play_boundary_unchanged_toc_is_approved(self):
@@ -433,7 +433,7 @@ class DiscMonitorTests(unittest.TestCase):
         m = DiscMonitor('/dev/sr0', identity,
                         media=lambda _: calls.append('media') or CDS_DISC_OK,
                         toc=lambda _: calls.append('toc') or disc,
-                        identity_reader=lambda _: identity,
+                        read_disc_identity=lambda _: identity,
                         path_exists=lambda _: True, lock=fake_lock)
         m.loaded_toc = disc
         self.assertTrue(m.validate_before_play(c))
@@ -450,7 +450,7 @@ class DiscMonitorTests(unittest.TestCase):
         c.state = PlayerState().disc_loaded((1,))
         c.disc_status = DiscStatus.ready('/dev/sr0', 1)
         m = DiscMonitor('/dev/sr0', identity, media=lambda _: CDS_DISC_OK,
-                        toc=lambda _: new, identity_reader=lambda _: identity,
+                        toc=lambda _: new, read_disc_identity=lambda _: identity,
                         path_exists=lambda _: True, lock=fake_lock)
         m.loaded_toc = old
         self.assertTrue(m.validate_before_play(c))
@@ -467,7 +467,7 @@ class DiscMonitorTests(unittest.TestCase):
         identity = object()
         m = DiscMonitor('/dev/sr0', identity, media=lambda _: CDS_NO_DISC,
                         toc=lambda _: self.fail('TOC must not be queried'),
-                        identity_reader=lambda _: identity,
+                        read_disc_identity=lambda _: identity,
                         path_exists=lambda _: True, lock=fake_lock)
         m.loaded_toc = disc
         self.assertFalse(m.validate_before_play(c))
@@ -480,7 +480,7 @@ class DiscMonitorTests(unittest.TestCase):
         c.disc_status = DiscStatus.ready('/dev/sr0', 1)
         original = object()
         m = DiscMonitor('/dev/sr0', original, media=lambda _: self.fail('media forbidden'),
-                        identity_reader=lambda _: None,
+                        read_disc_identity=lambda _: None,
                         path_exists=lambda _: True, lock=fake_lock)
         self.assertFalse(m.validate_before_play(c))
         self.assertEqual(c.disc_status.mode, DiscMode.NO_DRIVE)
@@ -504,7 +504,7 @@ class DiscMonitorTests(unittest.TestCase):
         new = SimpleNamespace(tracks=[SimpleNamespace(number=1)],
                               leadout_lsn=16000)
         m = DiscMonitor('/dev/sr0', identity, media=lambda _: CDS_DISC_OK,
-                        toc=lambda _: new, identity_reader=lambda _: identity,
+                        toc=lambda _: new, read_disc_identity=lambda _: identity,
                         path_exists=lambda _: True, lock=fake_lock)
         m.loaded_toc = old
         for cmd in ('status', 'pause', 'resume'):
@@ -541,7 +541,7 @@ class DiscMonitorTests(unittest.TestCase):
                         media=lambda _: CDS_DISC_OK,
                         toc=lambda _: replacement,
                         path_exists=lambda _: True,
-                        identity_reader=lambda _: original_id,
+                        read_disc_identity=lambda _: original_id,
                         lock=fake_lock)
         m.loaded_toc = original
         self.assertTrue(disc_allows_new_play(
@@ -560,7 +560,7 @@ class DiscMonitorTests(unittest.TestCase):
                         media=lambda _: CDS_DISC_OK,
                         toc=lambda _: (_ for _ in ()).throw(ValueError('unreadable')),
                         path_exists=lambda _: True,
-                        identity_reader=lambda _: original_id,
+                        read_disc_identity=lambda _: original_id,
                         lock=fake_lock)
         m.loaded_toc = SimpleNamespace(tracks=[SimpleNamespace(number=1)])
         self.assertFalse(disc_allows_new_play(

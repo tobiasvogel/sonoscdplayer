@@ -60,7 +60,7 @@ def monitor_for(controller, media=CDS_DISC_OK):
     toc = NS(tracks=[NS(number=1), NS(number=2)])
     monitor = DiscMonitor('/dev/sr0', identity, media=lambda _: media,
                           toc=lambda _: toc, path_exists=lambda _: True,
-                          identity_reader=lambda _: identity, lock=fake_lock)
+                          read_disc_identity=lambda _: identity, lock=fake_lock)
     monitor.loaded_toc = toc
     return monitor
 

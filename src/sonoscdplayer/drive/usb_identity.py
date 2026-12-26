@@ -46,7 +46,7 @@ def recovered_device(original: UsbDriveId, *, sys_root='/sys/class/block',
         raise RuntimeError('USB drive identity was not available at startup')
     root = Path(sys_root)
     names = (list_nodes() if list_nodes is not None
-             else (p.name for p in root.glob('sr[0-9]*')))
+             else (block_device_path.name for block_device_path in root.glob('sr[0-9]*')))
     matches = []
     for name in names:
         if not re.fullmatch(r'sr[0-9]+', name):

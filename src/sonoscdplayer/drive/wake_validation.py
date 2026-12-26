@@ -7,10 +7,10 @@ import time
 
 
 
-def _record(diagnostics, stage, **details):
+def _record(diagnostics, wake_check_step, **details):
     """Only record results of checks already being performed."""
     if diagnostics is not None:
-        diagnostics.update(stage=stage, **details)
+        diagnostics.update(stage=wake_check_step, **details)
 
 
 def verify_woken_disc(monitor, device, *, diagnostics=None):
@@ -31,41 +31,41 @@ def verify_woken_disc(monitor, device, *, diagnostics=None):
         _record(diagnostics, "original_identity_or_toc_missing")
         return False
 
-    stage = "device_presence"
+    wake_check_step = "device_presence"
     try:
         if not monitor.path_exists(device):
             _record(diagnostics, "device_missing")
             return False
 
-        stage = "usb_identity"
-        if monitor.identity_reader(device) != monitor.identity:
+        wake_check_step = "usb_identity"
+        if monitor.read_disc_identity(device) != monitor.identity:
             _record(diagnostics, "usb_identity_changed")
             return False
 
-        stage = "media_status"
+        wake_check_step = "media_status"
         media_code = monitor.media(device)
         if media_code != CDS_DISC_OK:
             _record(diagnostics, "media_not_ready",
                     media_code=media_code)
             return False
 
-        stage = "toc_read"
+        wake_check_step = "toc_read"
         toc = monitor.read_toc(device)
         if not toc.tracks:
             _record(diagnostics, "toc_empty")
             return False
 
-        stage = "device_recheck"
+        wake_check_step = "device_recheck"
         if not monitor.path_exists(device):
             _record(diagnostics, "device_disappeared_during_toc")
             return False
 
-        stage = "identity_recheck"
-        if monitor.identity_reader(device) != monitor.identity:
+        wake_check_step = "identity_recheck"
+        if monitor.read_disc_identity(device) != monitor.identity:
             _record(diagnostics, "usb_identity_changed_during_toc")
             return False
 
-        stage = "toc_comparison"
+        wake_check_step = "toc_comparison"
         if toc != monitor.loaded_toc:
             # Another CD was put in while the drive slept (its own eject
             # button). The drive woke and reads it: that is a disc change for
@@ -82,7 +82,7 @@ def verify_woken_disc(monitor, device, *, diagnostics=None):
 
     except (OSError, RuntimeError, ValueError, TimeoutError) as exc:
         _record(diagnostics, "check_exception",
-                check=stage, exception=type(exc).__name__)
+                check=wake_check_step, exception=type(exc).__name__)
         return False
 
 
@@ -120,19 +120,19 @@ def wait_for_woken_disc(
         if diagnostics is not None:
             diagnostics["attempts"] = diagnostics.get("attempts", 0) + 1
 
-        stage = "outer_device_presence"
+        wake_check_step = "outer_device_presence"
         try:
             if not monitor.path_exists(device):
                 _record(diagnostics, "device_missing_before_check")
                 return False
 
-            stage = "outer_usb_identity"
-            if monitor.identity_reader(device) != monitor.identity:
+            wake_check_step = "outer_usb_identity"
+            if monitor.read_disc_identity(device) != monitor.identity:
                 _record(diagnostics, "usb_identity_changed_before_check")
                 return False
         except (OSError, RuntimeError, ValueError, TimeoutError) as exc:
             _record(diagnostics, "check_exception",
-                    check=stage, exception=type(exc).__name__)
+                    check=wake_check_step, exception=type(exc).__name__)
             return False
 
         if verify_woken_disc(monitor, device, diagnostics=diagnostics):

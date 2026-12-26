@@ -23,8 +23,8 @@ CDS_DISC_OK = 4
 def optical_devices(*, sys_root=Path('/sys/class/block'),
                     dev_root=Path('/dev')) -> tuple[str, ...]:
     """Enumerate device nodes, never adopt a new drive by assumption."""
-    names = sorted((p.name for p in sys_root.glob('sr[0-9]*')
-                    if re.fullmatch(r'sr[0-9]+', p.name)),
+    names = sorted((block_device_path.name for block_device_path in sys_root.glob('sr[0-9]*')
+                    if re.fullmatch(r'sr[0-9]+', block_device_path.name)),
                    key=lambda name: int(name[2:]))
     return tuple(str(dev_root / name) for name in names if (dev_root / name).exists())
 
@@ -32,11 +32,11 @@ def optical_devices(*, sys_root=Path('/sys/class/block'),
 def drive_media_status(device: str) -> int:
     """One read-only ioctl; absence of reliable status is not 'no disc'."""
     # Nonblocking open avoids waiting for media on drives with an empty tray.
-    fd = os.open(device, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+    file_descriptor = os.open(device, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
     try:
-        return fcntl.ioctl(fd, CDROM_DRIVE_STATUS, 0)
+        return fcntl.ioctl(file_descriptor, CDROM_DRIVE_STATUS, 0)
     finally:
-        os.close(fd)
+        os.close(file_descriptor)
 
 
 def classify_unavailable(device: str | None, media_status=None,

@@ -66,7 +66,7 @@ def idle_for_disc_io(controller) -> bool:
             and not controller._group_uncertain)
 
 
-def _toc_key(disc):
+def _hashable_toc_identity(disc):
     """Hashable identity of a TOC (DiscTOC is hashable; test doubles may not be)."""
     try:
         hash(disc)
@@ -79,7 +79,7 @@ class DiscMonitor:
     """Watches one drive for disc changes; only the service worker calls poll()."""
 
     def __init__(self, device, identity, *, media=drive_media_status,
-                 toc=None, path_exists=None, identity_reader=usb_identity,
+                 toc=None, path_exists=None, read_disc_identity=usb_identity,
                  lock=drive_lock, recover=recovered_device, on_rebind=None,
                  cdtext=None, clock=time.monotonic, find_drives=optical_devices):
         from sonoscdplayer.audio.table_of_contents import read_toc
@@ -88,7 +88,7 @@ class DiscMonitor:
         self.media = media
         self.read_toc = toc if toc is not None else read_toc
         self.path_exists = path_exists if path_exists is not None else lambda p: Path(p).exists()
-        self.identity_reader = identity_reader
+        self.read_disc_identity = read_disc_identity
         self.lock = lock
         self.recover = recover
         self.on_rebind = on_rebind
@@ -112,7 +112,7 @@ class DiscMonitor:
         # up to its timeout, or hang on some discs); PLAY cancels it.
         self.cdtext_pending = False
         self._cdtext_thread = None
-        self._cdtext_proc = None
+        self._cdtext_process = None
         self._cdtext_cancel = threading.Event()
         self._cdtext_hangs = set()      # TOCs on which cd-info timed out
         # PLAY came before CD-TEXT was read: read it later, once the player
@@ -171,7 +171,7 @@ class DiscMonitor:
         if self._disconnected:
             return self._recover_or_hold(controller)
         try:
-            current_id = self.identity_reader(self.device)
+            current_id = self.read_disc_identity(self.device)
         except (OSError, ValueError):
             # USB sysfs can disappear between checking the device path and
             # reading its identity. Keep the player alive, but revoke READY.
@@ -249,7 +249,7 @@ class DiscMonitor:
             return False
         if self.identity is not None:
             try:
-                if self.identity_reader(self.device) != self.identity:
+                if self.read_disc_identity(self.device) != self.identity:
                     return False
             except (OSError, ValueError):
                 # A passive check must not bring down playback on USB removal.
@@ -282,7 +282,7 @@ class DiscMonitor:
             self._mark_disconnected(controller) if not self.path_exists(self.device) else None
             return False
         try:
-            current_id = self.identity_reader(self.device)
+            current_id = self.read_disc_identity(self.device)
         except (OSError, ValueError):
             self._mark_disconnected(controller, 'USB identity unavailable')
             return False
@@ -317,7 +317,7 @@ class DiscMonitor:
                 # PLAY waits for nothing extra: no CD-TEXT on this path.
                 self.loaded_cdtext = None
                 controller.state = controller.state.disc_loaded(
-                    tuple(t.number for t in disc.tracks))
+                    tuple(track.number for track in disc.tracks))
                 self._set_status(controller,
                                  DiscStatus.ready(self.device, len(disc.tracks)))
                 return True
@@ -337,7 +337,7 @@ class DiscMonitor:
         self._late_cdtext = None
         if self.read_cdtext is None:
             return
-        if _toc_key(disc) in self._cdtext_hangs:
+        if _hashable_toc_identity(disc) in self._cdtext_hangs:
             self.loaded_cdtext = ('failed', {}, {}, 'cd-info timed out before on this disc; skipped')
             return
         self._cdtext_cancel = threading.Event()
@@ -358,9 +358,9 @@ class DiscMonitor:
             return
         retrying = self.cdtext_retry_pending
         self._cdtext_cancel.set()
-        proc = self._cdtext_proc
-        if proc is not None and proc.poll() is None:
-            proc.kill()
+        running_cdtext_process = self._cdtext_process
+        if running_cdtext_process is not None and running_cdtext_process.poll() is None:
+            running_cdtext_process.kill()
         thread.join(timeout=5)
         if retrying:
             # A later read keeps what is known; PLAY again defers it again.
@@ -434,7 +434,7 @@ class DiscMonitor:
                 with self.lock(self.device, blocking=False) as acquired:
                     if acquired:
                         ran = True
-                        value = self._call_cdtext_reader(cancel)
+                        value = self._call_read_cdtext(cancel)
                         break
                 if time.monotonic() >= deadline:
                     break                   # drive stays busy: no CD-TEXT this time
@@ -444,7 +444,7 @@ class DiscMonitor:
         if cancel.is_set():
             return
         if isinstance(value, tuple) and value and value[-1] == 'cd-info timed out':
-            self._cdtext_hangs.add(_toc_key(disc))
+            self._cdtext_hangs.add(_hashable_toc_identity(disc))
         if later:
             self.cdtext_retry_pending = False
             self._cdtext_idle_since = None
@@ -458,22 +458,24 @@ class DiscMonitor:
         self.loaded_cdtext = value
         self.cdtext_pending = False
 
-    def _call_cdtext_reader(self, cancel):
+    def _call_read_cdtext(self, cancel):
         def run(args, **options):
             timeout = options.get('timeout')
-            proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            self._cdtext_proc = proc
+            cdtext_process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                              text=True)
+            self._cdtext_process = cdtext_process
             try:
-                out, err = proc.communicate(timeout=timeout)
+                stdout_text, stderr_text = cdtext_process.communicate(timeout=timeout)
             except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.communicate()
+                cdtext_process.kill()
+                cdtext_process.communicate()
                 raise
             finally:
-                self._cdtext_proc = None
+                self._cdtext_process = None
             if cancel.is_set():
                 raise OSError('cancelled')
-            return subprocess.CompletedProcess(args, proc.returncode, out, err)
+            return subprocess.CompletedProcess(args, cdtext_process.returncode,
+                                               stdout_text, stderr_text)
         try:
             return self.read_cdtext(self.device, runner=run)
         except TypeError:
@@ -487,7 +489,7 @@ class DiscMonitor:
         try:
             device = self.recover(self.identity)
             if (not self.path_exists(device)
-                    or self.identity_reader(device) != self.identity):
+                    or self.read_disc_identity(device) != self.identity):
                 raise RuntimeError('USB identity not verified after rediscovery')
             # Rebinding a power manager or reader path may fail; remain in
             # NO_DRIVE and retry later instead of publishing a false READY.
@@ -518,7 +520,7 @@ class DiscMonitor:
             return False                    # several drives: never guess one
         device = drives[0]
         try:
-            identity = self.identity_reader(device)
+            identity = self.read_disc_identity(device)
         except (OSError, ValueError):
             identity = None
         if identity is None:
@@ -551,6 +553,11 @@ class DiscMonitor:
         self.device = device
         self._disconnected = False
         self._disconnect_error = None
+
+    @property
+    def is_disconnected(self) -> bool:
+        """True from the moment the drive vanished until it is found again."""
+        return self._disconnected
 
     def _mark_disconnected(self, controller, reason=None):
         if not self._disconnected:

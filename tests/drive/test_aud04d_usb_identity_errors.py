@@ -17,7 +17,7 @@ def monitor():
                        media=lambda _: CDS_DISC_OK,
                        toc=lambda _: SimpleNamespace(tracks=(SimpleNamespace(number=1),)),
                        path_exists=lambda _: True,
-                       identity_reader=failing_identity,
+                       read_disc_identity=failing_identity,
                        lock=fake_lock)
 
 
@@ -29,7 +29,7 @@ def test_idle_poll_revokes_stale_disc_without_raising():
     assert worker.poll(controller) is True
     assert controller.disc_status.mode == DiscMode.NO_DRIVE
     assert controller.state.track_numbers == ()
-    assert worker._disconnected is True
+    assert worker.is_disconnected is True
 
 
 def test_play_validation_blocks_on_usb_identity_error():
@@ -52,7 +52,7 @@ def test_disconnected_monitor_can_attempt_verified_recovery():
     worker._disconnected = True
     called = []
     worker.recover = lambda identity: (called.append(identity), '/dev/sr0')[1]
-    worker.identity_reader = lambda _: worker.identity
+    worker.read_disc_identity = lambda _: worker.identity
     assert worker.poll(controller) is True
     assert called == [worker.identity]
     assert controller.disc_status.mode == DiscMode.LOADING

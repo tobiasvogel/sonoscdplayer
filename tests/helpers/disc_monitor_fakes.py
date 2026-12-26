@@ -53,6 +53,6 @@ def make_monitor(status, toc=None, *, lock=fake_lock):
             raise ValueError('invalid audio CD')
         return toc
     monitor = DiscMonitor('/dev/sr0', None, media=media, toc=read,
-                          path_exists=lambda _: True, identity_reader=lambda _: None,
+                          path_exists=lambda _: True, read_disc_identity=lambda _: None,
                           lock=lock)
     return monitor, counts

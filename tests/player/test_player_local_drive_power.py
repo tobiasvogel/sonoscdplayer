@@ -59,7 +59,8 @@ def make_power(now=180.0, *, sleeping=False):
         '/dev/sr0', {'enabled': True, 'strategy': 'keepalive',
                      'interval': 10.0, 'overrides': {},
                      'idle_spin_down_seconds': 180.0},
-        runner=runner, clock=lambda: clock[0], active_strategy='keepalive',
+        runner=runner, device_exists=lambda _device: True,
+        clock=lambda: clock[0], active_strategy='keepalive',
         last_start=0.0, _started=True,
         idle_policy=IdleDrivePolicy(idle_seconds=180, last_activity=0),
     )

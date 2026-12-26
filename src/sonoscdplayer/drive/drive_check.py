@@ -118,7 +118,7 @@ def read_sysfs_text(path: Path) -> str | None:
 
 
 def describe_drive(device: str, *, sys_root=Path('/sys/class/block'),
-                   identity_reader=usb_identity) -> DriveDescription:
+                   read_disc_identity=usb_identity) -> DriveDescription:
     """Vendor, model and firmware from sysfs; USB ids without the serial."""
     name = device.rsplit('/', 1)[-1]
     scsi_device = Path(sys_root) / name / 'device'
@@ -127,7 +127,7 @@ def describe_drive(device: str, *, sys_root=Path('/sys/class/block'),
         vendor=read_sysfs_text(scsi_device / 'vendor'),
         model=read_sysfs_text(scsi_device / 'model'),
         firmware=read_sysfs_text(scsi_device / 'rev'))
-    identity = identity_reader(device, sys_root=str(sys_root))
+    identity = read_disc_identity(device, sys_root=str(sys_root))
     if identity is not None:
         description.usb_vendor_id = identity.vendor
         description.usb_product_id = identity.product
@@ -181,17 +181,17 @@ class DriveChecker:
 
     def __init__(self, device: str, *, run_command=subprocess.run,
                  clock=time.monotonic, sleep=time.sleep,
-                 media_status=drive_media_status, identity_reader=usb_identity,
-                 eject=eject_tray, cdtext_reader=read_cdtext,
+                 media_status=drive_media_status, read_disc_identity=usb_identity,
+                 eject=eject_tray, read_cdtext=read_cdtext,
                  discid_module=None, sys_root=Path('/sys/class/block')):
         self.device = device
         self.run_command = run_command
         self.clock = clock
         self.sleep = sleep
         self.media_status = media_status
-        self.identity_reader = identity_reader
+        self.read_disc_identity = read_disc_identity
         self.eject = eject
-        self.cdtext_reader = cdtext_reader
+        self.read_cdtext = read_cdtext
         self.discid_module = discid_module
         self.sys_root = Path(sys_root)
         self.toc: DiscTOC | None = None
@@ -204,7 +204,7 @@ class DriveChecker:
         report = DriveCheckReport(
             software_version=software_version,
             drive=describe_drive(self.device, sys_root=self.sys_root,
-                                 identity_reader=self.identity_reader))
+                                 read_disc_identity=self.read_disc_identity))
         for check in (self.check_audio_cd_present, self.check_table_of_contents):
             progress(check.__doc__.splitlines()[0])
             result = check()
@@ -252,9 +252,9 @@ class DriveChecker:
         return self.toc.tracks[0]
 
     @staticmethod
-    def complete(data: bytes, sector_count: int) -> bool:
+    def complete(pcm_bytes: bytes, sector_count: int) -> bool:
         """cdparanoia returned the requested sectors (one sector tolerance)."""
-        return abs(len(data) - sector_count * SECTOR_BYTES) <= SECTOR_BYTES
+        return abs(len(pcm_bytes) - sector_count * SECTOR_BYTES) <= SECTOR_BYTES
 
     # ---- checks --------------------------------------------------------
 
@@ -293,7 +293,7 @@ class DriveChecker:
     def check_usb_identity(self) -> CheckResult:
         """Identify the drive for USB reconnects"""
         title = 'Recognized again after a USB reconnect'
-        identity = self.identity_reader(self.device, sys_root=str(self.sys_root))
+        identity = self.read_disc_identity(self.device, sys_root=str(self.sys_root))
         if identity is not None:
             return CheckResult('usb_identity', title, PASS,
                                'USB vendor, product and serial number are readable')
@@ -308,7 +308,7 @@ class DriveChecker:
     def check_cd_text(self) -> CheckResult:
         """Read CD-TEXT"""
         title = 'CD-TEXT (titles stored on the CD)'
-        status, disc, tracks, error = self.cdtext_reader(self.device)
+        status, disc, tracks, error = self.read_cdtext(self.device)
         if status == 'available':
             named = sum(1 for fields in tracks.values() if fields.get('TITLE'))
             return CheckResult('cd_text', title, PASS,
@@ -345,15 +345,16 @@ class DriveChecker:
         try:
             # A short read first, so that spin-up is not counted as speed.
             self.read_audio(track.number, 0, SECTORS_PER_SECOND)
-            data, elapsed = self.read_audio(track.number, 0, sectors)
+            pcm_bytes, elapsed = self.read_audio(track.number, 0, sectors)
         except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
             return CheckResult('read_speed', title, FAIL, f'audio could not be read: {exc}')
-        if not self.complete(data, sectors):
+        if not self.complete(pcm_bytes, sectors):
             return CheckResult('read_speed', title, FAIL,
-                               f'incomplete read: {len(data)} of {sectors * SECTOR_BYTES} bytes')
-        speed = (len(data) / PCM_BYTES_PER_SECOND) / max(elapsed, 1e-6)
+                               f'incomplete read: {len(pcm_bytes)} of '
+                               f'{sectors * SECTOR_BYTES} bytes')
+        speed = (len(pcm_bytes) / PCM_BYTES_PER_SECOND) / max(elapsed, 1e-6)
         summary = (f'{speed:.1f}x playback speed '
-                   f'({len(data) / PCM_BYTES_PER_SECOND:.0f} s of audio in {elapsed:.1f} s)')
+                   f'({len(pcm_bytes) / PCM_BYTES_PER_SECOND:.0f} s of audio in {elapsed:.1f} s)')
         if speed < MINIMUM_READ_SPEED:
             return CheckResult('read_speed', title, FAIL,
                                summary + f'; at least {MINIMUM_READ_SPEED}x is needed')
@@ -369,12 +370,13 @@ class DriveChecker:
         sectors = min(track.sectors, SEEK_TEST_SECONDS * SECTORS_PER_SECOND)
         first = track.sectors - sectors
         try:
-            data, elapsed = self.read_audio(track.number, first, sectors)
+            pcm_bytes, elapsed = self.read_audio(track.number, first, sectors)
         except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
             return CheckResult('seek', title, FAIL, f'the end of the disc could not be read: {exc}')
-        if not self.complete(data, sectors):
+        if not self.complete(pcm_bytes, sectors):
             return CheckResult('seek', title, FAIL,
-                               f'incomplete read: {len(data)} of {sectors * SECTOR_BYTES} bytes')
+                               f'incomplete read: {len(pcm_bytes)} of '
+                               f'{sectors * SECTOR_BYTES} bytes')
         return CheckResult('seek', title, PASS,
                            f'last {sectors // SECTORS_PER_SECOND} s of track {track.number} '
                            f'read in {elapsed:.1f} s')
@@ -382,15 +384,15 @@ class DriveChecker:
     def check_repeatable_read(self) -> CheckResult:
         """Read the same audio twice"""
         title = 'Same audio on a second read'
-        track = max(self.toc.tracks, key=lambda item: item.sectors)
+        track = max(self.toc.tracks, key=lambda candidate_track: candidate_track.sectors)
         sectors = min(track.sectors, REPEAT_TEST_SECONDS * SECTORS_PER_SECOND)
         first = (track.sectors - sectors) // 2
         try:
-            data_one, _ = self.read_audio(track.number, first, sectors)
-            data_two, _ = self.read_audio(track.number, first, sectors)
+            first_pcm_bytes, _ = self.read_audio(track.number, first, sectors)
+            second_pcm_bytes, _ = self.read_audio(track.number, first, sectors)
         except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
             return CheckResult('repeatable_read', title, FAIL, f'audio could not be read: {exc}')
-        if hashlib.sha256(data_one).digest() == hashlib.sha256(data_two).digest():
+        if hashlib.sha256(first_pcm_bytes).digest() == hashlib.sha256(second_pcm_bytes).digest():
             return CheckResult('repeatable_read', title, PASS,
                                f'{sectors // SECTORS_PER_SECOND} s from the middle of '
                                f'track {track.number} identical on both reads')
@@ -426,7 +428,7 @@ class DriveChecker:
             woken_toc = self.read_table_of_contents()
             track = self.first_audio_track()
             sectors = min(track.sectors, WAKE_TEST_AUDIO_SECONDS * SECTORS_PER_SECOND)
-            data, _ = self.read_audio(track.number, 0, sectors)
+            pcm_bytes, _ = self.read_audio(track.number, 0, sectors)
         except (RuntimeError, OSError, TOCError, subprocess.TimeoutExpired) as exc:
             return CheckResult('spin_down', title, FAIL,
                                f'the drive did not wake up properly: {exc}')
@@ -434,7 +436,7 @@ class DriveChecker:
         if woken_toc != self.toc:
             return CheckResult('spin_down', title, FAIL,
                                'after waking, the drive reports a different table of contents')
-        if not self.complete(data, sectors):
+        if not self.complete(pcm_bytes, sectors):
             return CheckResult('spin_down', title, FAIL, 'after waking, audio was incomplete')
         summary = f'awake with audio after {wake_seconds:.1f} s'
         if wake_seconds >= MAXIMUM_WAKE_SECONDS:

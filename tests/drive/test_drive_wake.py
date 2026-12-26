@@ -42,7 +42,7 @@ class WakeValidationTests(unittest.TestCase):
             identity="verified-usb-drive",
             loaded_toc=toc,
             path_exists=lambda device: True,
-            identity_reader=lambda device: "verified-usb-drive",
+            read_disc_identity=lambda device: "verified-usb-drive",
             media=lambda device: CDS_DISC_OK,
             read_toc=lambda device: toc,
         )
@@ -68,7 +68,7 @@ class WakeValidationTests(unittest.TestCase):
 
     def test_different_usb_identity_rejected(self):
         monitor = self.make_monitor(
-            identity_reader=lambda device: "other-drive"
+            read_disc_identity=lambda device: "other-drive"
         )
         self.assertFalse(verify_woken_disc(monitor, "/dev/sr0"))
 
@@ -112,7 +112,7 @@ class WakeWaitTests(unittest.TestCase):
             identity="known-drive",
             loaded_toc=toc,
             path_exists=lambda dev: True,
-            identity_reader=identity or (lambda dev: "known-drive"),
+            read_disc_identity=identity or (lambda dev: "known-drive"),
             media=media or (lambda dev: CDS_DISC_OK),
             read_toc=lambda dev: toc,
         )
@@ -216,14 +216,14 @@ class WakeWaitTests(unittest.TestCase):
 
 class USBWakeRaceTests(unittest.TestCase):
 
-    def make_monitor(self, identity_reader, read_toc):
+    def make_monitor(self, read_disc_identity, read_toc):
         toc = SimpleNamespace(tracks=(1, 2, 3))
         return SimpleNamespace(
             device="/dev/sr0",
             identity="original-usb",
             loaded_toc=toc,
             path_exists=lambda dev: True,
-            identity_reader=identity_reader,
+            read_disc_identity=read_disc_identity,
             media=lambda dev: CDS_DISC_OK,
             read_toc=read_toc,
         )
@@ -306,7 +306,7 @@ class WakeDiagnosticTests(unittest.TestCase):
             identity="original-drive",
             loaded_toc=toc,
             path_exists=lambda device: True,
-            identity_reader=lambda device: "original-drive",
+            read_disc_identity=lambda device: "original-drive",
             media=lambda device: CDS_DISC_OK,
             read_toc=lambda device: toc,
         )
@@ -339,7 +339,7 @@ class WakeDiagnosticTests(unittest.TestCase):
     def test_usb_identity_changed(self):
         self.check(
             self.make_monitor(
-                identity_reader=lambda device: "replacement"
+                read_disc_identity=lambda device: "replacement"
             ),
             "usb_identity_changed", False,
         )
@@ -596,7 +596,7 @@ class PlayerWakeGateTests(unittest.TestCase):
             identity="known-drive",
             loaded_toc=toc,
             path_exists=lambda dev: True,
-            identity_reader=lambda dev: "known-drive",
+            read_disc_identity=lambda dev: "known-drive",
             media=lambda dev: CDS_DISC_OK,
             read_toc=lambda dev: toc,
         )
@@ -683,7 +683,7 @@ class PlayerWakeGateTests(unittest.TestCase):
     def test_changed_usb_identity_blocks_play(self):
         power = self.make_power()
         monitor = self.make_monitor()
-        monitor.identity_reader = lambda dev: "other-drive"
+        monitor.read_disc_identity = lambda dev: "other-drive"
         self.assertFalse(wake_before_new_play(
             power, monitor,
             {"command": "play-selected"}, stopped=True
@@ -874,7 +874,7 @@ class FakePower:
         self.idle_policy.play_must_wait = False
         return True
 
-    def snapshot(self, *, reader_active):
+    def snapshot(self, *, is_disc_audio_reader_active):
         return {
             "idle_waking": self.idle_policy.wake_in_progress,
             "idle_wake_fault_latched":
@@ -1055,7 +1055,7 @@ class Power:
         )
         return False
 
-    def snapshot(self, *, reader_active):
+    def snapshot(self, *, is_disc_audio_reader_active):
         p = self.idle_policy
         return {
             "idle_waking": p.wake_in_progress,
@@ -1267,7 +1267,7 @@ class SuccessfulPower:
         )
         return True
 
-    def snapshot(self, *, reader_active):
+    def snapshot(self, *, is_disc_audio_reader_active):
         p = self.idle_policy
         return {
             "idle_waking": p.wake_in_progress,
@@ -1561,7 +1561,7 @@ class ServeFakePower:
         self.idle_policy.play_must_wait = False
         return True
 
-    def snapshot(self, *, reader_active):
+    def snapshot(self, *, is_disc_audio_reader_active):
         return {
             "idle_waking": self.idle_policy.wake_in_progress,
             "idle_wake_fault_latched":
@@ -1757,6 +1757,7 @@ class WakeTransportFailureTests(unittest.TestCase):
                 "overrides": {},
             },
             runner=runner,
+            device_exists=lambda _device: True,
             clock=lambda: 100.0,
         )
         power.active_strategy = "keepalive"

@@ -30,14 +30,14 @@ def load_config(path):
     Raises:
         ValueError: an invalid value or combination of values.
     """
-    raw = tomllib.loads(Path(path).read_text(encoding='utf-8')).get('drive_power', {})
-    if not isinstance(raw, dict):
+    drive_power_table = tomllib.loads(Path(path).read_text(encoding='utf-8')).get('drive_power', {})
+    if not isinstance(drive_power_table, dict):
         raise ValueError('drive_power must be a table')
-    enabled = raw.get('enabled', True)
-    strategy = raw.get('strategy', 'auto')
-    interval = raw.get('keepalive_interval_seconds', 10)
-    idle_seconds = raw.get('idle_spin_down_seconds', None)
-    changes = raw.get('mode_page_overrides', {})
+    enabled = drive_power_table.get('enabled', True)
+    strategy = drive_power_table.get('strategy', 'auto')
+    interval = drive_power_table.get('keepalive_interval_seconds', 10)
+    idle_seconds = drive_power_table.get('idle_spin_down_seconds', None)
+    changes = drive_power_table.get('mode_page_overrides', {})
     if type(enabled) is not bool or strategy not in STRATEGIES:
         raise ValueError('invalid drive_power enabled/strategy')
     if type(interval) not in (int, float) or not 3 <= interval <= 3600:
@@ -47,8 +47,10 @@ def load_config(path):
             raise ValueError('idle_spin_down_seconds must be 30..86400 seconds')
         if not enabled or strategy not in ('keepalive', 'auto'):
             raise ValueError('idle spin-down requires enabled keepalive or auto strategy')
-    if not isinstance(changes, dict) or any(k not in ALLOWED_FIELDS or type(v) is not int or v < 0 or v > 65535
-                                             for k, v in changes.items()):
+    if not isinstance(changes, dict) or any(
+            field_name not in ALLOWED_FIELDS or type(override_value) is not int
+            or override_value < 0 or override_value > 65535
+            for field_name, override_value in changes.items()):
         raise ValueError('invalid or unsupported power-condition field override')
     if idle_seconds is not None and changes:
         raise ValueError('idle spin-down cannot combine with power-condition overrides')
@@ -64,16 +66,23 @@ def parse_power_page(output):
             if name in ALLOWED_FIELDS}
 
 
+def device_node_exists(device) -> bool:
+    """Whether the drive's device node (e.g. /dev/sr0) is there."""
+    return Path(device).exists()
+
+
 @dataclass
 class DrivePowerManager:
     """Power management of one drive, driven by the service's worker.
 
-    ``runner`` and ``clock`` replace subprocess.run and time.monotonic in tests.
+    ``runner``, ``clock`` and ``device_exists`` replace subprocess.run,
+    time.monotonic and the device-node check in tests.
     """
     device: str
     config: dict
     runner: object = subprocess.run
     clock: object = time.monotonic
+    device_exists: object = device_node_exists
     active_strategy: str = 'off'
     supported: dict = field(default_factory=lambda: {
         'power_condition_read': False, 'power_condition_write': False,
@@ -90,13 +99,16 @@ class DrivePowerManager:
     power_condition_probe_exit_code: int | None = None
 
     def _command(self, args):
-        p = self.runner(args, capture_output=True, text=True, timeout=6, check=False)
-        if p.returncode:
-            raise RuntimeError(f'{args[0]} failed (exit {p.returncode}): {(p.stderr or "")[:160]}')
-        return p.stdout
+        completed_command = self.runner(args, capture_output=True, text=True, timeout=6,
+                                        check=False)
+        if completed_command.returncode:
+            error_text = (completed_command.stderr or '')[:160]
+            raise RuntimeError(f'{args[0]} failed (exit {completed_command.returncode}): '
+                               f'{error_text}')
+        return completed_command.stdout
 
     def _start_motor(self):
-        if self.runner is subprocess.run and not Path(self.device).exists():
+        if not self.device_exists(self.device):
             raise RuntimeError('optical drive device disappeared')
         self._command(['sg_start', '--start', self.device])
         self.supported['start_stop_unit'] = True
@@ -109,7 +121,8 @@ class DrivePowerManager:
         self.power_condition_probe_exit_code = result.returncode
         if not fields:
             raise RuntimeError(f'sdparm returned no recognised fields (exit {result.returncode}): {(result.stderr or "")[:160]}')
-        self.power_condition_fields = {k: dict(v) for k, v in fields.items()}
+        self.power_condition_fields = {field_name: dict(field_details)
+                                       for field_name, field_details in fields.items()}
         if result.returncode != 0:
             # Partial data are diagnostic, NOT proof that writes are safe.
             self.power_condition_probe = 'partial'
@@ -118,7 +131,8 @@ class DrivePowerManager:
             self.supported['power_condition_write'] = False
             return {}  # Never write based on a nonzero probe.
         self.supported['power_condition_read'] = True
-        self.supported['power_condition_write'] = any(v['changeable'] for v in fields.values())
+        self.supported['power_condition_write'] = any(field_details['changeable']
+                                                      for field_details in fields.values())
         self.power_condition_probe = 'supported'
         self.power_condition_probe_error = None
         return fields
@@ -127,17 +141,18 @@ class DrivePowerManager:
         wanted = self.config['overrides']
         if not wanted:
             return False  # no implicit firmware configuration guesses
-        for key in wanted:
-            if key not in fields or not fields[key]['changeable']:
-                raise RuntimeError(f'{key} not changeable on this drive')
-        self.original = {k: fields[k]['value'] for k in wanted}
-        for key, value in wanted.items():
-            if fields[key]['value'] == value:
+        for field_name in wanted:
+            if field_name not in fields or not fields[field_name]['changeable']:
+                raise RuntimeError(f'{field_name} not changeable on this drive')
+        self.original = {field_name: fields[field_name]['value'] for field_name in wanted}
+        for field_name, value in wanted.items():
+            if fields[field_name]['value'] == value:
                 continue
-            self._command(['sdparm', f'--set={key}={value}', '--page=0x1a', self.device])
-            self.changed[key] = self.original[key]
+            self._command(['sdparm', f'--set={field_name}={value}', '--page=0x1a', self.device])
+            self.changed[field_name] = self.original[field_name]
         verified = self._read_page()
-        if any(verified.get(k, {}).get('value') != v for k, v in wanted.items()):
+        if any(verified.get(field_name, {}).get('value') != wanted_value
+               for field_name, wanted_value in wanted.items()):
             raise RuntimeError('mode page write verification failed')
         return True
 
@@ -179,16 +194,16 @@ class DrivePowerManager:
             except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
                 self.last_error = f'motor start: {type(exc).__name__}: {exc}'
 
-    def rebind_device(self, device, *, reader_active=False):
+    def rebind_device(self, device, *, is_disc_audio_reader_active=False):
         """Switch only after caller verified the same physical optical drive.
 
         Preserve the configured polling strategy and interval. No motor STOP.
         """
-        if reader_active:
+        if is_disc_audio_reader_active:
             raise RuntimeError('cannot rebind an active CD reader')
         if not re.fullmatch(r'/dev/sr[0-9]+', device):
             raise ValueError('invalid optical device path')
-        if not Path(device).exists():
+        if not self.device_exists(device):
             raise RuntimeError('replacement optical device is unavailable')
         self.device = device
         # Re-arm a previously enabled keepalive immediately on the new path.
@@ -207,7 +222,7 @@ class DrivePowerManager:
             return False
         return self.idle_policy.activity(self.clock()) == 'wake'
 
-    def tick(self, *, reader_active=False, playback_active=False,
+    def tick(self, *, is_disc_audio_reader_active=False, is_playback_active=False,
              group_cleanup_pending=False):
         """Regular call from the worker: keepalive or idle spin-down when due."""
         if self.active_strategy != 'keepalive' or self.last_start is None:
@@ -216,11 +231,12 @@ class DrivePowerManager:
         now = self.clock()
         if policy is not None:
             action = policy.idle_action(
-                now, playback_active=playback_active, reader_active=reader_active,
+                now, is_playback_active=is_playback_active,
+                is_disc_audio_reader_active=is_disc_audio_reader_active,
                 group_cleanup_pending=group_cleanup_pending,
                 drive_ready=self.supported['start_stop_unit'])
             # Account for active reading before returning without motor I/O.
-            if reader_active:
+            if is_disc_audio_reader_active:
                 return
             if action == 'stop':
                 try:
@@ -239,7 +255,7 @@ class DrivePowerManager:
                 return
             if not policy.keepalive_allowed(now):
                 return
-        if reader_active or now - self.last_start < self.config['interval']:
+        if is_disc_audio_reader_active or now - self.last_start < self.config['interval']:
             return
         try:
             # Nonblocking lock; no overlapping cdparanoia reader.
@@ -289,20 +305,21 @@ class DrivePowerManager:
 
     def close(self):
         """Best effort restoration of only fields this process changed; never STOP motor."""
-        for key, value in list(self.changed.items()):
+        for field_name, value in list(self.changed.items()):
             try:
-                self._command(['sdparm', f'--set={key}={value}', '--page=0x1a', self.device])
-                del self.changed[key]
+                self._command(['sdparm', f'--set={field_name}={value}', '--page=0x1a', self.device])
+                del self.changed[field_name]
             except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
                 self.last_error = f'power condition restore: {type(exc).__name__}: {exc}'
         self.active_strategy = 'off'
 
-    def snapshot(self, *, reader_active):
+    def snapshot(self, *, is_disc_audio_reader_active):
         """Configuration and current power state for the status reply."""
         return {'enabled': self.config['enabled'],
                 'requested_strategy': self.config['strategy'],
                 'active_strategy': self.active_strategy, 'device': self.device,
-                'reader_active': bool(reader_active), 'supported': dict(self.supported),
+                'reader_active': bool(is_disc_audio_reader_active),
+                'supported': dict(self.supported),
                 'idle_spin_down_seconds': self.config.get('idle_spin_down_seconds'),
                 'idle_spun_down': (self.idle_policy.spun_down if self.idle_policy else False),
                 'idle_waking': (self.idle_policy.wake_in_progress if self.idle_policy else False),
@@ -313,5 +330,7 @@ class DrivePowerManager:
                 'power_condition_probe': self.power_condition_probe,
                 'power_condition_probe_error': self.power_condition_probe_error,
                 'power_condition_probe_exit_code': self.power_condition_probe_exit_code,
-                'power_condition_fields': {k: dict(v) for k, v in self.power_condition_fields.items()},
+                'power_condition_fields': {
+                    field_name: dict(field_details)
+                    for field_name, field_details in self.power_condition_fields.items()},
                 'last_error': self.last_error}

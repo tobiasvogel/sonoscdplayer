@@ -38,7 +38,7 @@ class FakeUsb:
 def monitor_without_drive(usb, *, on_rebind=None, toc=AUDIO_DISC):
     return DiscMonitor(None, None, media=lambda _device: CDS_DISC_OK,
                        toc=lambda _device: toc, path_exists=usb.exists,
-                       identity_reader=usb.identity, lock=fake_lock,
+                       read_disc_identity=usb.identity, lock=fake_lock,
                        recover=usb.recover,
                        on_rebind=on_rebind, find_drives=usb.find)
 

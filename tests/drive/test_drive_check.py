@@ -114,8 +114,8 @@ def make_checker(drive, *, cdtext=('available', {}, {1: {'TITLE': 'x'}, 2: {}}, 
     return DriveChecker(
         '/dev/sr0', run_command=drive.run_command, clock=drive.clock, sleep=drive.sleep,
         media_status=drive.media_status, eject=drive.eject,
-        identity_reader=lambda device, sys_root=None: identity,
-        cdtext_reader=lambda device: cdtext,
+        read_disc_identity=lambda device, sys_root=None: identity,
+        read_cdtext=lambda device: cdtext,
         discid_module=discid or FakeDiscId,
         sys_root=tmp_path or Path('/nonexistent'))
 
