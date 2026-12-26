@@ -27,6 +27,7 @@ class DisplayBackupUnavailable(Exception):
 
 
 def backup_path(player: Path | None = None) -> Path:
+    """Where a display switch keeps the previous player.toml."""
     player = Path(player or config_paths.player_config())
     return player.with_name(player.name + BACKUP_SUFFIX)
 

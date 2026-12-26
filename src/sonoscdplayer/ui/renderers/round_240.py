@@ -88,15 +88,19 @@ class ShapeLayer:
 
     @staticmethod
     def scaled(*values):
+        """Coordinates scaled to the oversampled layer."""
         return tuple(round(value * SHAPE_SCALE) for value in values)
 
     def rounded_rectangle(self, box, radius, fill):
+        """Draw a filled rounded rectangle (display coordinates)."""
         self.draw.rounded_rectangle(self.scaled(*box), radius=radius * SHAPE_SCALE, fill=fill)
 
     def rectangle(self, box, fill):
+        """Draw a filled rectangle (display coordinates)."""
         self.draw.rectangle(self.scaled(*box), fill=fill)
 
     def line(self, points, fill, width):
+        """Draw a line through ``points`` (display coordinates)."""
         self.draw.line(self.scaled(*points), fill=fill, width=round(width * SHAPE_SCALE))
 
     def ring(self, fill, *, start_degrees=0, end_degrees=360, radius=RING_RADIUS,
@@ -114,11 +118,13 @@ class ShapeLayer:
                 self.circle((x, y), width / 2, fill=fill)
 
     def circle(self, center, radius, *, fill=None, outline=None, width=1):
+        """Draw a circle around ``center`` (display coordinates)."""
         x, y = center
         self.draw.ellipse(self.scaled(x - radius, y - radius, x + radius, y + radius),
                           fill=fill, outline=outline, width=round(width * SHAPE_SCALE))
 
     def polygon(self, points, *, fill=None, outline=None, width=1):
+        """Draw a polygon, filled and/or outlined (display coordinates)."""
         scaled = [self.scaled(x, y) for x, y in points]
         if fill is not None:
             self.draw.polygon(scaled, fill=fill)

@@ -54,6 +54,9 @@ def read_grace_event(operation, started, *, now=None):
 
 
 class TimingDiagnostics:
+    """Optional log of slow Sonos and control-socket calls
+    (``[sonos] timing_diagnostics``); never changes what a call does.
+    """
     def __init__(self, enabled=False, threshold=1.0, *, clock=time.monotonic):
         self.enabled = enabled
         self.threshold = threshold
@@ -61,6 +64,11 @@ class TimingDiagnostics:
 
     @classmethod
     def from_config(cls, settings):
+        """Settings from the parsed player.toml.
+
+        Raises:
+            ValueError: ``[sonos]`` is not a table or a value is invalid.
+        """
         sonos = settings.get('sonos', {})
         if not isinstance(sonos, dict):
             raise ValueError('[sonos] must be a table')
@@ -111,6 +119,7 @@ class TimingDiagnostics:
                      f'elapsed_seconds={elapsed:.3f} outcome={outcome}')
 
     def command(self, action, request):
+        """Run one control-socket request, measured when enabled."""
         if not self.enabled:
             return action(request)
         command_value = request.get('command') if isinstance(request, dict) else None

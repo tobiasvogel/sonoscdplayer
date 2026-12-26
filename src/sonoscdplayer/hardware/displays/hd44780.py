@@ -102,6 +102,7 @@ class DisplayConfig:
 
     @property
     def capabilities(self):
+        """What the renderers may draw on this display (character grid, CGRAM symbols)."""
         return DisplayCapabilities(kind='character', columns=self.columns, rows=self.rows,
                                    charset='hd44780-cgram')
 
@@ -123,6 +124,11 @@ class I2CDevice:
         self.descriptor = None
 
     def open(self):
+        """Open the bus and select the module's address.
+
+        Raises:
+            OSError: the bus or the address cannot be used.
+        """
         import fcntl
         self.descriptor = os.open(self.path, os.O_RDWR)
         try:
@@ -132,12 +138,19 @@ class I2CDevice:
             raise
 
     def write(self, i2c_bytes):
+        """Send bytes to the module.
+
+        Raises:
+            RuntimeError: the device is not opened.
+            OSError: the write failed or was short.
+        """
         if self.descriptor is None:
             raise RuntimeError('I2C device not opened')
         if os.write(self.descriptor, i2c_bytes) != len(i2c_bytes):
             raise OSError('short I2C write')
 
     def close(self):
+        """Close the bus; safe to call more than once."""
         if self.descriptor is not None:
             descriptor, self.descriptor = self.descriptor, None
             os.close(descriptor)

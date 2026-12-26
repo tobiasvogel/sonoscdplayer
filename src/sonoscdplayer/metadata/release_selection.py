@@ -19,6 +19,7 @@ _RELEASE_ID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 
 
 def valid_release_id(value):
+    """True for a MusicBrainz release ID (canonical lowercase UUID)."""
     return type(value) is str and _RELEASE_ID.fullmatch(value) is not None
 
 

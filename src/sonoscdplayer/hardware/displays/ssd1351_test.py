@@ -17,6 +17,11 @@ BRIGHTNESS_STEPS = (1, 5, 10, 15)
 
 
 def pattern_image(pattern, config=DisplayConfig()):
+    """The test picture for one pattern (colors, grid, text, ...).
+
+    Raises:
+        ValueError: unknown pattern.
+    """
     from PIL import Image, ImageDraw, ImageFont
     if pattern not in PATTERNS:
         raise ValueError('unknown SSD1351 pattern')
@@ -53,12 +58,18 @@ def pattern_image(pattern, config=DisplayConfig()):
 
 
 def pattern_steps(pattern, brightness):
+    """The (pattern, brightness) steps to show; the brightness pattern steps
+    through all brightness levels.
+    """
     names = PATTERNS if pattern == 'all' else (pattern,)
     return [(name, brightness_level) for name in names
             for brightness_level in (BRIGHTNESS_STEPS if name == 'brightness' else (brightness,))]
 
 
 def main(argv=None):
+    """Command line of the SSD1351 hardware test; without ``--gpio --execute`` it
+    only renders the patterns (saved as PNG with ``--preview-dir``).
+    """
     parser = argparse.ArgumentParser(description='Waveshare SSD1351 RGB OLED hardware test')
     parser.add_argument('--gpio', action='store_true')
     parser.add_argument('--execute', action='store_true')

@@ -26,11 +26,17 @@ class BoundedHTTPServer(ThreadingHTTPServer):
         super().__init__(server_address, RequestHandlerClass)
 
     def get_request(self):
+        """Accept a connection with a socket timeout, so a silent client cannot
+        hold a slot forever.
+        """
         conn, address = super().get_request()
         conn.settimeout(SOCKET_TIMEOUT_SECONDS)
         return conn, address
 
     def process_request(self, request, client_address):
+        """Serve the request in a thread if a client slot is free; otherwise close
+        the connection at once.
+        """
         if not self._slots.acquire(blocking=False):
             self.shutdown_request(request)
             return
@@ -41,6 +47,7 @@ class BoundedHTTPServer(ThreadingHTTPServer):
             raise
 
     def process_request_thread(self, request, client_address):
+        """Serve the request and free its client slot afterwards."""
         try:
             super().process_request_thread(request, client_address)
         finally:

@@ -25,6 +25,9 @@ MAX_LIBRARY_ROWS = 100000  # bounded work on a small SBC; report truncation
 
 
 def clean_text(value, limit=160):
+    """Printable text, trimmed and cut to ``limit`` characters; None if empty or
+    not a string.
+    """
     if type(value) is not str:
         return None
     value = ''.join(character for character in value if character.isprintable()).strip()
@@ -32,11 +35,20 @@ def clean_text(value, limit=160):
 
 
 def is_valid_disc_token(value):
+    """True for a 32-digit lowercase hexadecimal disc token."""
     return (type(value) is str and len(value) == 32 and
             all(char in '0123456789abcdef' for char in value))
 
 
 def validate_page(query='', offset=0, limit=PAGE_SIZE):
+    """Check a library search and page.
+
+    Returns:
+        (query without surrounding spaces, offset, limit).
+
+    Raises:
+        ValueError: query too long or not printable, offset or limit out of range.
+    """
     if (type(query) is not str or len(query) > MAX_QUERY or
             any(not character.isprintable() for character in query)):
         raise ValueError('invalid library search')
@@ -172,6 +184,9 @@ class LibraryIndex:
             database.close()
 
     def page(self, *, query='', offset=0, limit=PAGE_SIZE):
+        """One page of stored discs whose album, artist or tracks contain ``query``
+        (ignoring case), without the track lists.
+        """
         query, offset, limit = validate_page(query, offset, limit)
         wanted = query.casefold()
         total = 0
@@ -192,6 +207,11 @@ class LibraryIndex:
                 'total': total, 'entries': entries}
 
     def detail(self, disc_token):
+        """The stored disc with this token, including its tracks.
+
+        Raises:
+            ValueError: invalid token or no such disc.
+        """
         if not is_valid_disc_token(disc_token):
             raise ValueError('invalid library token')
         for entry in self._entries():
@@ -212,6 +232,13 @@ class LibraryWorkflow:
                                'detail': None, 'error': None}
 
     def enqueue_library(self, *, query='', offset=0, limit=PAGE_SIZE, disc_token=None):
+        """Start reading a library page (or one disc with ``disc_token``) in the
+        background; the result appears in ``library_snapshot()``.
+
+        Raises:
+            ValueError: invalid page or token.
+            RuntimeError: a library request is still running.
+        """
         if disc_token is None:
             query, offset, limit = validate_page(query, offset, limit)
             method, kwargs = self._library_index.page, dict(query=query, offset=offset, limit=limit)
@@ -254,5 +281,6 @@ class LibraryWorkflow:
         return True
 
     def library_snapshot(self):
+        """A copy of the library state for the ``library`` reply of the control socket."""
         with self._library_gate:
             return {'ok': True, 'library': copy.deepcopy(self._library_state)}

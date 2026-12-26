@@ -30,6 +30,7 @@ class SettingsConflict(ValueError):
 
 
 def valid(field, value):
+    """True if ``value`` is allowed for this playback setting."""
     if field in FIELDS[:2]:
         return type(value) is bool
     if field == FIELDS[2]:
@@ -51,6 +52,11 @@ def _base_value(config, field):
 
 
 def base_values(config):
+    """The playback settings from player.toml, without the web overrides.
+
+    Raises:
+        ValueError: the configuration is not a table.
+    """
     if type(config) is not dict:
         raise ValueError('invalid playback configuration')
     return {field: _base_value(config, field) for field in FIELDS}

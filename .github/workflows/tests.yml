@@ -43,6 +43,20 @@ jobs:
       - name: ruff
         run: python -m pip install ruff==0.16.9 && ruff check --output-format github .
 
+  api-docs:
+    # The code reference must still build from the docstrings
+    # (tools/build_api_docs.sh with pdoc; the HTML is not kept).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Python packages
+        run: python -m pip install -r requirements.txt "pdoc>=14,<17"
+      - name: Build the code reference
+        run: OUT="$RUNNER_TEMP/api" sh tools/build_api_docs.sh
+
   coverage:
     # Which code the tests run (informational, never fails the build).
     runs-on: ubuntu-latest

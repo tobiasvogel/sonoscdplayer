@@ -30,6 +30,7 @@ FIELDS = frozenset(BOUNDS) | {STEPS, INVERT}
 
 
 def valid(setting_name, value):
+    """True if ``value`` is allowed for this input setting."""
     if setting_name in BOUNDS:
         low, high = BOUNDS[setting_name]
         return type(value) is int and low <= value <= high
@@ -99,5 +100,6 @@ def apply_settings(config, changes):
 
 
 def merged_settings(config, directory=None):
+    """The input configuration with the settings saved from the web client applied."""
     changes, _ = read_settings(directory)
     return apply_settings(config, changes)

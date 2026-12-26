@@ -16,6 +16,9 @@ from sonoscdplayer.metadata.release_selection import (
 
 
 class ReleaseWorkflow:
+    """Mixin of the metadata worker: search MusicBrainz releases for the inserted
+    disc and apply the one the user chose.
+    """
     def _init_releases(self):
         self._release_lookup = None
         self._release_selection = None
@@ -40,6 +43,12 @@ class ReleaseWorkflow:
         return identity
 
     def enqueue_release_search(self, *, disc_token):
+        """Start searching releases for the inserted disc in the background.
+
+        Raises:
+            ValueError: the token is not the inserted disc.
+            RuntimeError: a search or selection is still pending.
+        """
         identity = self._release_identity(disc_token)
         if self._release_selection is not None:
             raise RuntimeError('release selection still pending')
@@ -82,6 +91,12 @@ class ReleaseWorkflow:
         return True
 
     def release_detail_for(self, *, disc_token, release_id):
+        """Tracklist of one candidate of the last search, and whether manual track
+        edits can be kept with it.
+
+        Raises:
+            ValueError: invalid ID or not among the candidates.
+        """
         self._release_identity(disc_token)
         if not valid_release_id(release_id):
             raise ValueError('invalid release ID')
@@ -93,6 +108,13 @@ class ReleaseWorkflow:
         return detail
 
     def enqueue_release_selection(self, *, disc_token, release_id, keep_manual):
+        """Apply the chosen release to the inserted disc in the background, keeping or
+        discarding manual corrections.
+
+        Raises:
+            ValueError: invalid request, or track edits cannot be kept with it.
+            RuntimeError: another selection or metadata write is pending.
+        """
         identity = self._release_identity(disc_token)
         if type(keep_manual) is not bool:
             raise ValueError('choose whether to keep manual corrections')

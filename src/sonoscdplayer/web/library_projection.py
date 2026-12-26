@@ -111,6 +111,11 @@ def _transfer(transfer_state):
 
 
 def public_library(response):
+    """The player's library reply reduced to the fields the web client may show.
+
+    Raises:
+        ValueError: the player did not answer with a valid library state.
+    """
     if type(response) is not dict or response.get('ok') is not True:
         raise ValueError('library unavailable')
     library_state = response.get('library')

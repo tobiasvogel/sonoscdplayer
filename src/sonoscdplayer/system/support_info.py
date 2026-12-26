@@ -69,21 +69,25 @@ def _toml(path):
 
 # -- single readings ---------------------------------------------------------
 def pi_model(root=Path('/')):
+    """The Raspberry Pi model from the device tree, or None."""
     return _read(root / 'proc/device-tree/model')
 
 
 def os_release(root=Path('/')):
+    """The operating system's PRETTY_NAME from /etc/os-release, or None."""
     text = _read(root / 'etc/os-release') or ''
     match = re.search(r'^PRETTY_NAME="?([^"\n]*)"?', text, re.MULTILINE)
     return match.group(1) if match else None
 
 
 def kernel():
+    """Kernel release and machine, e.g. ``6.12.25 (aarch64)``."""
     uname = platform.uname()
     return f'{uname.release} ({uname.machine})'
 
 
 def uptime_seconds(root=Path('/')):
+    """Seconds since boot, or None if unknown."""
     text = _read(root / 'proc/uptime')
     try:
         return int(float(text.split()[0]))
@@ -92,6 +96,7 @@ def uptime_seconds(root=Path('/')):
 
 
 def cpu_temperature(root=Path('/')):
+    """CPU temperature in degrees Celsius (one decimal), or None."""
     text = _read(root / 'sys/class/thermal/thermal_zone0/temp')
     try:
         return round(int(text) / 1000, 1)
@@ -133,6 +138,7 @@ def disk_gib(path='/'):
 
 
 def clock_synchronized(runner=subprocess.run):
+    """True if the clock is synchronized by NTP, None if unknown."""
     command_output = _run(['timedatectl', 'show', '--property=NTPSynchronized', '--value'], runner)
     if command_output is None:
         return None
@@ -273,6 +279,9 @@ def pin_summary(player, interface):
 
 
 def configuration(player, ui_settings):
+    """The few settings support needs: display, theme, drive spin-down and
+    persistent log.
+    """
     display = player.get('display', {}) if isinstance(player.get('display'), dict) else {}
     service = player.get('service', {}) if isinstance(player.get('service'), dict) else {}
     power = player.get('drive_power', {}) if isinstance(player.get('drive_power'), dict) else {}
@@ -403,6 +412,7 @@ def services_text(states, translate):
 
 
 def version_text(software):
+    """Version with the git commit in brackets when known."""
     version = software.get('version') or '?'
     return version + (f' ({software["commit"]})' if software.get('commit') else '')
 

@@ -36,6 +36,7 @@ class SemanticScreenToFrame:
         self.pack_image = pack_image
 
     def from_screen(self, screen, *, elapsed=None):
+        """Render a semantic screen and pack it as frame for the display."""
         return self.pack_image(self.renderer.render(screen, elapsed=elapsed))
 
     def use_language(self, language):
@@ -43,6 +44,7 @@ class SemanticScreenToFrame:
         self.renderer.language = language
 
     def from_player_status(self, status, *, elapsed=None):
+        """The playback or idle screen for a player status, as frame."""
         from sonoscdplayer.ui.menu.player_adapter import project_status
         from sonoscdplayer.ui.renderers.compact_128x64 import compact_screen_from_model
         from dataclasses import replace
@@ -119,6 +121,7 @@ class SemanticDisplayFrames:
         return self._remember(self.screen_to_frame.from_screen(screen))
 
     def notice_frame(self, notice_key, *, severity='info', params=None, language='de'):
+        """A full-screen notice (translation key and parameters) as frame."""
         from sonoscdplayer.ui.notices.notice import Notice
         from sonoscdplayer.ui.screens.semantic_screen import screen_from_notice
         screen = screen_from_notice(Notice(notice_key, severity=severity, params=params or {}),

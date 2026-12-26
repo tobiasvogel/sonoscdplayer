@@ -65,6 +65,7 @@ def with_reduced_correction(command):
 
 
 def correction_name(command):
+    """The error correction level a cdparanoia command uses, as text for the log."""
     if NO_CORRECTION_OPTION in command:
         return 'no error correction (-Z)'
     if REDUCED_CORRECTION_OPTION in command:

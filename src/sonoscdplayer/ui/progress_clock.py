@@ -27,6 +27,9 @@ class ProgressClock:
         self._shown = None   # (track, seconds)
 
     def apply(self, state, now=None):
+        """The status with the elapsed time advanced to ``now`` while playing, so the
+        display counts every second between status reads; unchanged otherwise.
+        """
         if not isinstance(state, dict):
             self._shown = None
             return state

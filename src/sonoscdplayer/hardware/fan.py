@@ -26,6 +26,7 @@ def missing_temperature_values(section):
 
 @dataclass(frozen=True)
 class FanConfig:
+    """``[fan]`` in player.toml: GPIO pin and the temperatures that switch the fan."""
     enabled: bool = False
     pin: int | None = None
     on_celsius: int = DEFAULT_ON

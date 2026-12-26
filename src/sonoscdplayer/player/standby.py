@@ -40,6 +40,11 @@ class StandbyConfig:
 
     @classmethod
     def from_settings(cls, settings):
+        """Read ``[standby]`` from the parsed player.toml (defaults if absent).
+
+        Raises:
+            ValueError: not a table, unknown keys or invalid values.
+        """
         section = settings.get('standby', {})
         if not isinstance(section, dict):
             raise ValueError('standby must be a TOML table')

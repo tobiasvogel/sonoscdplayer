@@ -153,6 +153,13 @@ class LibraryManageWorkflow:
                                       'action': None, 'error': None}
 
     def enqueue_library_manage(self, *, disc_token, action, changes=None):
+        """Start an edit, reset or delete of a stored disc in the background; the
+        inserted disc is edited with the current metadata editor instead.
+
+        Raises:
+            ValueError: invalid request or the disc is the inserted one.
+            RuntimeError: another library edit or metadata write is pending.
+        """
         disc_token, action, changes = validate_manage(disc_token, action, changes)
         if self._library_manage_job is not None:
             raise RuntimeError('library edit still pending')
@@ -202,6 +209,7 @@ class LibraryManageWorkflow:
         return True
 
     def library_snapshot(self):
+        """The library state including the state of the last library edit."""
         answer = super().library_snapshot()
         answer['library']['manage'] = copy.deepcopy(self._library_manage_state)
         return answer

@@ -36,14 +36,17 @@ class DisplayConfig:
 
     @property
     def size(self):
+        """Width and height of the canvas in pixels (128, 128)."""
         return (128, 128)
 
 
 def image_to_frame(image, config=DisplayConfig()):
+    """A PIL image as RGB565 frame in the display's canvas size."""
     return rgb565.image_to_frame(image, config.size)
 
 
 def native_bytes(frame, config=DisplayConfig()):
+    """The frame's bytes in controller order, rotated as configured."""
     return rgb565.native_bytes(frame, native_size=(128, 128), rotation=config.rotation)
 
 

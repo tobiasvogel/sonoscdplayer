@@ -99,6 +99,9 @@ class LibraryMaintenance:
         return result
 
     def stats(self):
+        """Number of stored discs and the size of the database and of the manual,
+        automatic and unused covers, against the cover budget.
+        """
         database = self.cache.connect()
         total = 0
         references = set()
@@ -125,6 +128,15 @@ class LibraryMaintenance:
                 'budget_bytes': read_cover_preferences(self.ui_path).budget_mb * 1024 * 1024}
 
     def apply(self, *, action, disc_tokens=(), confirmation=None, is_still_current=lambda: True):
+        """Run one maintenance action (stats, bulk-delete, clear-all, prune-auto).
+
+        Returns:
+            ``{'changed_count': n, 'stats': ...}``.
+
+        Raises:
+            ValueError: invalid action, missing confirmation, the disc changed
+                meanwhile, or unused covers cannot be proven unused.
+        """
         action, disc_tokens, confirmation = validate_maintenance(
             action, list(disc_tokens) if action == 'bulk-delete' else None, confirmation)
         if action == 'stats':
@@ -227,6 +239,13 @@ class LibraryMaintenanceWorkflow:
                 self._maintenance_state['action'] != 'stats')
 
     def enqueue_library_maintenance(self, *, action, disc_tokens=None, confirmation=None):
+        """Start a maintenance action in the background; the inserted disc cannot be
+        deleted, and a full cleanup needs the CD ejected.
+
+        Raises:
+            ValueError: invalid action or the inserted disc is affected.
+            RuntimeError: another maintenance action or metadata write is pending.
+        """
         action, disc_tokens, confirmation = validate_maintenance(action, disc_tokens, confirmation)
         if self._maintenance_job is not None:
             raise RuntimeError('maintenance already pending')
@@ -272,6 +291,7 @@ class LibraryMaintenanceWorkflow:
         return True
 
     def library_snapshot(self):
+        """The library state including the state of the last maintenance action."""
         snapshot = super().library_snapshot()
         snapshot['library']['maintenance'] = copy.deepcopy(self._maintenance_state)
         return snapshot

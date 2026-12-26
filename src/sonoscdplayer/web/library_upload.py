@@ -18,6 +18,7 @@ MAX_STAGE_AGE_SECONDS = 3600
 
 
 def staging_dir(state_dir) -> Path:
+    """Where uploaded library ZIP files wait for the import."""
     return Path(state_dir) / 'library-import'
 
 
@@ -59,5 +60,6 @@ def stage_archive(stream, length, state_dir):
 
 
 def discard_archive(state_dir, upload_id):
+    """Delete a staged library ZIP; an invalid identifier is ignored."""
     if valid_import_id(upload_id):
         (staging_dir(state_dir) / (upload_id + '.zip')).unlink(missing_ok=True)

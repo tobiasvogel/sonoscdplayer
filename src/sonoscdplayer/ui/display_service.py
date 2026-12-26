@@ -366,6 +366,9 @@ class FrameFailureLog:
         self.last_logged_at = None
 
     def report(self, exc, now):
+        """Log a failed frame: the first time with traceback, then at most every
+        ``REPEAT_SECONDS`` with the count.
+        """
         import traceback
         self.count += 1
         if self.last_logged_at is None:

@@ -72,6 +72,12 @@ class ManualEdits:
         self.cache = DiscCache(path)
 
     def get(self, identity):
+        """The manual corrections of this disc as ``{field key: value}``; empty if
+        there are none.
+
+        Raises:
+            ValueError: the stored entry is invalid.
+        """
         database = self.cache.connect()
         if database is None:
             return {}
@@ -94,6 +100,11 @@ class ManualEdits:
         return value
 
     def set(self, identity, *, field, track=None, value=None, is_still_current=lambda: True):
+        """Save or clear (``value=None``) one manual correction in one transaction.
+
+        Raises:
+            ValueError: invalid field, track or value, or the disc changed.
+        """
         field, track, value = validate_edit(field, track, value)
         if not is_still_current():
             raise ValueError('disc changed before manual edit')

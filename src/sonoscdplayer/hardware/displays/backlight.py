@@ -173,6 +173,7 @@ class SoftwarePWMBacklight(GPIOBacklight):
         self._duty = duty_for_brightness(255)
 
     def open(self):
+        """Claim the pin and start PWM with the backlight off."""
         super().open()
         if self._pwm is None:
             self._pwm = self.gpio.PWM(self.config.pin, self.pwm_frequency_hz)
@@ -182,6 +183,12 @@ class SoftwarePWMBacklight(GPIOBacklight):
         self._pwm.ChangeDutyCycle(round(self._duty * 100, 2) if self._lit else 0)
 
     def set(self, enabled):
+        """Switch the backlight on (at the current brightness) or off.
+
+        Raises:
+            ValueError: ``enabled`` is not a bool.
+            RuntimeError: the backlight is not opened.
+        """
         if type(enabled) is not bool:
             raise ValueError('backlight state must be boolean')
         if not self.opened:
@@ -190,6 +197,7 @@ class SoftwarePWMBacklight(GPIOBacklight):
         self._apply()
 
     def set_brightness(self, brightness):
+        """Brightness 0..255 for the lit backlight; applied at once when opened."""
         self._duty = duty_for_brightness(brightness)
         if self.opened:
             self._apply()
@@ -202,6 +210,7 @@ class SoftwarePWMBacklight(GPIOBacklight):
         super().release_lit()
 
     def close(self):
+        """Stop PWM and release the pin."""
         if self._pwm is not None:
             try:
                 self._pwm.stop()
@@ -235,6 +244,7 @@ class HardwarePWMBacklight:
 
     @property
     def channel_path(self):
+        """The sysfs directory of this PWM channel, e.g. ``/sys/class/pwm/pwmchip0/pwm2``."""
         return self.chip_path / f'pwm{self.channel}'
 
     def _write(self, name, value):
@@ -265,6 +275,12 @@ class HardwarePWMBacklight:
         self._write('duty_cycle', round(self.period_ns * self._duty) if self._lit else 0)
 
     def set(self, enabled):
+        """Switch the backlight on (at the current brightness) or off.
+
+        Raises:
+            ValueError: ``enabled`` is not a bool.
+            RuntimeError: the backlight is not opened.
+        """
         if type(enabled) is not bool:
             raise ValueError('backlight state must be boolean')
         if not self.opened:
@@ -273,6 +289,7 @@ class HardwarePWMBacklight:
         self._apply()
 
     def set_brightness(self, brightness):
+        """Brightness 0..255 for the lit backlight; applied at once when opened."""
         self._duty = duty_for_brightness(brightness)
         if self.opened:
             self._apply()

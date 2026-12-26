@@ -56,12 +56,14 @@ class CDDBError(ValueError):
 
 @dataclass(frozen=True)
 class CDDBIdentity:
+    """What GnuDB needs to find a disc: CDDB disc ID, track offsets and length."""
     disc_id: str
     offsets: tuple[int, ...]  # Absolute CDDB frames (LSN + 150).
     duration_seconds: int
 
     @property
     def query_command(self) -> str:
+        """The ``cddb query`` command line for this disc."""
         return ('cddb query ' + self.disc_id + ' ' + str(len(self.offsets)) +
                 ' ' + ' '.join(map(str, self.offsets)) + ' ' + str(self.duration_seconds))
 
@@ -98,6 +100,7 @@ def identity_from_toc(toc: DiscTOC) -> CDDBIdentity:
 
 @dataclass(frozen=True)
 class CDDBMatch:
+    """One disc GnuDB offers for a query (category, disc ID, "Artist / Album")."""
     category: str
     disc_id: str
     description: str
@@ -105,6 +108,7 @@ class CDDBMatch:
 
 @dataclass(frozen=True)
 class CDDBQueryResult:
+    """Outcome of a GnuDB query: status, the matches and an error code if any."""
     status: str  # unique | ambiguous | not_found | unavailable | offline | error
     matches: tuple[CDDBMatch, ...] = ()
     error: str | None = None
@@ -112,6 +116,7 @@ class CDDBQueryResult:
 
 @dataclass(frozen=True)
 class CDDBEntry:
+    """One disc read from GnuDB: album, artist and the track titles and artists."""
     category: str
     disc_id: str
     album: str

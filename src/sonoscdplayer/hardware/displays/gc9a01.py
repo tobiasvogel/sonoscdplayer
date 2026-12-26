@@ -67,6 +67,7 @@ class DisplayConfig:
 
     @property
     def size(self):
+        """Width and height of the canvas in pixels (240, 240)."""
         return (SIZE, SIZE)
 
     @property
@@ -76,6 +77,7 @@ class DisplayConfig:
 
     @property
     def capabilities(self):
+        """What the renderers may draw on this display (240x240 RGB565 graphic)."""
         return DisplayCapabilities(kind='graphic', width=SIZE, height=SIZE,
                                    pixel_format='rgb565')
 

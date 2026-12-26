@@ -26,6 +26,7 @@ _UPLOAD_ID = re.compile(r'^[0-9a-f]{32}$')
 
 
 def valid_upload_id(value):
+    """True for a 32-digit lowercase hexadecimal upload identifier."""
     return type(value) is str and _UPLOAD_ID.fullmatch(value) is not None
 
 
@@ -39,9 +40,11 @@ class ManualCoverStore:
         self.preferences = read_cover_preferences(ui_path)
 
     def path(self, identity):
+        """Where the uploaded cover of this disc is stored."""
         return self.cover_dir / ('manual-' + disc_token_from_identity(identity) + '.jpg')
 
     def find(self, identity):
+        """The disc's uploaded cover file, or None if there is none."""
         path = self.path(identity)
         try:
             return path if path.is_file() and path.stat().st_size > 0 else None
@@ -118,6 +121,12 @@ class ManualCoverStore:
             staged.unlink(missing_ok=True)
 
     def remove(self, identity, *, is_still_current, guarded_remove=None):
+        """Delete the disc's uploaded cover, only while ``is_still_current()``
+        (or inside ``guarded_remove``).
+
+        Raises:
+            ValueError: the disc changed.
+        """
         def action():
             with locked_cover_directory(self.cover_dir):
                 self.path(identity).unlink(missing_ok=True)
@@ -161,6 +170,12 @@ class ManualCoverWorkflow:
         return identity
 
     def enqueue_cover(self, *, disc_token, upload_id=None, remove=False):
+        """Store an uploaded cover or remove the manual cover in the background.
+
+        Raises:
+            ValueError: invalid token or upload, or both or neither requested.
+            RuntimeError: a cover operation is still pending.
+        """
         identity = self._cover_identity(disc_token)
         if type(remove) is not bool or (remove == (upload_id is not None)):
             raise ValueError('select upload or removal')

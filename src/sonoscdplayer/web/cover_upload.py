@@ -55,5 +55,6 @@ def stage_upload(stream, length, state_dir):
 
 
 def discard_upload(state_dir, upload_id):
+    """Delete a staged cover upload; an invalid identifier is ignored."""
     if valid_upload_id(upload_id):
         (Path(state_dir) / 'cover-staging' / (upload_id + '.upload')).unlink(missing_ok=True)

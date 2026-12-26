@@ -20,10 +20,12 @@ class SSD1351Backend(SSD1351):
             self.set_brightness(master_current_level)
 
     def set_brightness(self, value):
+        """Set the master current and remember it, so unchanged levels are skipped."""
         super().set_brightness(value)
         self._last_current = value
 
     def open(self, *, adopt_existing=False):
+        """Initialize the display (or adopt the firmware start screen); idempotent."""
         if self.opened:
             return
         super().open(adopt_existing=adopt_existing)

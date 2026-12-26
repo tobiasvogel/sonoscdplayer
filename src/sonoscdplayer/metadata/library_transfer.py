@@ -285,6 +285,15 @@ class LibraryImport:
         self.ui_path = ui_path
 
     def apply(self, path, *, is_still_current=lambda: True):
+        """Import a library ZIP in one transaction: discs from the file replace the
+        same discs, other discs stay; covers are written after the commit.
+
+        Returns:
+            Counts of imported discs and covers.
+
+        Raises:
+            ValueError: invalid archive, or the disc or playback changed meanwhile.
+        """
         entries, covers = read_archive(path)
         if not is_still_current():
             raise ValueError('disc or playback state changed')
@@ -368,6 +377,7 @@ class LibraryImport:
 
 
 def valid_import_id(value):
+    """True for a 32-digit lowercase hexadecimal import identifier."""
     return type(value) is str and re.fullmatch(r'[0-9a-f]{32}', value) is not None
 
 
@@ -382,6 +392,13 @@ class LibraryTransferWorkflow:
                               'cover_count': 0, 'skipped_covers': 0, 'error': None}
 
     def enqueue_library_import(self, upload_id):
+        """Import a staged library ZIP in the background; the file is removed
+        afterwards.
+
+        Raises:
+            ValueError: invalid import identifier.
+            RuntimeError: another import or metadata write is pending.
+        """
         if not valid_import_id(upload_id):
             raise ValueError('invalid import identifier')
         if self._import_job is not None:
@@ -419,6 +436,7 @@ class LibraryTransferWorkflow:
         return True
 
     def library_snapshot(self):
+        """The library state including the state of the last import."""
         snapshot = super().library_snapshot()
         snapshot['library']['transfer'] = copy.deepcopy(self._import_state)
         return snapshot

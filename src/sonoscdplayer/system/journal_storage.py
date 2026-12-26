@@ -20,6 +20,7 @@ MAX_MAX_MIB = 1000
 
 @dataclass(frozen=True)
 class JournalStorageSettings:
+    """``persistent_log`` and ``persistent_log_max_mib`` from ``[service]``."""
     keep_log_on_sd_card: bool = True
     max_mib_on_sd_card: int = DEFAULT_MAX_MIB
 

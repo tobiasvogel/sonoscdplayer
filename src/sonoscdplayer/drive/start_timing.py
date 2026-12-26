@@ -46,6 +46,7 @@ class Cycle:
 
 @dataclass
 class TimingReport:
+    """All measured start cycles of one run of tools/measure_drive_start.py."""
     software_version: str
     drive: str
     track: int
@@ -53,6 +54,7 @@ class TimingReport:
     cycles: list = field(default_factory=list)
 
     def standby_cycles(self):
+        """The cycles that started from a stopped drive and did not fail."""
         return [cycle for cycle in self.cycles if cycle.label == 'standby' and cycle.error is None]
 
     def summary(self):
@@ -70,6 +72,7 @@ class TimingReport:
                 'buffer_mib_per_10_seconds': 10 * PCM_BYTES_PER_SECOND / 2**20}
 
     def as_dict(self):
+        """The report as plain data for ``--json``, timings rounded to 10 ms."""
         result = {'software_version': self.software_version, 'drive': self.drive,
                   'track': self.track, 'offset_seconds': self.offset_seconds,
                   'summary': self.summary(), 'cycles': []}
@@ -133,6 +136,11 @@ class StartTimer:
         return result
 
     def table_of_contents(self):
+        """Read the disc's table of contents with ``cdparanoia -Q``.
+
+        Raises:
+            RuntimeError: cdparanoia failed.
+        """
         result = self._command(['cdparanoia', '-d', self.device, '-Q'], 60)
         return parse_cdparanoia_query(result.stdout + '\n' + result.stderr)
 
@@ -165,6 +173,12 @@ class StartTimer:
 
     def cycle(self, track, *, idle_seconds, audio_seconds, offset_seconds=0,
               spin_down=True, progress=lambda text: None):
+        """Measure one start: optionally stop the drive and wait, then START, read the
+        table of contents and read ``audio_seconds`` of the track.
+
+        Returns:
+            The ``Cycle``; a failed step is recorded in its ``error``, not raised.
+        """
         cycle = Cycle('standby' if spin_down else 'spinning', float(idle_seconds))
         try:
             if spin_down:
@@ -208,6 +222,7 @@ def choose_track(toc, wanted):
 
 
 def format_report(report):
+    """The report as a readable table with a summary of the standby cycles."""
     lines = [f'SonosCDPlayer drive start timing {report.software_version}', '',
              f'Drive:  {report.drive}',
              f'Track:  {report.track}' + (f', from {report.offset_seconds} s' if report.offset_seconds else ''),

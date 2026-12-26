@@ -102,8 +102,15 @@ def metadata_edit_payload(request_body: dict) -> dict:
     return result
 
 
-# The token is disc+TOC qualified. MusicBrainz release IDs are canonical UUIDs.
 def release_payload(request_body: dict, operation: str) -> dict:
+    """Validate a release request (search, detail, select) from the web API.
+
+    The disc token is qualified by disc and table of contents; release IDs are
+    canonical MusicBrainz UUIDs.
+
+    Raises:
+        ValueError: invalid token, fields or operation.
+    """
     from sonoscdplayer.metadata.release_selection import valid_release_id
     if type(request_body) is not dict:
         raise ValueError('invalid release request')
