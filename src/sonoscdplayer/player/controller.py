@@ -28,7 +28,7 @@ from requests.exceptions import (
 
 from sonoscdplayer.audio.table_of_contents import encode_toc_for_command_line
 from sonoscdplayer.audio.track_server_process import (forward_server_output, track_stream_url,
-                                                      wait_for_reader_start)
+                                                      wait_for_disc_audio_reader_start)
 from sonoscdplayer.player.state import Mode
 from sonoscdplayer.system.version import version_and_commit as software_info
 from sonoscdplayer.sonos.speaker_checks import (SpeakerGrouped, TransportChanged, UriChanged, find_solo_stopped_speaker,
@@ -104,7 +104,7 @@ class TrackServerProcess:
                          args=(p, events, time.monotonic(), self._observe_line, startup_done),
                          daemon=True).start()
         try:
-            buffered = wait_for_reader_start(events, p, timeout=30)
+            buffered = wait_for_disc_audio_reader_start(events, p, timeout=30)
             if self.startup_prebuffer and not buffered:
                 wait_startup_pcm(events, p, timeout=self.startup_timeout)
             if p.poll() is not None:

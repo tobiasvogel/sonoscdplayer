@@ -132,7 +132,7 @@ class DiscServerTests(unittest.TestCase):
         stream.http_begin(reader, 'sonos')
         stream.http_sent(reader, CHUNK)
         self.assertEqual(stream.preempt_unstarted(), 0)
-        self.assertIn(reader, stream.ring.reader_ids())
+        self.assertIn(reader, stream.ring.consumer_ids())
         stream.http_end(reader)
         stream.ring.unregister(reader)
 

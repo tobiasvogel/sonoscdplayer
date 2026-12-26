@@ -248,13 +248,13 @@ class DiscReconnectSafetyTests(unittest.TestCase):
         # Shared ring/cache references are counted once, not once per stream.
         # This is an allocation check for the existing ring/cache architecture,
         # not a bound on Python RSS or transient HTTP response buffers.
-        with server._generation_lock:
+        with server._stream_generation_lock:
             allocations = {}
-            for stream in server._streams:
+            for stream in server._running_streams:
                 ring = stream.ring
-                allocations[id(ring._buf)] = len(ring._buf)
+                allocations[id(ring._buffer)] = len(ring._buffer)
                 if stream.probe_cache is not None:
-                    data = stream.probe_cache.data
+                    data = stream.probe_cache.prefix_bytes
                     allocations[id(data)] = len(data)
             self.assertLessEqual(sum(allocations.values()), budget)
 
@@ -284,7 +284,7 @@ class DiscReconnectSafetyTests(unittest.TestCase):
                 self.assertEqual(data, wav_header(SIZES[2]) + bodies[2])
             else:
                 self.assertEqual(status, 409)
-            self.assertIn(reader, ahead.ring.reader_ids())
+            self.assertIn(reader, ahead.ring.consumer_ids())
             self.assertFalse(ahead._cancel.is_set())
             self.assertTrue(ahead.thread.is_alive())
         finally:
@@ -351,9 +351,9 @@ class RangeReconnectAdmissionTests(unittest.TestCase):
     PRODUCED = 3 * CHUNK
 
     def _start(self, *, stubborn=False, seekable=True, grace=20):
-        from sonoscdplayer.audio.track_http_server import SECTOR
+        from sonoscdplayer.audio.track_http_server import SECTOR_BYTES
 
-        self.sector = SECTOR
+        self.sector = SECTOR_BYTES
         self.bodies = {track: pcm(track) for track in SIZES}
         self.ready = threading.Event()
         self.finish = threading.Event()
@@ -431,23 +431,23 @@ class RangeReconnectAdmissionTests(unittest.TestCase):
             self.assertIs(stream, original)
             self.assertIs(server.stream, original)
             self.assertFalse(original._cancel.is_set())
-            self.assertIn(reader, original.ring.reader_ids())
+            self.assertIn(reader, original.ring.consumer_ids())
             self.assertEqual(len(self.starts), 1)
         finally:
             stream.ring.unregister(reader)
 
     def _assert_restart(self, server, original, offset):
         ring = original.ring
-        storage = ring._buf
-        generation = server._generation
+        storage = ring._buffer
+        generation = server._stream_generation
         stream, reader = server.acquire_get(offset, server.track)
         try:
             self.assertIsNot(stream, original)
             self.assertFalse(original.thread.is_alive())
             self.assertIs(server.stream, stream)
             self.assertIs(stream.ring, ring)
-            self.assertIs(ring._buf, storage)
-            self.assertEqual(server._generation, generation + 1)
+            self.assertIs(ring._buffer, storage)
+            self.assertEqual(server._stream_generation, generation + 1)
             seek = offset // self.sector * self.sector
             self.assertEqual(stream.start_offset, seek)
             chunks = []
@@ -490,7 +490,7 @@ class RangeReconnectAdmissionTests(unittest.TestCase):
         # Simulate time spent starting the timer without relying on real time
         # or thread scheduling. No producer or socket is needed for this check.
         server = DiscServer.__new__(DiscServer)
-        server._generation = 1
+        server._stream_generation = 1
         server.track = 3
         stream = object()
         module = 'sonoscdplayer.audio.track_http_server'
@@ -524,7 +524,7 @@ class RangeReconnectAdmissionTests(unittest.TestCase):
         held = stream.ring.register(0)
         try:
             self._assert_attaches(server, stream, self.PRODUCED + self.DISTANCE)
-            self.assertIn(held, stream.ring.reader_ids())
+            self.assertIn(held, stream.ring.consumer_ids())
         finally:
             stream.ring.unregister(held)
 
@@ -546,13 +546,13 @@ class RangeReconnectAdmissionTests(unittest.TestCase):
         self._release(server)
         ring = stream.ring
         state = ring.stats
-        generation = server._generation
+        generation = server._stream_generation
         # Simulate expiry of the bounded join without sleeping for its timeout.
         with patch.object(stream.thread, 'join', return_value=None):
             with self.assertRaises(ReplayBusy):
                 server.acquire_get(self.PRODUCED + self.DISTANCE, server.track)
         self.assertIs(server.stream, stream)
-        self.assertEqual(server._generation, generation)
+        self.assertEqual(server._stream_generation, generation)
         self.assertIs(stream.ring, ring)
         self.assertEqual(ring.stats, state)
         self.assertTrue(stream.thread.is_alive())

@@ -14,9 +14,9 @@ import unittest
 from unittest.mock import patch
 
 from sonoscdplayer.audio import track_http_server
-from sonoscdplayer.audio.track_http_server import (CHUNK, SECTOR, ProbeCache, TrackServer,
+from sonoscdplayer.audio.track_http_server import (CHUNK, SECTOR_BYTES, ProbeCache, TrackServer,
                                                    TrackStream, take_start_buffer)
-from sonoscdplayer.audio.track_server_process import wait_for_reader_start
+from sonoscdplayer.audio.track_server_process import wait_for_disc_audio_reader_start
 
 SIZE = 8 * CHUNK
 # A reader that needs a moment to start, like cdparanoia, then delivers fast.
@@ -91,8 +91,8 @@ class StartBufferStreamTests(unittest.TestCase):
         self.assertIn('READER end written=', self.out.getvalue())
 
     def test_invalid_buffers_are_refused(self):
-        for preloaded, kwargs in ((pcm(0, SECTOR + 4), {}),               # not on a sector
-                                  (pcm(0, 2 * CHUNK), {'start_offset': SECTOR}),
+        for preloaded, kwargs in ((pcm(0, SECTOR_BYTES + 4), {}),               # not on a sector
+                                  (pcm(0, 2 * CHUNK), {'start_offset': SECTOR_BYTES}),
                                   (pcm(0, 13 * CHUNK)[:SIZE], {}),         # larger than the ring
                                   ('text', {})):
             with self.subTest(size=len(preloaded), **kwargs), self.assertRaises(ValueError):
@@ -116,10 +116,10 @@ class TakeStartBufferTests(unittest.TestCase):
     def test_usable_buffer_is_read_and_removed(self):
         self.assertEqual(self.take(pcm(0, 2 * CHUNK))[0], pcm(0, 2 * CHUNK))
         # Longer than the track (short track): only the track.
-        self.assertEqual(self.take(pcm(0, SIZE) + b'\0' * SECTOR)[0], pcm())
+        self.assertEqual(self.take(pcm(0, SIZE) + b'\0' * SECTOR_BYTES)[0], pcm())
 
     def test_unusable_buffer_means_a_normal_start(self):
-        for data, ring in ((b'', 12 * CHUNK), (pcm(0, SECTOR + 4), 12 * CHUNK),
+        for data, ring in ((b'', 12 * CHUNK), (pcm(0, SECTOR_BYTES + 4), 12 * CHUNK),
                            (pcm(0, 4 * CHUNK), 2 * CHUNK)):
             with self.subTest(size=len(data), ring=ring):
                 result, out = self.take(data, ring=ring)
@@ -142,16 +142,16 @@ class WaitForStartTests(unittest.TestCase):
 
     def test_start_buffer_ends_the_wait_at_once(self):
         listening = 'Serving http://0.0.0.0:8765/track/1.wav'
-        self.assertTrue(wait_for_reader_start(
+        self.assertTrue(wait_for_disc_audio_reader_start(
             *self.output(listening, '[+0.0s] START_BUFFER bytes=176400'), timeout=0.1))
-        self.assertFalse(wait_for_reader_start(
+        self.assertFalse(wait_for_disc_audio_reader_start(
             *self.output(listening, '[+0.0s] READER started'), timeout=0.1))
         # A short track entirely in the buffer: the reader end follows at once.
-        self.assertTrue(wait_for_reader_start(
+        self.assertTrue(wait_for_disc_audio_reader_start(
             *self.output(listening, '[+0.0s] START_BUFFER bytes=9408',
                          '[+0.0s] READER end written=9408/9408 error=None'), timeout=0.1))
         with self.assertRaises(RuntimeError):
-            wait_for_reader_start(*self.output('[+0.0s] START_BUFFER bytes=1'), timeout=0.1)
+            wait_for_disc_audio_reader_start(*self.output('[+0.0s] START_BUFFER bytes=1'), timeout=0.1)
 
 
 if __name__ == '__main__':

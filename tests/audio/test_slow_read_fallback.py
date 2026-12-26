@@ -5,7 +5,7 @@ import sys
 import time
 
 from sonoscdplayer.audio import track_http_server as server
-from sonoscdplayer.audio.track_http_server import (CHUNK, SECTOR, TrackStream,
+from sonoscdplayer.audio.track_http_server import (CHUNK, SECTOR_BYTES, TrackStream,
                                                    with_reduced_correction)
 
 FAKE_CDPARANOIA = '''#!{python}
@@ -51,7 +51,7 @@ def fake_drive(tmp_path, monkeypatch, *, total, pause, slow_with_y=False, stall_
     log = tmp_path / 'calls.txt'
     program = folder / 'cdparanoia'
     program.write_text(FAKE_CDPARANOIA.format(python=sys.executable, log=str(log), total=total,
-                                              chunk=CHUNK, sector=SECTOR, pause=pause,
+                                              chunk=CHUNK, sector=SECTOR_BYTES, pause=pause,
                                               slow_with_y=slow_with_y, stall_at=stall_at))
     program.chmod(program.stat().st_mode | stat.S_IXUSR)
     monkeypatch.setenv('PATH', f'{folder}{os.pathsep}{os.environ["PATH"]}')

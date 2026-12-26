@@ -87,7 +87,7 @@ def test_invalid_resource_is_rejected_without_reader_actions(kind, route, method
     with running_server(kind) as server:
         stream = server.stream
         before = stream.ring.stats.copy()
-        generation = server._generation
+        generation = server._stream_generation
         anchor = stream.anchor
         acquire = Mock(side_effect=AssertionError('invalid resource attached a reader'))
         probe = Mock(side_effect=AssertionError('invalid resource accessed probe cache'))
@@ -99,7 +99,7 @@ def test_invalid_resource_is_rejected_without_reader_actions(kind, route, method
         probe.assert_not_called()
         assert server.stream is stream
         assert server.track == 1
-        assert server._generation == generation
+        assert server._stream_generation == generation
         assert stream.anchor == anchor
         assert stream.ring.stats == before
         assert stream.thread.ident is None

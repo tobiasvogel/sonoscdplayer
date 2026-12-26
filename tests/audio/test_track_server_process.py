@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from sonoscdplayer.audio.track_server_process import track_stream_url, wait_for_reader_start
+from sonoscdplayer.audio.track_server_process import track_stream_url, wait_for_disc_audio_reader_start
 
 LISTENING = 'Serving http://0.0.0.0:8765/track/1.wav'
 
@@ -35,7 +35,7 @@ def test_url_needs_a_valid_port_and_track(port, track):
 
 
 def test_waiting_ends_when_the_reader_starts():
-    wait_for_reader_start(*server_output(LISTENING, '[+0.01s] READER started'), timeout=0.1)
+    wait_for_disc_audio_reader_start(*server_output(LISTENING, '[+0.01s] READER started'), timeout=0.1)
 
 
 @pytest.mark.parametrize('lines, message', [
@@ -45,17 +45,17 @@ def test_waiting_ends_when_the_reader_starts():
 ])
 def test_unexpected_server_output_is_an_error(lines, message):
     with pytest.raises(RuntimeError, match=message):
-        wait_for_reader_start(*server_output(*lines), timeout=0.1)
+        wait_for_disc_audio_reader_start(*server_output(*lines), timeout=0.1)
 
 
 def test_an_exited_server_is_an_error():
     with pytest.raises(RuntimeError, match='exited'):
-        wait_for_reader_start(*server_output(exit_code=1), timeout=0.1)
+        wait_for_disc_audio_reader_start(*server_output(exit_code=1), timeout=0.1)
 
 
 def test_silence_times_out():
     with pytest.raises(TimeoutError):
-        wait_for_reader_start(*server_output(LISTENING), timeout=0.05)
+        wait_for_disc_audio_reader_start(*server_output(LISTENING), timeout=0.05)
 
 
 def test_output_after_the_start_is_logged_but_not_queued(capsys):

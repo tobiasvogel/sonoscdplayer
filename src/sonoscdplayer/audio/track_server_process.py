@@ -16,9 +16,9 @@ import time
 #: The server is listening (first line it prints).
 SERVER_READY = re.compile(r'^Serving http://')
 #: The CD reader started filling the RAM buffer.
-READER_STARTED = 'READER started'
+DISC_AUDIO_READER_STARTED = 'READER started'
 #: The CD reader finished the track.
-READER_FINISHED = 'READER end'
+DISC_AUDIO_READER_FINISHED = 'READER end'
 #: The start buffer (read before PLAY) is in the server's RAM: Sonos may start.
 START_BUFFER_READY = 'START_BUFFER bytes='
 
@@ -79,8 +79,8 @@ def forward_server_output(process: subprocess.Popen, lines: queue.Queue,
         lines.put((time.monotonic(), None))
 
 
-def wait_for_reader_start(lines: queue.Queue, process: subprocess.Popen,
-                          timeout: float) -> bool:
+def wait_for_disc_audio_reader_start(lines: queue.Queue, process: subprocess.Popen,
+                                     timeout: float) -> bool:
     """Wait until the server listens and its CD reader has started.
 
     Returns True if the server took over a start buffer instead: its audio
@@ -108,9 +108,9 @@ def wait_for_reader_start(lines: queue.Queue, process: subprocess.Popen,
             if not listening:
                 raise RuntimeError('start buffer loaded before the server was listening')
             return True
-        if READER_FINISHED in line:
+        if DISC_AUDIO_READER_FINISHED in line:
             raise RuntimeError('CD reader already finished')
-        if READER_STARTED in line:
+        if DISC_AUDIO_READER_STARTED in line:
             if not listening:
                 raise RuntimeError('CD reader started before the server was listening')
             return False

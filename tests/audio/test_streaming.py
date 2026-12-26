@@ -12,11 +12,11 @@ from sonoscdplayer.audio.pcm_ring_buffer import PCMRing, BufferTimeout, DataExpi
 from sonoscdplayer.audio.track_http_server import (
     TrackStream,
     TrackServer,
-    RATE,
+    PCM_BYTES_PER_SECOND,
     CHUNK,
     wav_header,
     sector_replay_command,
-    SECTOR,
+    SECTOR_BYTES,
     ProbeCache,
 )
 
@@ -179,10 +179,10 @@ class TestDiagnostics(unittest.TestCase):
 
 class PrebufferWaitTests(unittest.TestCase):
     def test_prebuffer_clamped_to_budget(self):
-        s = TrackStream(3000000, 1048576, ['unused'], initial_prebuffer_ms=30000)
+        s = TrackStream(3000000, 1048576, ['unused'], initial_prebuffer_milliseconds=30000)
         self.assertEqual(s.initial_prebuffer_bytes, 1048576)
         self.assertEqual(TrackStream(3000000, 1048576, ['unused']).initial_prebuffer_bytes, CHUNK)
-        self.assertEqual(TrackStream(3000000, 1048576, ['unused'], initial_prebuffer_ms=4000).initial_prebuffer_bytes, RATE * 4)
+        self.assertEqual(TrackStream(3000000, 1048576, ['unused'], initial_prebuffer_milliseconds=4000).initial_prebuffer_bytes, PCM_BYTES_PER_SECOND * 4)
 
     def test_wait_ahead_preserves_cursor_and_wait_duration(self):
         ring = PCMRing(2048)
@@ -214,7 +214,7 @@ class PrebufferWaitTests(unittest.TestCase):
     def test_invalid_prebuffer(self):
         for ms in [-1, 30001, 1.5]:
             with self.assertRaises(ValueError):
-                TrackStream(3000000, 1048576, ['unused'], initial_prebuffer_ms=ms)
+                TrackStream(3000000, 1048576, ['unused'], initial_prebuffer_milliseconds=ms)
 
 
 def get(port, *, wait_out_409=True):
@@ -246,7 +246,7 @@ class ReplayTests(unittest.TestCase):
                 status, content = get(server.server_port)
                 self.assertEqual(status, 200)
                 self.assertEqual(content[44:], b'Z'*count)
-            self.assertEqual(server._generation, 3)
+            self.assertEqual(server._stream_generation, 3)
             self.assertNotEqual(server.stream, stream)
             self.assertLessEqual(server.stream.ring.stats['retained_bytes'], 65536)
         finally:
@@ -264,7 +264,7 @@ class ReplayTests(unittest.TestCase):
             # Keep a valid cursor alive even though the beginning expired.
             held = stream.ring.register(stream.ring.stats['oldest_offset'])
             self.assertEqual(get(server.server_port, wait_out_409=False)[0], 409)
-            self.assertEqual(server._generation, 1)
+            self.assertEqual(server._stream_generation, 1)
             stream.ring.unregister(held)
             self.assertEqual(get(server.server_port)[0], 200)
         finally:
@@ -334,7 +334,7 @@ class OrphanTests(unittest.TestCase):
         self.assertEqual(r2.status, 200)
         self.assertEqual(len(payload), self.count+44)
         self.assertEqual(payload[44:44+58800], b'A'*58800)
-        self.assertEqual(self.server._generation, 2)
+        self.assertEqual(self.server._stream_generation, 2)
         self.assertIs(self.server.stream.ring, self.stream.ring)
         c2.close()
 
@@ -354,7 +354,7 @@ class OrphanTests(unittest.TestCase):
             payload = r.read()
             self.assertEqual(r.status, 200)
             self.assertEqual(len(payload), self.count + 44)
-            self.assertEqual(self.server._generation, 2)
+            self.assertEqual(self.server._stream_generation, 2)
         finally:
             c.close()
 
@@ -363,7 +363,7 @@ class OrphanTests(unittest.TestCase):
         try:
             self.server.release_get(self.stream, disconnected=True)
             self.assertFalse(self.stream._cancel.is_set())
-            self.assertEqual(self.server._generation, 1)
+            self.assertEqual(self.server._stream_generation, 1)
         finally:
             self.stream.ring.unregister(held)
 
@@ -395,12 +395,12 @@ class TestResourceShutdown(unittest.TestCase):
                 status, data = get(server.server_port)
                 self.assertEqual(status, 200)
                 self.assertEqual(len(data), 240044)
-            self.assertEqual(server._generation, 2)
+            self.assertEqual(server._stream_generation, 2)
         finally:
             server.shutdown()
             server.server_close()
             thread.join(2)
-        for generation in server._streams:
+        for generation in server._running_streams:
             # close() signals the workers; give them a moment to finish.
             generation.thread.join(2)
             generation._diag_thread.join(2)
@@ -443,7 +443,7 @@ class RangeTests(unittest.TestCase):
         self.assertEqual(code,206)
         self.assertEqual(hdr['Content-Range'],f'bytes {start}-{self.expected+43}/{self.expected+44}')
         self.assertEqual(body,full[start:])
-        self.assertEqual(self.server._generation,2)
+        self.assertEqual(self.server._stream_generation,2)
         self.assertIs(self.server.stream.ring,self.stream.ring)
     def test_range_in_wav_header_and_bounded_unaligned_pcm(self):
         code,hdr,body=self.request(headers={'Range':'bytes=0-42'})
@@ -466,7 +466,7 @@ class RangeTests(unittest.TestCase):
 class SectorSeekTests(unittest.TestCase):
     def test_cdparanoia_span_sector_precision(self):
         command = ['cdparanoia', '-q', '-d', '/dev/srX', '-r', '2', '-']
-        seeked = sector_replay_command(command, (75 * 61 + 37) * SECTOR)
+        seeked = sector_replay_command(command, (75 * 61 + 37) * SECTOR_BYTES)
         self.assertEqual(seeked, ['cdparanoia', '-q', '-d', '/dev/srX', '-r', '2[1:01.37]', '-'])
         self.assertEqual(command[-2], '2')
 
@@ -479,36 +479,36 @@ class SectorSeekTests(unittest.TestCase):
             sector_replay_command(['cdparanoia', '-r', '2', '-'], 4)
 
     def test_ring_replay_can_start_at_sector(self):
-        ring = PCMRing(SECTOR * 4)
+        ring = PCMRing(SECTOR_BYTES * 4)
         ring.finish()
-        ring.reset_for_replay(SECTOR * 100)
-        rid = ring.register(SECTOR * 100)
-        data = bytes(range(256)) * (SECTOR // 256) + bytes(range(SECTOR % 256))
+        ring.reset_for_replay(SECTOR_BYTES * 100)
+        rid = ring.register(SECTOR_BYTES * 100)
+        data = bytes(range(256)) * (SECTOR_BYTES // 256) + bytes(range(SECTOR_BYTES % 256))
         ring.write(data)
-        self.assertEqual(ring.read(rid, SECTOR), data)
+        self.assertEqual(ring.read(rid, SECTOR_BYTES), data)
         ring.unregister(rid)
 
     def test_stream_start_offset_preserves_track_length(self):
-        ring = PCMRing(SECTOR * 4)
+        ring = PCMRing(SECTOR_BYTES * 4)
         ring.finish()
-        ring.reset_for_replay(SECTOR * 100)
-        stream = TrackStream(SECTOR * 120, SECTOR * 4,
-                        ['cdparanoia', '-r', '1', '-'], ring=ring, start_offset=SECTOR * 100)
-        self.assertEqual(stream.written, SECTOR * 100)
-        self.assertEqual(ring.stats['next_offset'], SECTOR * 100)
+        ring.reset_for_replay(SECTOR_BYTES * 100)
+        stream = TrackStream(SECTOR_BYTES * 120, SECTOR_BYTES * 4,
+                        ['cdparanoia', '-r', '1', '-'], ring=ring, start_offset=SECTOR_BYTES * 100)
+        self.assertEqual(stream.written, SECTOR_BYTES * 100)
+        self.assertEqual(ring.stats['next_offset'], SECTOR_BYTES * 100)
         stream.shutdown()
 
     def test_seek_is_applied_to_subprocess_not_base_command(self):
-        expected = SECTOR * 102
-        ring = PCMRing(SECTOR * 4)
+        expected = SECTOR_BYTES * 102
+        ring = PCMRing(SECTOR_BYTES * 4)
         ring.finish()
-        ring.reset_for_replay(SECTOR * 100)
-        stream = TrackStream(expected, SECTOR * 4, ['cdparanoia', '-r', '1', '-'],
-                        ring=ring, start_offset=SECTOR * 100)
+        ring.reset_for_replay(SECTOR_BYTES * 100)
+        stream = TrackStream(expected, SECTOR_BYTES * 4, ['cdparanoia', '-r', '1', '-'],
+                        ring=ring, start_offset=SECTOR_BYTES * 100)
         class Proc:
             def __init__(self):
                 import io
-                self.stdout = io.BytesIO(b'\0' * (2 * SECTOR))
+                self.stdout = io.BytesIO(b'\0' * (2 * SECTOR_BYTES))
             def poll(self): return 0
             def wait(self, **kwargs): return 0
         calls = []
@@ -529,7 +529,7 @@ class CachedProbeTests(unittest.TestCase):
         cache = ProbeCache(CHUNK)
         budget = CHUNK * 5
         stream = TrackStream(CHUNK * 6, budget, ['synthetic'], probe_cache=cache)
-        self.assertEqual(stream.ring.capacity + len(cache.data), budget)
+        self.assertEqual(stream.ring.capacity + len(cache.prefix_bytes), budget)
         stream.shutdown()
 
     def test_first_pcm_chunk_captured_once(self):
@@ -564,7 +564,7 @@ class CachedProbeTests(unittest.TestCase):
             body = resp.fp.read()
             self.assertEqual(len(body), 44 + CHUNK)
             self.assertEqual(body[44:], bytes([0x41]) * CHUNK)
-            self.assertEqual(server._generation, 1)
+            self.assertEqual(server._stream_generation, 1)
             self.assertTrue(server._probe_used)
             conn.close()
         finally:
@@ -619,7 +619,7 @@ class OrphanGraceTests(unittest.TestCase):
 
     def tearDown(self):
         # Do not invoke TrackServer.server_close(): FakeStream is not a real producer.
-        with self.server._generation_lock:
+        with self.server._stream_generation_lock:
             self.server._clear_orphan_timer()
         self.server.socket.close()
 
@@ -629,7 +629,7 @@ class OrphanGraceTests(unittest.TestCase):
         stream, reader = self.server.acquire_get(0)
         self.assertIs(stream, self.stream)
         self.assertEqual(reader, 1)
-        self.assertEqual(self.server._generation, 1)
+        self.assertEqual(self.server._stream_generation, 1)
         time.sleep(0.2)
         self.assertEqual(self.stream.cancellations, 0)
 
@@ -654,7 +654,7 @@ class OrphanGraceTests(unittest.TestCase):
 
     def test_stale_generation_is_not_cancelled(self):
         self.server.release_get(self.stream, disconnected=True)
-        with self.server._generation_lock:
+        with self.server._stream_generation_lock:
             self.server.stream = FakeStream()
         time.sleep(0.2)
         self.assertEqual(self.stream.cancellations, 0)
@@ -663,7 +663,7 @@ class OrphanGraceTests(unittest.TestCase):
 class PrebufferClampTests(unittest.TestCase):
     def make(self, capacity, prebuffer_ms, with_probe=True):
         probe = t.ProbeCache(t.CHUNK) if with_probe else None
-        return t.TrackStream(40_000_000, capacity, ['x'], initial_prebuffer_ms=prebuffer_ms,
+        return t.TrackStream(40_000_000, capacity, ['x'], initial_prebuffer_milliseconds=prebuffer_ms,
                         probe_cache=probe)
 
     def test_prebuffer_fits_ring_when_probe_cache_reserves_budget(self):

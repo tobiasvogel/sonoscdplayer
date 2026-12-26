@@ -24,15 +24,16 @@ import subprocess
 import threading
 import time
 from urllib.parse import urlsplit
-from sonoscdplayer.audio.table_of_contents import decode_toc_from_command_line, read_toc
+from sonoscdplayer.audio.table_of_contents import (PCM_BYTES_PER_SECOND, SECTOR_BYTES,
+                                                   decode_toc_from_command_line, read_toc)
 from sonoscdplayer.audio.track_server_process import track_stream_path
 from sonoscdplayer.drive.drive_lock import drive_lock
-from sonoscdplayer.audio.pcm_ring_buffer import PCMRing, StreamingConfig, BufferTimeout, BufferClosed, DataExpired, ReaderRemoved
+from sonoscdplayer.audio.pcm_ring_buffer import (MAX_BUFFER_MIB, MIN_BUFFER_MIB, BufferClosed,
+                                                 BufferTimeout, ConsumerRemoved, DataExpired,
+                                                 PCMRing, StreamingConfig)
 
-SECTOR = 2352
-CHUNK = 2352 * 25  # 58,800 bytes, 1/3s PCM
-PREBUFFER = 176400  # one second
-RATE = 44100 * 4
+CHUNK = SECTOR_BYTES * 25  # 58,800 bytes, 1/3s PCM
+PREBUFFER = PCM_BYTES_PER_SECOND  # one second
 # Reading slower than playback. Full error correction re-reads damaged
 # spots until they are certain; that can fall far below 1x, and Sonos runs
 # dry within the few seconds it has buffered. The reader then continues
@@ -88,8 +89,8 @@ def read_watched(stream, size: int, *, stall_seconds: float, cancelled=None) -> 
     parts = []
     remaining = size
     while remaining > 0:
-        ready, _, _ = select.select([stream], [], [], stall_seconds)
-        if not ready:
+        readable_streams, _, _ = select.select([stream], [], [], stall_seconds)
+        if not readable_streams:
             raise ReadStalled()
         part = stream.read(remaining)
         if part is None:
@@ -102,40 +103,40 @@ def read_watched(stream, size: int, *, stall_seconds: float, cancelled=None) -> 
             break
     return b''.join(parts)
 
-def wav_header(n: int) -> bytes:
-    """44-byte WAV header for ``n`` bytes of 44.1 kHz 16-bit stereo PCM."""
+def wav_header(pcm_byte_count: int) -> bytes:
+    """44-byte WAV header for ``pcm_byte_count`` bytes of 44.1 kHz 16-bit stereo PCM."""
     import struct
-    return (b'RIFF' + struct.pack('<I', n + 36) + b'WAVEfmt ' +
-            struct.pack('<IHHIIHH', 16, 1, 2, 44100, RATE, 4, 16) +
-            b'data' + struct.pack('<I', n))
+    return (b'RIFF' + struct.pack('<I', pcm_byte_count + 36) + b'WAVEfmt ' +
+            struct.pack('<IHHIIHH', 16, 1, 2, 44100, PCM_BYTES_PER_SECOND, 4, 16) +
+            b'data' + struct.pack('<I', pcm_byte_count))
 
 class ProbeCache:
     """Bounded copy of the initial CD-DA PCM, budgeted against the ring size."""
     def __init__(self, size: int):
         if size < CHUNK or size % 4:
             raise ValueError('probe cache must hold one complete PCM chunk')
-        self.data = bytearray(size)
-        self.ready = False
+        self.prefix_bytes = bytearray(size)
+        self.has_prefix = False
         self.lock = threading.Lock()
 
     def capture(self, offset: int, block: bytes):
         """Keep the first block of the track (Sonos often re-reads the start)."""
-        if offset != 0 or len(block) < len(self.data):
+        if offset != 0 or len(block) < len(self.prefix_bytes):
             return
         with self.lock:
-            if not self.ready:
-                self.data[:] = block[:len(self.data)]
-                self.ready = True
+            if not self.has_prefix:
+                self.prefix_bytes[:] = block[:len(self.prefix_bytes)]
+                self.has_prefix = True
 
     def read(self):
         """The kept start of the track, or None."""
         with self.lock:
-            return bytes(self.data) if self.ready else None
+            return bytes(self.prefix_bytes) if self.has_prefix else None
 
     def reset(self):
         """A new track starts: forget the previous track's prefix."""
         with self.lock:
-            self.ready = False
+            self.has_prefix = False
 
 
 class TrackStream:
@@ -145,19 +146,23 @@ class TrackStream:
     read again or another track is requested.
     """
 
-    def __init__(self, expected: int, capacity: int, command: list[str], write_timeout: float = 30, initial_prebuffer_ms: int = 0, ring: PCMRing | None = None, start_offset: int = 0, probe_cache: ProbeCache | None = None, preloaded: bytes = b''):
+    def __init__(self, expected: int, capacity: int, command: list[str],
+                 write_timeout: float = 30, initial_prebuffer_milliseconds: int = 0,
+                 ring: PCMRing | None = None, start_offset: int = 0,
+                 probe_cache: ProbeCache | None = None, preloaded: bytes = b''):
         if expected < 1 or expected % 4 or expected > (2**32 - 37):
             raise ValueError('Invalid WAV PCM size')
         self.expected = expected
         self.probe_cache = probe_cache
-        ring_capacity = capacity - (len(probe_cache.data) if probe_cache is not None else 0)
+        ring_capacity = capacity - (len(probe_cache.prefix_bytes) if probe_cache is not None else 0)
         if ring_capacity < (CHUNK if probe_cache is not None else 4):
             raise ValueError('PCM RAM budget too small for probe cache')
         self.ring = ring if ring is not None else PCMRing(ring_capacity)
         if self.ring.capacity != ring_capacity:
             raise ValueError('reused ring capacity mismatch')
         self.total_ram_budget = capacity
-        if type(start_offset) is not int or not 0 <= start_offset < expected or start_offset % SECTOR:
+        if (type(start_offset) is not int or not 0 <= start_offset < expected
+                or start_offset % SECTOR_BYTES):
             raise ValueError('start_offset must be a sector boundary inside track')
         self.start_offset = start_offset
         # Start buffer: the beginning of the track, read before PLAY. It goes
@@ -165,17 +170,19 @@ class TrackStream:
         if type(preloaded) is not bytes:
             raise ValueError('preloaded PCM must be bytes')
         preloaded = preloaded[:expected]
-        if preloaded and (start_offset or (len(preloaded) < expected and len(preloaded) % SECTOR)
+        if preloaded and (start_offset
+                          or (len(preloaded) < expected and len(preloaded) % SECTOR_BYTES)
                           or len(preloaded) > ring_capacity):
             raise ValueError('preloaded PCM must start the track, end on a sector and fit the ring')
         self.preloaded = preloaded
-        self.reader_offset = start_offset + len(preloaded)
+        self.disc_read_offset = start_offset + len(preloaded)
         self.command = list(command)
         self.write_timeout = write_timeout
-        if type(initial_prebuffer_ms) is not int or not 0 <= initial_prebuffer_ms <= 30000:
+        if (type(initial_prebuffer_milliseconds) is not int
+                or not 0 <= initial_prebuffer_milliseconds <= 30000):
             raise ValueError("initial_prebuffer_ms must be 0..30000")
         # 0 preserves M0.9l behaviour. Never request more than the ring can hold.
-        requested = (RATE * initial_prebuffer_ms // 1000) // 4 * 4
+        requested = (PCM_BYTES_PER_SECOND * initial_prebuffer_milliseconds // 1000) // 4 * 4
         # Clamp to the ring itself, not the total RAM budget: the probe cache is
         # carved out of that budget, and wait_ahead() rejects anything larger
         # than the ring capacity.
@@ -190,15 +197,20 @@ class TrackStream:
         self._http_clients: dict[int, dict] = {}
         self._diag_stop = threading.Event()
         self._cancel = threading.Event()
-        self._proc_lock = threading.Lock()
-        self._proc = None
+        self._disc_audio_reader_lock = threading.Lock()
+        self._disc_audio_reader = None
         self._diag_thread = None
         self._startup_ready_sent = False
         self.thread = threading.Thread(target=self._produce, daemon=True, name='cd-reader')
 
-    def log(self, msg):
+    def is_running(self) -> bool:
+        """True while the CD reader or the diagnostics thread of this stream still runs."""
+        return (self.thread.is_alive()
+                or (self._diag_thread is not None and self._diag_thread.is_alive()))
+
+    def log(self, message):
         """Log a line with the time since this stream started."""
-        print(f'[+{time.monotonic()-self.started:8.3f}s] {msg}', flush=True)
+        print(f'[+{time.monotonic()-self.started:8.3f}s] {message}', flush=True)
 
     def start(self):
         """Start the cdparanoia reader and the diagnostics thread."""
@@ -219,57 +231,61 @@ class TrackStream:
         if self._diag_thread is not None and self._diag_thread.is_alive():
             self._diag_thread.join(timeout=min(timeout, 2.0))
 
-    def http_begin(self, reader_id: int, client: str):
+    def http_begin(self, consumer_id: int, client: str):
         """Note an HTTP client that started reading (for diagnostics)."""
         with self._diag_lock:
-            self._http_clients[reader_id] = {'client': client, 'sent': 0}
+            self._http_clients[consumer_id] = {'client': client, 'sent': 0}
 
-    def http_sent(self, reader_id: int, sent: int):
+    def http_sent(self, consumer_id: int, sent: int):
         """Update how many bytes a client received (for diagnostics)."""
         with self._diag_lock:
-            if reader_id in self._http_clients:
-                self._http_clients[reader_id]['sent'] = sent
+            if consumer_id in self._http_clients:
+                self._http_clients[consumer_id]['sent'] = sent
 
-    def http_end(self, reader_id: int):
+    def http_end(self, consumer_id: int):
         """Forget a client that finished."""
         with self._diag_lock:
-            self._http_clients.pop(reader_id, None)
+            self._http_clients.pop(consumer_id, None)
 
     def _diag_loop(self):
         # Periodic output continues even while producer or HTTP thread waits.
         while not self._diag_stop.wait(1.0):
-            d = self.ring.diagnostics
+            ring_diagnostics = self.ring.diagnostics
             with self._diag_lock:
-                clients = [(rid, dict(info)) for rid, info in self._http_clients.items()]
-            for rid, info in clients:
+                clients = [(consumer_id, dict(client_info))
+                           for consumer_id, client_info in self._http_clients.items()]
+            for consumer_id, client_info in clients:
                 # socket writes may be buffered; 'sent' is NOT Sonos's playback position.
                 # One atomic ring snapshot: use the ring reader cursor, not a
                 # separately sampled HTTP write counter. This is always <=
                 # capacity for a live reader and does not include in-flight chunks.
-                reader_offset = d['reader_offsets'].get(rid)
-                if reader_offset is None:
+                consumer_offset = ring_diagnostics['reader_offsets'].get(consumer_id)
+                if consumer_offset is None:
                     continue
-                ahead = max(0, d['next_offset'] - reader_offset)
-                self.log(f'DIAG client={info["client"]} producer_offset={d["next_offset"]} '
-                         f'http_sent={info["sent"]} reader_offset={reader_offset} available_ahead={ahead} '
-                         f'ahead_s={ahead/RATE:.3f} '
-                         f'retained={d["retained_bytes"]}/{d["capacity_bytes"]} '
-                         f'producer_waits={d["producer_wait_count"]} '
-                         f'producer_wait_ms={d["producer_wait_ms"]:.1f} '
-                         f'consumer_waits={d["consumer_wait_count"]} '
-                         f'consumer_wait_ms={d["consumer_wait_ms"]:.1f} '
-                         f'consumer_wait_max_ms={d["consumer_wait_max_ms"]:.1f}')
-            if d['finished'] and not clients:
+                ahead = max(0, ring_diagnostics['next_offset'] - consumer_offset)
+                self.log(f'DIAG client={client_info["client"]} '
+                         f'producer_offset={ring_diagnostics["next_offset"]} '
+                         f'http_sent={client_info["sent"]} reader_offset={consumer_offset} '
+                         f'available_ahead={ahead} '
+                         f'ahead_s={ahead/PCM_BYTES_PER_SECOND:.3f} '
+                         f'retained={ring_diagnostics["retained_bytes"]}/'
+                         f'{ring_diagnostics["capacity_bytes"]} '
+                         f'producer_waits={ring_diagnostics["producer_wait_count"]} '
+                         f'producer_wait_ms={ring_diagnostics["producer_wait_ms"]:.1f} '
+                         f'consumer_waits={ring_diagnostics["consumer_wait_count"]} '
+                         f'consumer_wait_ms={ring_diagnostics["consumer_wait_ms"]:.1f} '
+                         f'consumer_wait_max_ms={ring_diagnostics["consumer_wait_max_ms"]:.1f}')
+            if ring_diagnostics['finished'] and not clients:
                 break
 
     def attach(self, offset=0):
-        """Register a ring reader at ``offset``; raises DataExpired if that data is gone."""
+        """Register a ring consumer at ``offset``; raises DataExpired if that data is gone."""
         with self.lock:
-            reader = self.ring.register(offset)  # DataExpired if requested history recycled
+            consumer_id = self.ring.register(offset)  # DataExpired if requested history recycled
             if self.anchor is not None:
                 self.ring.unregister(self.anchor)
                 self.anchor = None
-            return reader
+            return consumer_id
 
     def preempt_unstarted(self):
         """Remove HTTP readers that have not sent any PCM yet.
@@ -282,11 +298,12 @@ class TrackStream:
         with self.lock:
             anchor = self.anchor
         with self._diag_lock:
-            streaming = {rid for rid, info in self._http_clients.items() if info['sent'] > 0}
-        removed = [rid for rid in self.ring.reader_ids()
-                   if rid != anchor and rid not in streaming]
-        for rid in removed:
-            self.ring.unregister(rid)
+            streaming = {consumer_id for consumer_id, client_info in self._http_clients.items()
+                         if client_info['sent'] > 0}
+        removed = [consumer_id for consumer_id in self.ring.consumer_ids()
+                   if consumer_id != anchor and consumer_id not in streaming]
+        for consumer_id in removed:
+            self.ring.unregister(consumer_id)
         if removed:
             self.log(f'GET preempted readers={len(removed)} before any PCM was sent')
         return len(removed)
@@ -294,10 +311,10 @@ class TrackStream:
     def cancel_orphan(self):
         """Request cooperative reader shutdown; never start a second CD process here."""
         self._cancel.set()
-        with self._proc_lock:
-            proc = self._proc
-            if proc is not None and proc.poll() is None:
-                proc.terminate()
+        with self._disc_audio_reader_lock:
+            disc_audio_reader = self._disc_audio_reader
+            if disc_audio_reader is not None and disc_audio_reader.poll() is None:
+                disc_audio_reader.terminate()
         self.log('READER cancellation requested: disconnected orphan')
 
     def _produce(self):
@@ -312,24 +329,24 @@ class TrackStream:
 
     def _write_preloaded(self):
         """Put the start buffer into the ring; False if nothing is left to read."""
-        data, self.preloaded = self.preloaded, b''
+        start_buffer_bytes, self.preloaded = self.preloaded, b''
         try:
-            for start in range(0, len(data), CHUNK):
-                block = data[start:start + CHUNK]
+            for start in range(0, len(start_buffer_bytes), CHUNK):
+                block = start_buffer_bytes[start:start + CHUNK]
                 if self.probe_cache is not None:
                     self.probe_cache.capture(self.written, block)
                 self.ring.write(block, timeout=self.write_timeout)
                 self.written += len(block)
         except Exception as exc:
             # Nothing was read from the CD yet; the track cannot continue.
-            err = f'{type(exc).__name__}: {exc}'
-            self.log(f'READER end written={self.written}/{self.expected} error={err}')
-            self.error = err
-            self.ring.finish(error=err)
+            error_text = f'{type(exc).__name__}: {exc}'
+            self.log(f'READER end written={self.written}/{self.expected} error={error_text}')
+            self.error = error_text
+            self.ring.finish(error=error_text)
             return False
         self._startup_ready_sent = True
-        self.log(f'START_BUFFER bytes={len(data)}')
-        self.log(f'STARTUP_PCM_READY bytes={len(data)}')
+        self.log(f'START_BUFFER bytes={len(start_buffer_bytes)}')
+        self.log(f'STARTUP_PCM_READY bytes={len(start_buffer_bytes)}')
         if self.written >= self.expected:
             self.log(f'READER end written={self.written}/{self.expected} error=None')
             self.ring.finish(error=None)
@@ -343,7 +360,7 @@ class TrackStream:
     START_RETRY_DELAYS = (1.0, 2.0, 3.0)
 
     def _produce_locked(self):
-        err = None
+        error_text = None
         try:
             for delay in (*self.START_RETRY_DELAYS, None):
                 try:
@@ -354,7 +371,7 @@ class TrackStream:
                         except SlowRead as slow:
                             # Same position, less correction; not a failed start.
                             self.command = with_reduced_correction(self.command)
-                            self.reader_offset = self.written
+                            self.disc_read_offset = self.written
                             self.log(f'READER slower than playback ({slow}); continuing at '
                                      f'{self.written}/{self.expected} with '
                                      f'{correction_name(self.command)}')
@@ -366,11 +383,11 @@ class TrackStream:
                     if self._cancel.wait(delay):
                         raise IOError('reader cancelled after client disconnect') from None
         except Exception as exc:
-            err = f'{type(exc).__name__}: {exc}'
+            error_text = f'{type(exc).__name__}: {exc}'
         finally:
-            self.log(f'READER end written={self.written}/{self.expected} error={err}')
-            self.error = err
-            self.ring.finish(error=err)
+            self.log(f'READER end written={self.written}/{self.expected} error={error_text}')
+            self.error = error_text
+            self.ring.finish(error=error_text)
 
     def _read_once(self):
         """Run one cdparanoia process until the track is read.
@@ -379,19 +396,22 @@ class TrackStream:
             EmptyRead: the process ended before delivering any PCM.
             OSError: cancelled, short or unaligned stream, reader error.
         """
-        proc = None
+        disc_audio_reader = None
         messages = deque(maxlen=5)
         drain = None
         try:
-            proc = subprocess.Popen(sector_replay_command(self.command, self.reader_offset), stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
-            if getattr(proc, 'stderr', None) is not None:
-                drain = threading.Thread(target=_keep_last_lines, args=(proc.stderr, messages),
+            disc_audio_reader = subprocess.Popen(
+                sector_replay_command(self.command, self.disc_read_offset),
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
+            if getattr(disc_audio_reader, 'stderr', None) is not None:
+                drain = threading.Thread(target=_keep_last_lines,
+                                         args=(disc_audio_reader.stderr, messages),
                                          daemon=True, name='cd-reader-messages')
                 drain.start()
-            with self._proc_lock:
-                self._proc = proc
-                if self._cancel.is_set() and proc.poll() is None:
-                    proc.terminate()
+            with self._disc_audio_reader_lock:
+                self._disc_audio_reader = disc_audio_reader
+                if self._cancel.is_set() and disc_audio_reader.poll() is None:
+                    disc_audio_reader.terminate()
             self.log('READER started')
             # (seconds, bytes) of recent blocks; the first block includes spin-up.
             watch = (bool(self.command) and self.command[0] == 'cdparanoia'
@@ -405,7 +425,7 @@ class TrackStream:
                 size = min(CHUNK, self.expected - self.written)
                 if watch and not first_block:
                     try:
-                        block = read_watched(proc.stdout, size,
+                        block = read_watched(disc_audio_reader.stdout, size,
                                              stall_seconds=SLOW_READ_STALL_SECONDS,
                                              cancelled=self._cancel.is_set)
                     except ReadStalled:
@@ -413,7 +433,8 @@ class TrackStream:
                             raise IOError('reader cancelled after client disconnect') from None
                         raise SlowRead(f'no data for {SLOW_READ_STALL_SECONDS:.0f} s') from None
                 else:
-                    block = read_exact(proc.stdout, size, cancelled=self._cancel.is_set)
+                    block = read_exact(disc_audio_reader.stdout, size,
+                                       cancelled=self._cancel.is_set)
                 took = time.monotonic() - began
                 if watch and block and not first_block:
                     recent.append((took, len(block)))
@@ -422,24 +443,25 @@ class TrackStream:
                         seconds -= recent.popleft()[0]
                     amount = sum(size for _, size in recent)
                     if (seconds >= SLOW_READ_WINDOW_SECONDS
-                            and amount < SLOW_READ_SPEED * RATE * seconds
+                            and amount < SLOW_READ_SPEED * PCM_BYTES_PER_SECOND * seconds
                             and self.written + len(block) < self.expected
-                            and (self.written + len(block)) % SECTOR == 0):
+                            and (self.written + len(block)) % SECTOR_BYTES == 0):
                         if len(block) % 4:
                             raise IOError('Unaligned PCM read')
                         if self.probe_cache is not None:
                             self.probe_cache.capture(self.written, block)
                         self.ring.write(block, timeout=self.write_timeout)
                         self.written += len(block)
-                        raise SlowRead(f'{amount / seconds / RATE:.2f}x over {seconds:.0f} s')
+                        speed = amount / seconds / PCM_BYTES_PER_SECOND
+                        raise SlowRead(f'{speed:.2f}x over {seconds:.0f} s')
                 first_block = first_block and not block
                 if not block:
                     if self._cancel.is_set():
                         raise IOError('reader cancelled after client disconnect')
-                    if self.written == self.reader_offset:
-                        raise EmptyRead(_exit_summary(proc, drain, messages))
+                    if self.written == self.disc_read_offset:
+                        raise EmptyRead(_exit_summary(disc_audio_reader, drain, messages))
                     raise IOError(f'Short PCM stream {self.written}/{self.expected}'
-                                  f' ({_exit_summary(proc, drain, messages)})')
+                                  f' ({_exit_summary(disc_audio_reader, drain, messages)})')
                 if self._cancel.is_set():
                     raise IOError('reader cancelled after client disconnect')
                 if len(block) % 4:
@@ -449,25 +471,27 @@ class TrackStream:
                     self.probe_cache.capture(self.written, block)
                 self.ring.write(block, timeout=self.write_timeout)
                 self.written += len(block)
-                if not self._startup_ready_sent and self.written - self.reader_offset >= min(CHUNK, self.expected - self.reader_offset):
+                read_from_disc = self.written - self.disc_read_offset
+                if (not self._startup_ready_sent
+                        and read_from_disc >= min(CHUNK, self.expected - self.disc_read_offset)):
                     self._startup_ready_sent = True
-                    self.log(f'STARTUP_PCM_READY bytes={self.written - self.reader_offset}')
-            rc = proc.wait(timeout=15)
-            if rc != 0:
-                raise IOError(f'cdparanoia returned {rc}')
+                    self.log(f'STARTUP_PCM_READY bytes={read_from_disc}')
+            return_code = disc_audio_reader.wait(timeout=15)
+            if return_code != 0:
+                raise IOError(f'cdparanoia returned {return_code}')
         finally:
-            if proc:
-                if proc.poll() is None:
-                    proc.terminate()
-                    try: proc.wait(timeout=3)
+            if disc_audio_reader:
+                if disc_audio_reader.poll() is None:
+                    disc_audio_reader.terminate()
+                    try: disc_audio_reader.wait(timeout=3)
                     except subprocess.TimeoutExpired:
-                        proc.kill(); proc.wait()
-                if proc.stdout: proc.stdout.close()
+                        disc_audio_reader.kill(); disc_audio_reader.wait()
+                if disc_audio_reader.stdout: disc_audio_reader.stdout.close()
                 if drain is not None:
                     drain.join(timeout=1)
-                if getattr(proc, 'stderr', None): proc.stderr.close()
-            with self._proc_lock:
-                self._proc = None
+                if getattr(disc_audio_reader, 'stderr', None): disc_audio_reader.stderr.close()
+            with self._disc_audio_reader_lock:
+                self._disc_audio_reader = None
 
 
 class EmptyRead(OSError):
@@ -477,18 +501,18 @@ class EmptyRead(OSError):
 def _keep_last_lines(pipe, lines):
     """Collect the reader's messages (stderr); only the last few are kept."""
     try:
-        for raw in iter(pipe.readline, b''):
-            text = raw.decode('utf-8', 'replace').strip()
+        for line_bytes in iter(pipe.readline, b''):
+            text = line_bytes.decode('utf-8', 'replace').strip()
             if text:
                 lines.append(text)
     except (OSError, ValueError):
         pass
 
 
-def _exit_summary(proc, drain, lines):
+def _exit_summary(disc_audio_reader, drain, lines):
     """Exit code and last messages of a finished reader, for the log."""
     try:
-        code = proc.wait(timeout=3)
+        code = disc_audio_reader.wait(timeout=3)
     except subprocess.TimeoutExpired:
         code = None
     if drain is not None:
@@ -533,18 +557,18 @@ def take_start_buffer(path, expected: int, ring_capacity: int) -> bytes:
             return b''
         size = path.stat().st_size
         usable = (0 < min(size, expected) <= ring_capacity
-                  and (size % SECTOR == 0 or size >= expected))
-        data = path.read_bytes()[:expected] if usable else b''
+                  and (size % SECTOR_BYTES == 0 or size >= expected))
+        start_buffer_bytes = path.read_bytes()[:expected] if usable else b''
     except OSError:
-        data = b''
+        start_buffer_bytes = b''
     finally:
         try:
             path.unlink()
         except OSError:
             pass
-    if not data:
+    if not start_buffer_bytes:
         print('START_BUFFER unusable; reading from the CD as usual', flush=True)
-    return data
+    return start_buffer_bytes
 
 
 def sector_replay_command(command: list[str], start_offset: int) -> list[str]:
@@ -556,17 +580,17 @@ def sector_replay_command(command: list[str], start_offset: int) -> list[str]:
     result = list(command)
     if start_offset == 0 or not result or result[0] != 'cdparanoia':
         return result
-    if start_offset % SECTOR:
+    if start_offset % SECTOR_BYTES:
         raise ValueError('sector replay requires sector boundary')
     try:
-        raw_index = result.index('-r') + 1
-        number = int(result[raw_index].split('[')[0])
+        track_argument_index = result.index('-r') + 1
+        track_number = int(result[track_argument_index].split('[')[0])
     except (ValueError, IndexError) as exc:
         raise ValueError('unsupported cdparanoia invocation') from exc
-    sectors = start_offset // SECTOR
+    sectors = start_offset // SECTOR_BYTES
     minutes, remaining = divmod(sectors, 75 * 60)
     seconds, frames = divmod(remaining, 75)
-    result[raw_index] = f'{number}[{minutes}:{seconds:02d}.{frames:02d}]'
+    result[track_argument_index] = f'{track_number}[{minutes}:{seconds:02d}.{frames:02d}]'
     return result
 
 
@@ -610,11 +634,11 @@ class TrackRequestHandler(BaseHTTPRequestHandler):
         value = self.headers.get('Range')
         if value is None:
             return (0, size - 1, False, track)
-        m = re.fullmatch(r'bytes=(\d+)-(\d*)', value.strip())
-        if not m:
+        requested_range = re.fullmatch(r'bytes=(\d+)-(\d*)', value.strip())
+        if not requested_range:
             self._headers(416, 0, content_range=f'bytes */{size}'); return None
-        start = int(m.group(1))
-        end = int(m.group(2)) if m.group(2) else size - 1
+        start = int(requested_range.group(1))
+        end = int(requested_range.group(2)) if requested_range.group(2) else size - 1
         if start >= size or end < start:
             self._headers(416, 0, content_range=f'bytes */{size}'); return None
         return start, min(end, size - 1), True, track
@@ -669,7 +693,7 @@ class TrackRequestHandler(BaseHTTPRequestHandler):
         pcm_start = max(0, start - 44)
         aligned = pcm_start - pcm_start % 4
         try:
-            stream, reader = self.server.acquire_get(aligned, track)
+            stream, consumer_id = self.server.acquire_get(aligned, track)
         except Superseded:
             # Sonos has already moved on to the selected track; nothing to answer.
             self.server.stream.log(f'GET dropped: {self.path} superseded by the selected track')
@@ -682,7 +706,7 @@ class TrackRequestHandler(BaseHTTPRequestHandler):
         sent = 0
         disconnected = False
         complete = False
-        stream.http_begin(reader, self.client_address[0])
+        stream.http_begin(consumer_id, self.client_address[0])
         try:
             header = wav_header(stream.expected)
             prefix = header[start:min(end + 1, 44)] if start < 44 else b''
@@ -695,8 +719,9 @@ class TrackRequestHandler(BaseHTTPRequestHandler):
                 want = min(stream.initial_prebuffer_bytes, stream.expected - aligned)
                 want = max(4, ((want + 3) // 4) * 4)
                 stream.log(f'GET prebuffer target={want} bytes offset={aligned}')
-                stream.ring.wait_ahead(reader, want, timeout=stream.write_timeout + 5)
-                first = stream.ring.read(reader, min(CHUNK, stream.expected - aligned), timeout=stream.write_timeout + 5)
+                stream.ring.wait_ahead(consumer_id, want, timeout=stream.write_timeout + 5)
+                first = stream.ring.read(consumer_id, min(CHUNK, stream.expected - aligned),
+                                         timeout=stream.write_timeout + 5)
                 if not first:
                     self._headers(503, 0); return
                 first = first[skip:skip + pcm_remaining]
@@ -707,31 +732,31 @@ class TrackRequestHandler(BaseHTTPRequestHandler):
             if prefix: self.wfile.write(prefix)
             if first: self.wfile.write(first)
             sent = len(first)
-            stream.http_sent(reader, sent)
+            stream.http_sent(consumer_id, sent)
             stream.log(f'GET first PCM sent={sent} range_start={start}')
             while sent < pcm_remaining:
                 # The ring reader always consumes complete PCM frames.
                 remaining = pcm_remaining - sent
                 amount = min(CHUNK, ((remaining + 3)//4)*4)
-                data = stream.ring.read(reader, amount, timeout=stream.write_timeout + 5)
-                if not data: break
-                data = data[:remaining]
-                self.wfile.write(data)
-                sent += len(data)
-                stream.http_sent(reader, sent)
+                pcm_bytes = stream.ring.read(consumer_id, amount, timeout=stream.write_timeout + 5)
+                if not pcm_bytes: break
+                pcm_bytes = pcm_bytes[:remaining]
+                self.wfile.write(pcm_bytes)
+                sent += len(pcm_bytes)
+                stream.http_sent(consumer_id, sent)
             stream.log(f'GET end sent={sent}/{pcm_remaining} wav_range={start}-{end}')
             complete = sent >= pcm_remaining and end == size - 1
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError) as exc:
             disconnected = True
             stream.log(f'GET disconnect sent={sent}: {type(exc).__name__}')
-        except ReaderRemoved:
+        except ConsumerRemoved:
             disconnected = True
             stream.log(f'GET dropped sent={sent}: another track was requested')
         except (BufferClosed, BufferTimeout, DataExpired) as exc:
             stream.log(f'GET stream error sent={sent}: {type(exc).__name__}: {exc}')
         finally:
-            stream.http_end(reader)
-            stream.ring.unregister(reader)
+            stream.http_end(consumer_id)
+            stream.ring.unregister(consumer_id)
             self.server.release_get(stream, disconnected, complete=complete)
 
 MAX_COVER_BYTES = 2_000_000
@@ -745,12 +770,12 @@ def load_cover(path):
         return None, None
     try:
         with open(path, 'rb') as handle:
-            data = handle.read(MAX_COVER_BYTES + 1)
+            cover_bytes = handle.read(MAX_COVER_BYTES + 1)
     except OSError:
         return None, None
-    if not data or len(data) > MAX_COVER_BYTES:
+    if not cover_bytes or len(cover_bytes) > MAX_COVER_BYTES:
         return None, None
-    return route, data
+    return route, cover_bytes
 
 
 class TrackServer(ThreadingHTTPServer):
@@ -766,9 +791,10 @@ class TrackServer(ThreadingHTTPServer):
         self.route = track_stream_path(track, session_id=self.session_id)
         # Optional album art for Sonos: one JPEG, read once, served read-only.
         self.cover_route, self.cover_bytes = load_cover(cover)
-        self._generation_lock = threading.Lock()
-        self._generation = 1
-        self._streams = [stream]
+        self._stream_generation_lock = threading.Lock()
+        self._stream_generation = 1
+        # Generations whose reader may still run; server_close() stops them.
+        self._running_streams = [stream]
         self._probe_used = False
         self._orphan_timer = None
         super().__init__(addr, TrackRequestHandler)
@@ -783,17 +809,29 @@ class TrackServer(ThreadingHTTPServer):
 
     def server_close(self):
         """Release all replay generations, not only the current one."""
-        with self._generation_lock:
+        with self._stream_generation_lock:
             self._clear_orphan_timer()
         try:
-            for stream in self._streams:
+            for stream in self._running_streams:
                 stream.shutdown()
         finally:
             super().server_close()
 
+    def _remember_running_stream_locked(self, new_stream):
+        """Keep ``new_stream`` for server_close() and forget generations that ended.
+
+        Caller holds the generation lock. A generation whose reader and
+        diagnostics have stopped needs no shutdown; keeping every one of them
+        until the end of playback only collected objects (many after a long CD
+        with pauses).
+        """
+        self._running_streams = [stream for stream in self._running_streams
+                                 if stream.is_running()]
+        self._running_streams.append(new_stream)
+
     def try_cached_probe(self, handler):
         """Answer Sonos' first short probe from the kept start of the track, if possible."""
-        with self._generation_lock:
+        with self._stream_generation_lock:
             stream = self.stream
             cache = stream.probe_cache
             if cache is None or self._probe_used:
@@ -818,7 +856,7 @@ class TrackServer(ThreadingHTTPServer):
         return True
 
     def _clear_orphan_timer(self):
-        # Caller holds _generation_lock. Cancel is also safe after firing.
+        # Caller holds _stream_generation_lock. Cancel is also safe after firing.
         if self._orphan_timer is not None:
             self._orphan_timer.cancel()
             self._orphan_timer = None
@@ -826,7 +864,7 @@ class TrackServer(ThreadingHTTPServer):
     def _expire_orphan(self, stream: TrackStream):
         # A reconnect and the delayed cancellation are serialized by the same
         # generation lock. Never cancel a replacement or an attached reader.
-        with self._generation_lock:
+        with self._stream_generation_lock:
             if stream is not self.stream or stream.ring.stats['readers'] != 0:
                 return
             self._orphan_timer = None
@@ -842,7 +880,7 @@ class TrackServer(ThreadingHTTPServer):
         """
         if not disconnected:
             return
-        with self._generation_lock:
+        with self._stream_generation_lock:
             if stream is not self.stream or stream.ring.stats['readers'] != 0:
                 return
             if stream.thread.is_alive():
@@ -863,7 +901,7 @@ class TrackServer(ThreadingHTTPServer):
         Never start another optical reader while the existing producer is alive
         or any active HTTP cursor still exists. A HEAD never starts a reader.
         """
-        with self._generation_lock:
+        with self._stream_generation_lock:
             return self._acquire_locked(offset)
 
     def _acquire_locked(self, offset):
@@ -875,12 +913,12 @@ class TrackServer(ThreadingHTTPServer):
         terminal_error = current._cancel.is_set() or (current.ring.stats['finished'] and current.error is not None)
         if not terminal_error:
             try:
-                reader = current.attach(offset)
+                consumer_id = current.attach(offset)
             except DataExpired:
                 pass
             else:
                 self._clear_orphan_timer()
-                return current, reader
+                return current, consumer_id
         # A read-ahead that failed before any GET attached (typically a
         # full ring while Sonos still plays from its own buffer) only holds
         # its offset-0 anchor. Drop it, so the request rereads or continues
@@ -910,21 +948,23 @@ class TrackServer(ThreadingHTTPServer):
         # Only resume from a sector boundary, preserving exact WAV byte
         # positions by starting the ring at the corresponding PCM offset.
         # A full GET always restarts at sector zero.
-        seek_offset = (offset // SECTOR) * SECTOR if current.command and current.command[0] == 'cdparanoia' else 0
+        seek_offset = ((offset // SECTOR_BYTES) * SECTOR_BYTES
+                       if current.command and current.command[0] == 'cdparanoia' else 0)
         current.ring.reset_for_replay(seek_offset)
         replacement = TrackStream(current.expected, current.total_ram_budget,
                              list(current.command), current.write_timeout,
-                             current.initial_prebuffer_bytes * 1000 // RATE,
+                             current.initial_prebuffer_bytes * 1000 // PCM_BYTES_PER_SECOND,
                              ring=current.ring, start_offset=seek_offset, probe_cache=current.probe_cache)
         # Pin offset zero BEFORE starting cdparanoia, preventing start races.
-        reader = replacement.attach(offset)
+        consumer_id = replacement.attach(offset)
         self.stream = replacement
-        self._streams.append(replacement)
-        self._generation += 1
+        self._remember_running_stream_locked(replacement)
+        self._stream_generation += 1
         self._probe_used = False
-        replacement.log(f'REPLAY generation={self._generation} sector_seek_pcm={seek_offset} sequential CD reread')
+        replacement.log(f'REPLAY generation={self._stream_generation} '
+                        f'sector_seek_pcm={seek_offset} sequential CD reread')
         replacement.start()
-        return replacement, reader
+        return replacement, consumer_id
 
     def _continue_locked(self, current, offset, state):
         """After a pause: serve what is still in RAM, read on from where the
@@ -937,23 +977,24 @@ class TrackServer(ThreadingHTTPServer):
         resume_at = state['next_offset']
         if not (state['oldest_offset'] <= offset <= resume_at < current.expected):
             return None
-        if resume_at % SECTOR or not current.command or current.command[0] != 'cdparanoia':
+        if resume_at % SECTOR_BYTES or not current.command or current.command[0] != 'cdparanoia':
             return None
         current.ring.reopen()
         replacement = TrackStream(current.expected, current.total_ram_budget,
                              list(current.command), current.write_timeout,
-                             current.initial_prebuffer_bytes * 1000 // RATE,
+                             current.initial_prebuffer_bytes * 1000 // PCM_BYTES_PER_SECOND,
                              ring=current.ring, start_offset=resume_at,
                              probe_cache=current.probe_cache)
-        reader = replacement.attach(offset)
+        consumer_id = replacement.attach(offset)
         self.stream = replacement
-        self._streams.append(replacement)
-        self._generation += 1
+        self._remember_running_stream_locked(replacement)
+        self._stream_generation += 1
         self._probe_used = False
-        replacement.log(f'CONTINUE generation={self._generation} from_ram={state["oldest_offset"]}-'
+        replacement.log(f'CONTINUE generation={self._stream_generation} '
+                        f'from_ram={state["oldest_offset"]}-'
                         f'{resume_at} reader_offset={offset} cd_from_pcm={resume_at}')
         replacement.start()
-        return replacement, reader
+        return replacement, consumer_id
 
 
 class DiscServer(TrackServer):
@@ -967,7 +1008,7 @@ class DiscServer(TrackServer):
     """
     SWITCH_WAIT_SECONDS = 20.0
     SWITCH_POLL_SECONDS = 0.05
-    RANGE_RESTART_MIN_AHEAD_BYTES = 30 * RATE
+    RANGE_RESTART_MIN_AHEAD_BYTES = 30 * PCM_BYTES_PER_SECOND
     # When the queue becomes the source, Sonos first requests the queue's
     # current entry (often track 1) and only then seeks to the selected
     # track. Such an early request for another track waits this long for
@@ -996,7 +1037,7 @@ class DiscServer(TrackServer):
         # The base scheduler clears the old candidate, so publish afterwards.
         disconnected_at = time.monotonic()
         super()._schedule_orphan_locked(stream)
-        self._range_reconnect = (stream, self._generation, self.track, disconnected_at)
+        self._range_reconnect = (stream, self._stream_generation, self.track, disconnected_at)
 
     def _restart_far_range_locked(self, offset, track):
         """Cancel an orphaned sequential read only for a distant reconnect."""
@@ -1006,8 +1047,8 @@ class DiscServer(TrackServer):
             return
         # Consume the candidate on admission, even if the request is nearby.
         self._range_reconnect = None
-        previous, generation, previous_track, disconnected_at = candidate
-        if (previous is not current or generation != self._generation
+        previous, stream_generation, previous_track, disconnected_at = candidate
+        if (previous is not current or stream_generation != self._stream_generation
                 or previous_track != self.track or track != self.track
                 or time.monotonic() - disconnected_at >= self.ORPHAN_GRACE_SECONDS
                 or not current.thread.is_alive() or current._cancel.is_set()
@@ -1018,7 +1059,7 @@ class DiscServer(TrackServer):
                 or offset - state['next_offset'] < self.RANGE_RESTART_MIN_AHEAD_BYTES):
             return
         # Validate the command before stopping a potentially useful producer.
-        seek = offset // SECTOR * SECTOR
+        seek = offset // SECTOR_BYTES * SECTOR_BYTES
         try:
             sector_replay_command(current.command, seek)
         except ValueError:
@@ -1036,10 +1077,10 @@ class DiscServer(TrackServer):
     def track_for(self, path):
         """Track number on this disc and in this session, or None."""
         prefix = self.route.rsplit('/', 1)[0]
-        m = re.fullmatch(re.escape(prefix) + r'/(\d{1,2})\.wav', urlsplit(path).path)
-        if m is None:
+        track_path_match = re.fullmatch(re.escape(prefix) + r'/(\d{1,2})\.wav', urlsplit(path).path)
+        if track_path_match is None:
             return None
-        track = int(m.group(1))
+        track = int(track_path_match.group(1))
         return track if track in self.tracks else None
 
     def size_for(self, track):
@@ -1057,10 +1098,10 @@ class DiscServer(TrackServer):
         """
         deadline = time.monotonic() + self.SWITCH_WAIT_SECONDS
         guard_until = time.monotonic() + self.START_GUARD_SECONDS
-        with self._generation_lock:
+        with self._stream_generation_lock:
             early = self._first_get_pending and track is not None and track != self._start_track
         while True:
-            with self._generation_lock:
+            with self._stream_generation_lock:
                 if early and self._start_served:
                     raise Superseded()           # Sonos went on to the selected track
                 if track is None or track == self.track:
@@ -1075,9 +1116,9 @@ class DiscServer(TrackServer):
                     self._first_get_pending = False
                     stream = self._switch_locked(track, offset)
                 if stream is not None:
-                    reader = stream.attach(offset)
+                    consumer_id = stream.attach(offset)
                     stream.start()
-                    return stream, reader
+                    return stream, consumer_id
             if time.monotonic() >= deadline:
                 raise ReplayBusy()
             time.sleep(self.SWITCH_POLL_SECONDS)
@@ -1090,7 +1131,7 @@ class DiscServer(TrackServer):
         # The last bytes can leave before cdparanoia has exited: wait briefly.
         if stream.thread.ident is not None:
             stream.thread.join(timeout=3.0)
-        with self._generation_lock:
+        with self._stream_generation_lock:
             following = self._next_track(self.track)
             state = stream.ring.stats
             if (stream is not self.stream or following is None or state['readers'] != 0
@@ -1102,7 +1143,7 @@ class DiscServer(TrackServer):
                 ahead.start()
 
     def _next_track(self, track):
-        later = sorted(n for n in self.tracks if n > track)
+        later = sorted(track_number for track_number in self.tracks if track_number > track)
         return later[0] if later else None
 
     def _switch_locked(self, track, offset):
@@ -1128,22 +1169,25 @@ class DiscServer(TrackServer):
                 return None
         current._diag_stop.set()
         self._clear_orphan_timer()
-        seek = (offset // SECTOR) * SECTOR if current.command and current.command[0] == 'cdparanoia' else 0
+        seek = ((offset // SECTOR_BYTES) * SECTOR_BYTES
+                if current.command and current.command[0] == 'cdparanoia' else 0)
         if seek >= self.tracks[track]:
             seek = 0
         current.ring.reset_for_replay(seek)
         if current.probe_cache is not None:
             current.probe_cache.reset()
         stream = TrackStream(self.tracks[track], current.total_ram_budget, self.command_for(track),
-                        current.write_timeout, current.initial_prebuffer_bytes * 1000 // RATE,
-                        ring=current.ring, start_offset=seek, probe_cache=current.probe_cache)
+                             current.write_timeout,
+                             current.initial_prebuffer_bytes * 1000 // PCM_BYTES_PER_SECOND,
+                             ring=current.ring, start_offset=seek, probe_cache=current.probe_cache)
         self.stream = stream
-        self._streams.append(stream)
+        self._remember_running_stream_locked(stream)
         self.track = track
         self.route = track_stream_path(track, session_id=self.session_id)
-        self._generation += 1
+        self._stream_generation += 1
         self._probe_used = False
-        stream.log(f'SWITCH track={track} generation={self._generation} sector_seek_pcm={seek}')
+        stream.log(f'SWITCH track={track} generation={self._stream_generation} '
+                   f'sector_seek_pcm={seek}')
         return stream
 
 
@@ -1156,60 +1200,69 @@ def main():
     """Command line used by the player to start the server."""
     from sonoscdplayer.system import stack_dump
     stack_dump.enable('server')
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--device', default='/dev/sr1')
-    p.add_argument('--track', type=int, default=1)
-    p.add_argument('--config', default=str(config_paths.player_config()))
-    p.add_argument('--max-buffer-mib', type=int, default=None,
-                   help='validated playback setting passed by the player service')
-    p.add_argument('--bind', default='0.0.0.0')
-    p.add_argument('--port', type=int, default=8765)
-    p.add_argument('--session-id', default=None,
-                   help='32 lowercase hex characters; omit for standalone track URLs')
-    p.add_argument('--write-timeout', type=float, default=30)
-    p.add_argument('--initial-prebuffer-ms', type=int, default=0, help='PCM-Vorlauf vor erstem WAV-Byte; 0 = bisheriger Start')
-    p.add_argument('--cover', default=None, help='cached album-art JPEG to offer Sonos under /cover/<name>')
-    p.add_argument('--disc', action='store_true',
-                   help='serve every track of the CD, one reader at a time')
-    p.add_argument('--start-pcm', default=None,
-                   help='start buffer of the track (raw PCM in RAM, /run); taken over and removed')
-    p.add_argument('--verified-toc', default=None,
-                   help='TOC the player read and checked right before PLAY (JSON); '
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--device', default='/dev/sr1')
+    parser.add_argument('--track', type=int, default=1)
+    parser.add_argument('--config', default=str(config_paths.player_config()))
+    parser.add_argument('--max-buffer-mib', type=int, default=None,
+                        help='validated playback setting passed by the player service')
+    parser.add_argument('--bind', default='0.0.0.0')
+    parser.add_argument('--port', type=int, default=8765)
+    parser.add_argument('--session-id', default=None,
+                        help='32 lowercase hex characters; omit for standalone track URLs')
+    parser.add_argument('--write-timeout', type=float, default=30)
+    parser.add_argument('--initial-prebuffer-ms', type=int, default=0,
+                        help='PCM to buffer before the first WAV byte is sent; 0 = start at once')
+    parser.add_argument('--cover', default=None,
+                        help='cached album-art JPEG to offer Sonos under /cover/<name>')
+    parser.add_argument('--disc', action='store_true',
+                        help='serve every track of the CD, one reader at a time')
+    parser.add_argument('--start-pcm', default=None,
+                        help='start buffer of the track (raw PCM in RAM, /run); '
+                             'taken over and removed')
+    parser.add_argument('--verified-toc', default=None,
+                        help='TOC the player read and checked right before PLAY (JSON); '
                         'without it the server reads the TOC from the drive itself')
-    a = p.parse_args()
+    arguments = parser.parse_args()
     try:
-        track_stream_path(a.track, session_id=a.session_id)
+        track_stream_path(arguments.track, session_id=arguments.session_id)
     except ValueError as exc:
-        p.error(str(exc))
-    cfg = StreamingConfig.load(a.config)
-    if a.max_buffer_mib is not None:
-        if not 16 <= a.max_buffer_mib <= 512:
-            p.error('max-buffer-mib must be 16..512')
-        cfg = StreamingConfig(max_buffer_mib=a.max_buffer_mib)
-    if a.verified_toc is not None:
+        parser.error(str(exc))
+    streaming_config = StreamingConfig.load(arguments.config)
+    if arguments.max_buffer_mib is not None:
+        if not MIN_BUFFER_MIB <= arguments.max_buffer_mib <= MAX_BUFFER_MIB:
+            parser.error(f'max-buffer-mib must be {MIN_BUFFER_MIB}..{MAX_BUFFER_MIB}')
+        streaming_config = StreamingConfig(max_buffer_mib=arguments.max_buffer_mib)
+    if arguments.verified_toc is not None:
         # The player checked this TOC on the drive just before PLAY; reading
         # it again would only delay the start (cdparanoia -Q).
-        toc = decode_toc_from_command_line(a.verified_toc)
+        toc = decode_toc_from_command_line(arguments.verified_toc)
         print(f'TOC from the player, checked before PLAY: {len(toc.tracks)} tracks', flush=True)
     else:
-        toc = read_toc(a.device)
-    track = toc.get_track(a.track)
-    command = cdparanoia_command(a.device, a.track)
+        toc = read_toc(arguments.device)
+    track = toc.get_track(arguments.track)
+    command = cdparanoia_command(arguments.device, arguments.track)
     # Reserve 58,800 PCM bytes WITHIN the configured budget, not on top of it.
-    preloaded = take_start_buffer(a.start_pcm, track.pcm_bytes, cfg.capacity_bytes - CHUNK)
-    stream = TrackStream(track.pcm_bytes, cfg.capacity_bytes, command, a.write_timeout,
-                    a.initial_prebuffer_ms, probe_cache=ProbeCache(CHUNK), preloaded=preloaded)
-    if a.disc:
-        server_cm = DiscServer((a.bind, a.port), stream, a.track,
-                               tracks={t.number: t.pcm_bytes for t in toc.tracks},
-                               command_for=lambda n: cdparanoia_command(a.device, n),
-                               cover=a.cover, session_id=a.session_id)
+    preloaded = take_start_buffer(arguments.start_pcm, track.pcm_bytes,
+                                  streaming_config.capacity_bytes - CHUNK)
+    stream = TrackStream(track.pcm_bytes, streaming_config.capacity_bytes, command,
+                         arguments.write_timeout, arguments.initial_prebuffer_ms,
+                         probe_cache=ProbeCache(CHUNK), preloaded=preloaded)
+    if arguments.disc:
+        server_cm = DiscServer((arguments.bind, arguments.port), stream, arguments.track,
+                               tracks={toc_track.number: toc_track.pcm_bytes
+                                       for toc_track in toc.tracks},
+                               command_for=lambda track_number: cdparanoia_command(
+                                   arguments.device, track_number),
+                               cover=arguments.cover, session_id=arguments.session_id)
     else:
-        server_cm = TrackServer((a.bind, a.port), stream, a.track, cover=a.cover,
-                                session_id=a.session_id)
+        server_cm = TrackServer((arguments.bind, arguments.port), stream, arguments.track,
+                                cover=arguments.cover,
+                                session_id=arguments.session_id)
     with server_cm as server:
-        print(f'Serving http://{a.bind}:{a.port}{server.route} '
-              f'PCM={track.pcm_bytes} RAM={cfg.capacity_bytes} initial_prebuffer_ms={a.initial_prebuffer_ms}', flush=True)
+        print(f'Serving http://{arguments.bind}:{arguments.port}{server.route} '
+              f'PCM={track.pcm_bytes} RAM={streaming_config.capacity_bytes} '
+              f'initial_prebuffer_ms={arguments.initial_prebuffer_ms}', flush=True)
         stream.start() # Start only AFTER server successfully binds.
         try: server.serve_forever(poll_interval=.2)
         except KeyboardInterrupt: pass

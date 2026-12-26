@@ -6,6 +6,10 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Code audit (audio package): clearer names from the project glossary.
+  The track server no longer keeps every finished read of a track until
+  playback ends, only those still running. The help text of
+  --initial-prebuffer-ms is now in English like the others.
 - Code audit (drive package): clearer names from the project glossary;
   no change in behaviour.
 - Code audit (metadata package): clearer names from the project glossary.

@@ -73,8 +73,9 @@ def encode_toc_for_command_line(toc: DiscTOC) -> str:
     import json
     return json.dumps({
         'leadout_lsn': toc.leadout_lsn,
-        'tracks': [[t.number, t.start_lsn, t.end_lsn_exclusive, t.channels, t.preemphasis]
-                   for t in toc.tracks],
+        'tracks': [[track.number, track.start_lsn, track.end_lsn_exclusive, track.channels,
+                    track.preemphasis]
+                   for track in toc.tracks],
     }, separators=(',', ':'))
 
 
@@ -86,9 +87,9 @@ def decode_toc_from_command_line(text: str) -> DiscTOC:
     """
     import json
     try:
-        data = json.loads(text)
-        rows = data['tracks']
-        leadout_lsn = data['leadout_lsn']
+        toc_json = json.loads(text)
+        rows = toc_json['tracks']
+        leadout_lsn = toc_json['leadout_lsn']
         tracks = tuple(Track(int(number), int(start), int(end), int(channels), bool(preemphasis))
                        for number, start, end, channels, preemphasis in rows)
     except (ValueError, TypeError, KeyError) as exc:
@@ -126,17 +127,17 @@ def parse_cdparanoia_query(output: str) -> DiscTOC:
     if parsed[0][0] != 1 or parsed[0][1] < 0:
         raise TOCError('Expected first audio track number 1 at a valid LSN')
     tracks = []
-    for i, (num, start, length, channels, pre) in enumerate(parsed):
-        if num != i + 1:
-            raise TOCError(f'Nonconsecutive track number: {num}')
+    for i, (track_number, start, length, channels, preemphasis) in enumerate(parsed):
+        if track_number != i + 1:
+            raise TOCError(f'Nonconsecutive track number: {track_number}')
         if length <= 0:
-            raise TOCError(f'Track {num} has invalid length {length}')
+            raise TOCError(f'Track {track_number} has invalid length {length}')
         if channels not in (2, 4):
-            raise TOCError(f'Track {num} has unexpected channels={channels}')
+            raise TOCError(f'Track {track_number} has unexpected channels={channels}')
         end = start + length
         if i and start != tracks[-1].end_lsn_exclusive:
-            raise TOCError(f'Gap or overlap before track {num}')
-        tracks.append(Track(num, start, end, channels, pre))
+            raise TOCError(f'Gap or overlap before track {track_number}')
+        tracks.append(Track(track_number, start, end, channels, preemphasis))
     # cdparanoia's TOTAL is the sum of the track lengths: the lead-out LSN
     # when track 1 starts at 0, otherwise that much less than it.
     leadout = tracks[-1].end_lsn_exclusive
