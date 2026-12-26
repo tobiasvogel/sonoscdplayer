@@ -249,9 +249,11 @@ class DrivePowerManager:
                         self._command(['sg_start', '--stop', self.device])
                         policy.stop_result(acknowledged=True)
                         self.last_error = None
+                    print('[drive] idle: drive motor stopped', flush=True)
                 except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
                     policy.stop_result(acknowledged=False)
                     self.last_error = f'idle spin-down: {type(exc).__name__}: {exc}'
+                    print(f'[drive] {self.last_error}', flush=True)
                 return
             if not policy.keepalive_allowed(now):
                 return
@@ -268,8 +270,9 @@ class DrivePowerManager:
             self.last_error = f'keepalive: {type(exc).__name__}: {exc}'
             self.last_start = self.clock()
 
-    def clear_fault_after_eject(self):
-        """A verified EJECT removed the disc a failed wake could not verify."""
+    def reset_idle_state_after_eject(self):
+        """A verified EJECT removed the disc: from a sleeping drive, or one a
+        failed wake could not verify."""
         if self.idle_policy is not None:
             self.idle_policy.reset_after_eject(self.clock())
             self.last_error = None

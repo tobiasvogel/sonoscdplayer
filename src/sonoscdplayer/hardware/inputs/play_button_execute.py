@@ -115,18 +115,12 @@ class SelectedPlaybackTargetExecutor:
                     raise
                 if _mode(status) != 'STOPPED' and self.activity_before_read:
                     status = None       # read again once the drive is awake
-            if status is None and self.activity_before_read:
+            if status is None and self.activity_before_read and action != 'eject':
                 # Finish wake/verification before short status reads.
                 # Failed or uncertain acknowledgement blocks transport.
-                try:
-                    self.sender(self.socket_path, 'drive-activity')
-                except Exception as exc:
-                    if action != 'eject':
-                        raise
-                    # A failed wake must not keep the disc inside: the
-                    # player still verifies the drive before ejecting.
-                    self.report('selected-target execute: drive wake unverified ('
-                                + type(exc).__name__ + '); EJECT left to player checks')
+                # EJECT never wakes the drive: a sleeping drive opens the
+                # tray as it is, and the player verifies the drive itself.
+                self.sender(self.socket_path, 'drive-activity')
             if status is None:
                 status = self.read_player_reply(self.socket_path, 'status')
             playback_target_reply = (None if action == 'eject' else

@@ -476,7 +476,7 @@ class EjectRecoveryTests(unittest.TestCase):
         policy = SimpleNamespace(wake_fault_latched=latched, stop_attempted=stop_attempted,
                                  spun_down=spun_down)
         return SimpleNamespace(idle_policy=policy,
-                               clear_fault_after_eject=lambda: calls.append('cleared')), calls
+                               reset_idle_state_after_eject=lambda: calls.append('cleared')), calls
 
     def test_successful_eject_clears_a_latched_fault(self):
         power, calls = self.power(True)
@@ -491,10 +491,19 @@ class EjectRecoveryTests(unittest.TestCase):
             player_service.eject_and_recover('c', 'm', power)
         self.assertEqual(calls, ['cleared'])
 
-    def test_confirmed_stop_is_not_cleared_by_eject(self):
+    def test_eject_from_a_sleeping_drive_resets_the_idle_state(self):
+        # Otherwise the disc monitor would not poll and miss the next CD.
         power, calls = self.power(False, stop_attempted=True, spun_down=True)
         with patch.object(player_service, 'eject_verified_idle', return_value=True):
             player_service.eject_and_recover('c', 'm', power)
+        self.assertEqual(calls, ['cleared'])
+
+    def test_refused_eject_from_a_sleeping_drive_keeps_it_asleep(self):
+        power, calls = self.power(False, stop_attempted=True, spun_down=True)
+        with patch.object(player_service, 'eject_verified_idle',
+                          side_effect=RuntimeError('EJECT refused: drive identity mismatch')):
+            with self.assertRaises(RuntimeError):
+                player_service.eject_and_recover('c', 'm', power)
         self.assertEqual(calls, [])
 
     def test_refused_eject_keeps_the_fault(self):

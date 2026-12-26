@@ -80,33 +80,19 @@ class ButtonActivityOrderTests(unittest.TestCase):
             ("send", "drive-activity"), calls
         )
 
-    def test_eject_wakes_before_separate_eject_policy(self):
+    def test_eject_does_not_wake_the_drive(self):
+        # A sleeping drive opens the tray as it is; the player verifies it.
         with patch(
             "sonoscdplayer.hardware.inputs.play_button_execute.plan_eject",
             return_value="eject",
         ):
             calls = self.execute("eject")
 
-        self.assertEqual(calls[:3], [
-            ("send", "drive-activity"),
+        self.assertEqual(calls[:2], [
             ("read", "status"),
             ("send", "eject"),
         ])
-        self.assertEqual(
-            calls.count(("send", "drive-activity")), 1
-        )
-
-    def test_failed_eject_wake_does_not_keep_the_disc_inside(self):
-        # The wake failed (latched fault), but EJECT still goes on to the
-        # player, which re-verifies the drive before touching the tray.
-        with patch(
-            "sonoscdplayer.hardware.inputs.play_button_execute.plan_eject",
-            return_value="eject",
-        ):
-            calls = self.execute("eject", fail_activity=True)
-        self.assertEqual(calls[0], ("send", "drive-activity"))
-        self.assertIn(("read", "status"), calls)
-        self.assertIn(("send", "eject"), calls)
+        self.assertNotIn(("send", "drive-activity"), calls)
         self.assertNotIn(("read", "get-target"), calls)
 
     def test_failed_wake_still_blocks_every_other_command(self):
@@ -168,20 +154,16 @@ class ActivitySelectionTests(unittest.TestCase):
                 )
             )
 
-    def test_eject_activity_uses_single_wake_path(self):
+    def test_eject_never_publishes_drive_activity(self):
         from sonoscdplayer.hardware.inputs.button_commands import map_event
 
         self.assertEqual(map_event('eject', 'pressed'), 'eject')
-        self.assertFalse(
-            should_publish_drive_activity(
-                'eject', 'pressed', safe_executor=True
+        for safe_executor in (False, True):
+            self.assertFalse(
+                should_publish_drive_activity(
+                    'eject', 'pressed', safe_executor=safe_executor
+                )
             )
-        )
-        self.assertTrue(
-            should_publish_drive_activity(
-                'eject', 'pressed', safe_executor=False
-            )
-        )
         for safe_executor in (False, True):
             self.assertFalse(
                 should_publish_drive_activity(
@@ -297,17 +279,13 @@ class GPIOWakeMappingTests(unittest.TestCase):
                     )
                 )
 
-    def test_eject_uses_synchronous_wake(self):
-        self.assertFalse(
-            should_publish_drive_activity(
-                "eject", "pressed", safe_executor=True
+    def test_eject_does_not_wake_the_drive(self):
+        for safe_executor in (False, True):
+            self.assertFalse(
+                should_publish_drive_activity(
+                    "eject", "pressed", safe_executor=safe_executor
+                )
             )
-        )
-        self.assertTrue(
-            should_publish_drive_activity(
-                "eject", "pressed", safe_executor=False
-            )
-        )
 
     def test_volume_buttons_publish_async_wake_on_press_only(self):
         for name in ('volume_up', 'volume_dn'):
@@ -457,9 +435,9 @@ class WakeOrderTests(unittest.TestCase):
                     [("read", "status"), ("send", "drive-activity")],
                 )
 
-    def test_failed_wake_does_not_stop_eject_from_reaching_the_player_checks(self):
+    def test_eject_reads_the_status_without_waking_the_drive(self):
         calls = run_action("eject", wake_fails=True)
-        self.assertEqual(calls, [("send", "drive-activity"), ("read", "status")])
+        self.assertEqual(calls, [("read", "status")])
 
     def test_eject_still_uses_separate_policy(self):
         calls = run_action("eject")
@@ -467,10 +445,7 @@ class WakeOrderTests(unittest.TestCase):
             ("read", "get-target"),
             calls,
         )
-        self.assertEqual(
-            calls.count(("send", "drive-activity")),
-            1,
-        )
+        self.assertNotIn(("send", "drive-activity"), calls)
 
 
 if __name__ == '__main__':

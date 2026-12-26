@@ -444,37 +444,39 @@ def handle_disc_removal(controller, monitor, power, now):
 
 
 def eject_blocked_by_idle_policy(power):
-    """Fail closed if the motor state has not been safely restored.
+    """EJECT waits only while a wake of the drive is running.
 
-    Two stuck states are exceptions, because the disc must stay removable: a
-    latched wake fault, and a STOP that was sent but never acknowledged. The
-    EJECT path itself re-verifies drive identity, media and idleness under the
-    device lock and refuses otherwise. PLAY stays blocked in both.
+    A sleeping drive is not woken for EJECT: it still reports the disc and
+    opens the tray without spinning up first. A latched wake fault and a STOP
+    that was sent but never acknowledged do not block either, so the disc
+    always stays removable. The EJECT path itself re-verifies drive identity,
+    media and idleness under the device lock and refuses otherwise. PLAY
+    stays blocked in these states.
 
     No device probing, START, EJECT, or Sonos operations here.
     """
     policy = getattr(power, 'idle_policy', None)
     if policy is None:
         return False
-    if policy.wake_in_progress:
-        return True
-    if policy.wake_fault_latched or idle_stop_unverified(power):
-        return False
-    return bool(policy.stop_attempted or policy.spun_down)
+    return bool(policy.wake_in_progress)
 
 
 def eject_and_recover(controller, monitor, power):
-    """Verified EJECT; if it succeeded from a stuck idle state, clear that state.
+    """Verified EJECT; if the drive slept or was stuck, start its idle state anew.
 
-    While a wake fault is latched or a STOP is unconfirmed the disc monitor
-    stays blocked, so without this a newly inserted disc would never be detected.
+    While the drive sleeps, a wake fault is latched or a STOP is unconfirmed,
+    the disc monitor does not poll, so without this a newly inserted disc
+    would never be detected.
     """
     policy = getattr(power, 'idle_policy', None)
-    stuck = bool(policy is not None
-                 and (policy.wake_fault_latched or idle_stop_unverified(power)))
+    is_drive_asleep = bool(policy is not None and policy.spun_down)
+    is_idle_state_stuck = bool(policy is not None
+                               and (policy.wake_fault_latched or idle_stop_unverified(power)))
     result = eject_verified_idle(controller, monitor)
-    if stuck:
-        power.clear_fault_after_eject()
+    if is_drive_asleep or is_idle_state_stuck:
+        power.reset_idle_state_after_eject()
+        if is_drive_asleep:
+            print('[disc] CD ejected while the drive slept', flush=True)
     return result
 
 

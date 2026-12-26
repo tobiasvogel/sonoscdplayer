@@ -138,13 +138,16 @@ def should_publish_drive_activity(name, event, *, safe_executor):
     # Every physical press, including VOL+/VOL-, counts as drive activity.
     # The async publisher never waits in the GPIO loop; the volume executor
     # independently drops repeats while a player request is in flight.
-    # EJECT authorization remains guarded separately by the player (safe eject checks).
+    # The one exception is EJECT: a sleeping drive opens the tray without
+    # spinning up, so EJECT never wakes it (the player checks the drive).
+    if command == 'eject':
+        return False
     # Safe executor performs synchronous wake before every mapped
     # transport action. Other physical inputs use the async publisher.
     return not (
         safe_executor
         and command in (
-            'playpause', 'stop', 'next', 'previous', 'eject'
+            'playpause', 'stop', 'next', 'previous'
         )
     )
 

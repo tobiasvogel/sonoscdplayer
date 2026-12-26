@@ -204,6 +204,28 @@ class PowerManagerTests(unittest.TestCase):
         self.assertEqual([c[1] for c in commands].count('--stop'), 1)
         self.assertTrue(p.idle_policy.spun_down)
 
+    def test_spin_down_is_logged(self):
+        p, now, commands = self.make_manager()
+        now[0] = 300
+        with mock.patch('sonoscdplayer.drive.power.drive_lock', side_effect=unlocked), \
+                mock.patch('builtins.print') as printed:
+            p.tick()
+        self.assertEqual(commands[-1][1], '--stop')
+        printed.assert_called_once_with('[drive] idle: drive motor stopped', flush=True)
+
+    def test_failed_spin_down_is_logged(self):
+        p, now, commands = self.make_manager()
+        p.runner = lambda args, **kwargs: SimpleNamespace(returncode=2, stdout='',
+                                                          stderr='no medium')
+        now[0] = 300
+        with mock.patch('sonoscdplayer.drive.power.drive_lock', side_effect=unlocked), \
+                mock.patch('builtins.print') as printed:
+            p.tick()
+        self.assertFalse(p.idle_policy.spun_down)
+        message = printed.call_args.args[0]
+        self.assertTrue(message.startswith('[drive] idle spin-down: RuntimeError: sg_start'),
+                        message)
+
     def test_playback_and_reader_suppress_spin_down(self):
         p, now, commands = self.make_manager()
         now[0] = 400
@@ -336,7 +358,7 @@ class PowerManagerTests(unittest.TestCase):
         self.assertEqual(p.idle_policy.wake_failures, 2)
         self.assertTrue(p.idle_policy.play_must_wait)
 
-    def test_clear_fault_after_eject_restores_a_clean_state(self):
+    def test_reset_idle_state_after_eject_restores_a_clean_state(self):
         p, now, commands = self.failing_wake_manager()
         with mock.patch('sonoscdplayer.drive.power.drive_lock', side_effect=unlocked):
             now[0] = 300
@@ -344,7 +366,7 @@ class PowerManagerTests(unittest.TestCase):
             p.activity()
             p.wake(verify=lambda dev: True)
         now[0] = 320
-        p.clear_fault_after_eject()
+        p.reset_idle_state_after_eject()
         policy = p.idle_policy
         self.assertFalse(any((policy.wake_fault_latched, policy.spun_down, policy.stop_attempted,
                               policy.wake_in_progress, policy.play_must_wait)))
@@ -583,11 +605,11 @@ class EjectIdlePolicyTests(unittest.TestCase):
         self.assertTrue(eject_blocked_by_idle_policy(
             self.power(stop_attempted=True, wake_in_progress=True)))
 
-    def test_spun_down_drive_blocks_eject(self):
-        # An acknowledged STOP is healthy: the button path wakes the drive first.
+    def test_sleeping_drive_may_eject_without_a_wake(self):
+        # An acknowledged STOP: the tray opens without spinning the drive up.
         for extra in ({}, {'stop_attempted': True}):
             with self.subTest(extra=extra):
-                self.assertTrue(eject_blocked_by_idle_policy(
+                self.assertFalse(eject_blocked_by_idle_policy(
                     self.power(spun_down=True, **extra)))
 
     def test_wake_in_progress_blocks_eject(self):
@@ -795,9 +817,11 @@ class EjectServeGuardTests(unittest.TestCase):
             allowed=True,
         )
 
-    def test_sleeping_drive_blocks_eject(self):
+    def test_sleeping_drive_reaches_the_eject_handler(self):
+        # No wake first: a sleeping drive opens the tray as it is.
         self.scenario(
-            self.flags(stop_attempted=True, spun_down=True)
+            self.flags(stop_attempted=True, spun_down=True),
+            allowed=True,
         )
 
     def test_wake_in_progress_blocks_eject(self):
@@ -827,7 +851,7 @@ class EjectServeGuardTests(unittest.TestCase):
 
     def test_normalized_eject_is_also_blocked(self):
         self.scenario(
-            self.flags(spun_down=True),
+            self.flags(wake_in_progress=True),
             command=" EJECT ",
         )
 

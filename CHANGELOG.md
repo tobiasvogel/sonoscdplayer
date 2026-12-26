@@ -6,6 +6,13 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- EJECT no longer wakes a sleeping drive first: the tray opens at once,
+  without the drive spinning up and without the "drive is starting"
+  notice. Every other key still wakes the drive as before. After such an
+  eject the drive's idle timer starts anew, so the next CD is detected
+  normally.
+- The log now shows when the drive is stopped after the idle time
+  ("[drive] idle: drive motor stopped"), and why if that fails.
 - Code audit (ui package): clearer names from the project glossary
   (e.g. the display model's "screen" instead of "view", "translate"
   instead of "tr"). The display's requests to the player (status,
