@@ -28,6 +28,7 @@ build/
 .history/
 *.kicad_prl
 .~*.sc.lock
+*.afdesign~lock~
 *.sc.bak
 *.json.bak
 /printed parts/print-ready/programmatic_output/*
