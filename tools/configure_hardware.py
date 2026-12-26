@@ -21,16 +21,16 @@ from sonoscdplayer.hardware.leds.led_service import load_config as load_led_conf
 from sonoscdplayer.system.config_paths import player_config, interface_config
 
 
-def validate(player_raw, interface_raw):
+def validate(player_toml_text, interface_toml_text):
     """Use production parsers, then check the complete shared GPIO allocation."""
-    player, interface = tomllib.loads(player_raw), tomllib.loads(interface_raw)
+    player, interface = tomllib.loads(player_toml_text), tomllib.loads(interface_toml_text)
     display = display_values(player)
-    with tempfile.TemporaryDirectory(prefix='sonoscdplayer-hardware-') as tmp:
-        path = Path(tmp) / 'interface.toml'
-        path.write_text(interface_raw, encoding='utf-8')
+    with tempfile.TemporaryDirectory(prefix='sonoscdplayer-hardware-') as temporary_directory:
+        path = Path(temporary_directory) / 'interface.toml'
+        path.write_text(interface_toml_text, encoding='utf-8')
         load_config(path)
-        path = Path(tmp) / 'player.toml'
-        path.write_text(player_raw, encoding='utf-8')
+        path = Path(temporary_directory) / 'player.toml'
+        path.write_text(player_toml_text, encoding='utf-8')
         load_led_config(str(path))
     report = preflight_lines(player, interface, display['controller'],
                              proposed_display=display)
@@ -49,17 +49,17 @@ def ask_value(label, current, parse, *, read=input, out=print):
 
 
 def choice(*values):
-    def parse(raw):
-        if raw not in values:
+    def parse(answer_text):
+        if answer_text not in values:
             raise ValueError('choose ' + '/'.join(values))
-        return raw
+        return answer_text
     return parse
 
 
 def integer(low, high):
-    def parse(raw):
+    def parse(answer_text):
         try:
-            value = int(raw)
+            value = int(answer_text)
         except ValueError:
             raise ValueError(f'enter an integer {low}..{high}') from None
         if not low <= value <= high:
@@ -68,123 +68,128 @@ def integer(low, high):
     return parse
 
 
-def button_source(raw):
-    if re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*:(0|[1-9][0-9]*)', raw):
-        return raw
-    return integer(0, 27)(raw)
+def button_source(answer_text):
+    if re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*:(0|[1-9][0-9]*)', answer_text):
+        return answer_text
+    return integer(0, 27)(answer_text)
 
 
-def configure(player_raw, interface_raw, *, sensor, read=input, out=print):
+def configure(player_toml_text, interface_toml_text, *, sensor, read=input, out=print):
     """Stage both documents together; intermediate pin conflicts are harmless."""
-    player, interface = tomllib.loads(player_raw), tomllib.loads(interface_raw)
+    player, interface = tomllib.loads(player_toml_text), tomllib.loads(interface_toml_text)
     display = display_values(player)
-    pc, ic = {}, {}
+    player_changes, interface_changes = {}, {}
 
-    def ask(target, section, key, current, parser, label=None):
+    def ask(staged_changes, section, key, current, parser, label=None):
         value = ask_value(label or f'{section}.{key}', current, parser, read=read, out=out)
-        target[section, key] = value
+        staged_changes[section, key] = value
         return value
 
     out('All pin numbers are BCM. Check actual wiring with power disconnected.')
     from sonoscdplayer.hardware.displays.runtime import BACKENDS
-    controller = ask(pc, 'display', 'controller', display['controller'], choice(*BACKENDS))
+    controller = ask(player_changes, 'display', 'controller', display['controller'],
+                     choice(*BACKENDS))
     backend = BACKENDS[controller]
     out('SPI0/CE0 is fixed by the runtime.')
     for key in ('dc_pin', 'rst_pin'):
-        ask(pc, 'display', key, display[key], integer(0, 27))
+        ask(player_changes, 'display', key, display[key], integer(0, 27))
     if backend.needs_backlight_pin:
         out('Backlight (BL): BCM9 works with the spi0-1cs,no_miso overlay, which setup writes.')
-        ask(pc, 'display', 'backlight_pin',
+        ask(player_changes, 'display', 'backlight_pin',
             display['backlight_pin'] if display['backlight_pin'] != -1 else 9, integer(0, 27))
         out('Backlight control: auto (hardware PWM on BCM12/13/18/19, otherwise software PWM), '
             'switch (on/off only), software_pwm, hardware_pwm.')
-        ask(pc, 'display', 'backlight_control', display.get('backlight_control', 'auto'),
+        ask(player_changes, 'display', 'backlight_control', display.get('backlight_control', 'auto'),
             choice('auto', 'switch', 'software_pwm', 'hardware_pwm'))
     elif display['backlight_pin'] != -1:
-        pc['display', 'backlight_pin'] = -1
+        player_changes['display', 'backlight_pin'] = -1
     rotations = backend.allowed_rotations
     if len(rotations) > 1:
         current_rotation = display['rotation'] if display['rotation'] in rotations else rotations[-1]
-        ask(pc, 'display', 'rotation', current_rotation,
-            lambda raw: int(choice(*map(str, rotations))(raw)))
+        ask(player_changes, 'display', 'rotation', current_rotation,
+            lambda answer_text: int(choice(*map(str, rotations))(answer_text)))
     else:
-        pc['display', 'rotation'] = rotations[0]
+        player_changes['display', 'rotation'] = rotations[0]
     if backend.color:
-        ask(pc, 'display', 'color_order', display['color_order'], choice('rgb', 'bgr'))
+        ask(player_changes, 'display', 'color_order', display['color_order'], choice('rgb', 'bgr'))
     else:
-        pc['display', 'color_order'] = 'rgb'
-    ask(pc, 'display', 'spi_hz', display['spi_hz'], integer(100000, 8000000))
+        player_changes['display', 'color_order'] = 'rgb'
+    ask(player_changes, 'display', 'spi_hz', display['spi_hz'], integer(100000, 8000000))
     leds = player.get('led_outputs', {})
-    power = ask(pc, 'led_outputs', 'power_pin', leds.get('power_pin', 12), integer(12, 13))
-    pc['led_outputs', 'connection_pin'] = 25 - power
+    power = ask(player_changes, 'led_outputs', 'power_pin', leds.get('power_pin', 12),
+                integer(12, 13))
+    player_changes['led_outputs', 'connection_pin'] = 25 - power
     out(f'Connection LED: BCM{25 - power} (the other supported PWM pin).')
     fan = player.get('fan', {})
     current = fan.get('pin', -1) if fan.get('enabled') else -1
     out('Case fan: the BCM pin that switches the fan transistor; -1 = no fan.')
     pin = ask_value('fan.pin', current,
-                    lambda raw: -1 if raw == '-1' else integer(0, 27)(raw), read=read, out=out)
+                    lambda answer_text: -1 if answer_text == '-1' else integer(0, 27)(answer_text),
+                    read=read, out=out)
     if pin == -1:
         if fan.get('enabled'):
-            pc['fan', 'enabled'] = False
+            player_changes['fan', 'enabled'] = False
     else:
         from sonoscdplayer.hardware.fan import missing_temperature_values
-        pc['fan', 'enabled'] = True
-        pc['fan', 'pin'] = pin
+        player_changes['fan', 'enabled'] = True
+        player_changes['fan', 'pin'] = pin
         for key, value in missing_temperature_values(fan).items():
-            pc[key] = value
+            player_changes[key] = value
     if not sensor:
         out('No sensor selected: automatic display and LED brightness disabled.')
-        pc['display', 'ambient_auto'] = False
-        pc['led_outputs.ambient', 'enabled'] = False
+        player_changes['display', 'ambient_auto'] = False
+        player_changes['led_outputs.ambient', 'enabled'] = False
     else:
         for section, key, default in (('display', 'ambient_auto', False),
                                       ('led_outputs.ambient', 'enabled', False)):
             values = display if section == 'display' else leds.get('ambient', {})
             current = 'yes' if values.get(key, default) else 'no'
             value = ask_value(f'{section}.{key} (yes/no)', current, choice('yes', 'no'), read=read, out=out)
-            pc[section, key] = value == 'yes'
+            player_changes[section, key] = value == 'yes'
     registers = interface.get('shift_registers', {})
     names = read('Additional 74HC165 register names (space-separated, blank=none): ').split()
-    if len(names) != len(set(names)) or any(not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*', n) for n in names):
+    if len(names) != len(set(names)) or any(not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*', register_name) for register_name in names):
         raise ValueError('invalid or duplicate shift register name')
     for name in dict.fromkeys([*registers, *names]):
         group = registers.get(name, {})
         section = 'shift_registers.' + name
-        ic[section, 'type'] = '74hc165'
+        interface_changes[section, 'type'] = '74hc165'
         for key in ('load_pin', 'clock_pin', 'data_pin'):
-            value = ask(ic, section, key, group.get(key, 'required'), integer(0, 27))
+            value = ask(interface_changes, section, key, group.get(key, 'required'), integer(0, 27))
             if type(value) is not int:
                 raise ValueError(f'{section}.{key} is required')
-        ask(ic, section, 'chips', group.get('chips', 1), integer(1, 8))
+        ask(interface_changes, section, 'chips', group.get('chips', 1), integer(1, 8))
     out('Buttons accept a BCM integer or register:channel; speaker_select and eject may be -1 '
         '(not installed). With the drive\'s own eject button within reach, eject = -1 and '
         'speaker_select on the former EJECT pin turn that button into the speaker button.')
     for name in BUTTON_NAMES:
-        parse = ((lambda raw: -1 if raw == '-1' else button_source(raw))
+        parse = ((lambda answer_text: -1 if answer_text == '-1' else button_source(answer_text))
                  if name in OPTIONAL_BUTTONS else button_source)
-        ask(ic, 'buttons', name, interface['buttons'].get(name, -1), parse)
+        ask(interface_changes, 'buttons', name, interface['buttons'].get(name, -1), parse)
     for key in ('encoder_a', 'encoder_b', 'encoder_sw'):
-        ask(ic, 'encoder', key, interface['encoder'][key], integer(0, 27))
+        ask(interface_changes, 'encoder', key, interface['encoder'][key], integer(0, 27))
     for section, default_level in (('input_defaults', 'high'), ('encoder_input', 'low')):
         group = interface.get(section, {})
-        ask(ic, section, 'pull', group.get('pull', 'off'), choice('off', 'up', 'down'))
-        ask(ic, section, 'active_level', group.get('active_level', default_level), choice('high', 'low'))
+        ask(interface_changes, section, 'pull', group.get('pull', 'off'), choice('off', 'up', 'down'))
+        ask(interface_changes, section, 'active_level', group.get('active_level', default_level), choice('high', 'low'))
     overrides = interface.get('button_overrides', {})
     names = read('Buttons needing individual electrical settings (space-separated names, blank=keep): ').split()
     if len(names) != len(set(names)) or any(name not in BUTTON_NAMES for name in names):
         raise ValueError('invalid or duplicate button name')
     for name in names:
-        if name in OPTIONAL_BUTTONS and ic['buttons', name] in (-1, '', 'null'):
+        if name in OPTIONAL_BUTTONS and interface_changes['buttons', name] in (-1, '', 'null'):
             raise ValueError(f'Cannot configure an unassigned {name}')
         section = 'button_overrides.' + name
         group = overrides.get(name, {})
-        ask(ic, section, 'pull', group.get('pull', ic['input_defaults', 'pull']),
+        ask(interface_changes, section, 'pull',
+            group.get('pull', interface_changes['input_defaults', 'pull']),
             choice('off', 'up', 'down'))
-        ask(ic, section, 'active_level', group.get('active_level', ic['input_defaults', 'active_level']),
+        ask(interface_changes, section, 'active_level', group.get('active_level', interface_changes['input_defaults', 'active_level']),
             choice('high', 'low'))
-        ask(ic, section, 'debounce_ms', group.get('debounce_ms', interface.get('input_defaults', {}).get('debounce_ms', 0)),
+        ask(interface_changes, section, 'debounce_ms', group.get('debounce_ms', interface.get('input_defaults', {}).get('debounce_ms', 0)),
             integer(0, 250))
-    return replace_values(player_raw, pc), replace_values(interface_raw, ic)
+    return (replace_values(player_toml_text, player_changes),
+            replace_values(interface_toml_text, interface_changes))
 
 
 def use_color(stream=sys.stdout):
@@ -210,13 +215,13 @@ def _pin(value):
     return f'BCM{value}'
 
 
-def _on(value):
+def on_or_off(value):
     return 'on' if value else 'off'
 
 
-def show_wiring(player_raw, interface_raw, *, out=print):
+def show_wiring(player_toml_text, interface_toml_text, *, out=print):
     """Readable overview, grouped like the device: display, LEDs, buttons, encoder."""
-    player, interface = tomllib.loads(player_raw), tomllib.loads(interface_raw)
+    player, interface = tomllib.loads(player_toml_text), tomllib.loads(interface_toml_text)
     display = display_values(player)
     leds = player.get('led_outputs', {})
 
@@ -236,11 +241,11 @@ def show_wiring(player_raw, interface_raw, *, out=print):
     if display.get('backlight_pin', -1) != -1:
         row('Backlight', f"{_pin(display['backlight_pin'])}, "
                          f"{display.get('backlight_control', 'auto')}")
-    row('Automatic brightness', _on(display['ambient_auto']))
+    row('Automatic brightness', on_or_off(display['ambient_auto']))
     heading('LEDs')
     row('Power LED', _pin(leds.get('power_pin', 12)))
     row('Connection LED', _pin(leds.get('connection_pin', 13)))
-    row('Automatic brightness', _on(leds.get('ambient', {}).get('enabled', False)))
+    row('Automatic brightness', on_or_off(leds.get('ambient', {}).get('enabled', False)))
     fan = player.get('fan', {})
     if fan.get('enabled'):
         heading('Case fan')
@@ -306,19 +311,23 @@ def write_pair(paths, originals, proposals):
     if paths[0].parent != paths[1].parent:
         raise ValueError('Both hardware files must share the configuration directory')
     directory = paths[0].parent
-    info = directory.lstat()
-    if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+    file_status = directory.lstat()
+    if (not stat.S_ISDIR(file_status.st_mode) or file_status.st_uid != 0
+            or file_status.st_mode & 0o022):
         raise ValueError(f'Configuration directory must be root-owned and non-writable: {directory}')
-    for path, original in zip(paths, originals):
-        info = path.lstat()
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+    for path, original in zip(paths, originals, strict=True):
+        file_status = path.lstat()
+        if (not stat.S_ISREG(file_status.st_mode) or file_status.st_uid != 0
+                or file_status.st_mode & 0o022):
             raise ValueError(f'Configuration must be a root-owned regular file: {path}')
         if path.read_bytes() != original:
             raise ValueError(f'Configuration changed during review: {path}')
-        metadata.append(dict(mode=stat.S_IMODE(info.st_mode), owner=(info.st_uid, info.st_gid)))
+        metadata.append(dict(mode=stat.S_IMODE(file_status.st_mode),
+                             owner=(file_status.st_uid, file_status.st_gid)))
     changed = []
     try:
-        for index, (path, original, proposal, options) in enumerate(zip(paths, originals, proposals, metadata)):
+        for index, (path, original, proposal, options) in enumerate(
+                zip(paths, originals, proposals, metadata, strict=True)):
             if proposal != original:
                 changed.append(index)
                 replace_atomic(path, proposal, **options)
@@ -341,9 +350,9 @@ def check_config_files(paths, *, apply=False):
         raise ValueError('Hardware configuration must contain two regular files')
     if apply:
         for path in (*paths, *paths[0].parents):
-            info = path.lstat()
-            if (info.st_uid != 0 or info.st_mode & 0o022 or
-                    not (stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode))):
+            file_status = path.lstat()
+            if (file_status.st_uid != 0 or file_status.st_mode & 0o022 or
+                    not (stat.S_ISREG(file_status.st_mode) or stat.S_ISDIR(file_status.st_mode))):
                 raise ValueError(f'Root-owned non-writable configuration required: {path}')
 
 
@@ -364,7 +373,7 @@ def main(argv=None):
         paths = (player_config(), interface_config())
         check_config_files(paths, apply=args.apply)
         originals = tuple(path.read_bytes() for path in paths)
-        current = tuple(raw.decode('utf-8') for raw in originals)
+        current = tuple(file_bytes.decode('utf-8') for file_bytes in originals)
         proposals = current
         if args.apply and not args.confirm_existing:
             show_wiring(*current)
@@ -394,11 +403,12 @@ def main(argv=None):
             return 0
         if proposals != current and ask_choice('Use this wiring? [y/n]:', ('y', 'n')) != 'y':
             raise ValueError('Hardware configuration not confirmed')
-        encoded = tuple(raw.encode('utf-8') for raw in proposals)
+        encoded = tuple(toml_text.encode('utf-8') for toml_text in proposals)
         if encoded != originals:
             assert_initial_installation()
             write_pair(paths, originals, encoded)
-        elif any(path.read_bytes() != original for path, original in zip(paths, originals)):
+        elif any(path.read_bytes() != original
+                 for path, original in zip(paths, originals, strict=True)):
             raise ValueError('Configuration changed during review')
         print('Hardware configuration confirmed; no GPIO or services opened.')
         return 0

@@ -85,8 +85,8 @@ def update(text, lines):
         if match:
             ours |= _pins(match.group(1))
     kept, conflicts, inside = [], [], False
-    for raw in text.splitlines():
-        stripped = raw.strip()
+    for config_line in text.splitlines():
+        stripped = config_line.strip()
         if stripped == BEGIN:
             inside = True
             continue
@@ -95,16 +95,16 @@ def update(text, lines):
             continue
         if inside:
             continue
-        match = GPIO_LINE.match(raw)
+        match = GPIO_LINE.match(config_line)
         touches = ((match and _pins(match.group(1)) & ours)
-                   or (SPLASH_LINE.match(raw) and any(SPLASH_LINE.match(l) for l in lines))
-                   or (SPI_OVERLAY_LINE.match(raw) and SPI_WITHOUT_MISO in lines)
-                   or (PWM_OVERLAY_LINE.match(raw) and any(PWM_OVERLAY_LINE.match(l) for l in lines)))
+                   or (SPLASH_LINE.match(config_line) and any(SPLASH_LINE.match(managed_line) for managed_line in lines))
+                   or (SPI_OVERLAY_LINE.match(config_line) and SPI_WITHOUT_MISO in lines)
+                   or (PWM_OVERLAY_LINE.match(config_line) and any(PWM_OVERLAY_LINE.match(managed_line) for managed_line in lines)))
         if touches and not stripped.startswith('#'):
             if stripped not in lines and not (stripped == 'splash_screen=ssd1327.bin' and 'splash_screen=display.bin' in lines):
                 conflicts.append(stripped)
             continue  # identical: moved into the managed block
-        kept.append(raw)
+        kept.append(config_line)
     if inside:
         raise ConflictError('managed block in config.txt is not closed (missing END line)')
     if conflicts:

@@ -48,7 +48,8 @@ def absolute_path(value):
     path = Path(value)
     # Percent is a systemd unit specifier introducer, even in absolute paths.
     if (not path.is_absolute() or
-            any(c.isspace() or ord(c) < 32 or c == '%' for c in value)):
+            any(character.isspace() or ord(character) < 32 or character == '%'
+                for character in value)):
         raise ValueError('Path must be absolute and contain no whitespace/control characters or %')
     return str(path)
 
@@ -91,8 +92,9 @@ def add_after(text, requirement):
 
 def render(source_dir, *, checkout, python_venv, user, power_actions=True,
            drive_activity_events=True, connect_gestures=True, network_setup=True):
-    checkout, python_venv = (absolute_path(str(v)) for v in (checkout, python_venv))
-    player_config, interface_config, ui_config = (absolute_path(str(p)) for p in (
+    checkout, python_venv = (absolute_path(str(path_value))
+                             for path_value in (checkout, python_venv))
+    player_config, interface_config, ui_config = (absolute_path(str(path_value)) for path_value in (
         config_paths.player_config(), config_paths.interface_config(),
         config_paths.ui_config()))
     user = service_user(user)
@@ -237,30 +239,31 @@ def existing_dropins(systemd_dir, names):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--repo-root', type=Path,
-                   default=Path(__file__).resolve().parents[1])
-    p.add_argument('--output-dir', type=Path, required=True)
-    p.add_argument('--checkout', required=True,
-                   help='Absolute path to the intended production src directory')
-    p.add_argument('--python-venv', required=True)
-    p.add_argument('--service-user', required=True,
-                   help='Unprivileged account that runs the services')
-    p.add_argument('--power-actions', action=argparse.BooleanOptionalAction, default=True,
-                   help='POWER button may shut down/restart; renders the polkit rule')
-    p.add_argument('--drive-activity-events', action=argparse.BooleanOptionalAction,
-                   default=True, help='button presses wake an idle optical drive')
-    p.add_argument('--connect-gestures', action=argparse.BooleanOptionalAction,
-                   default=True, help='CONNECT short/long gestures and speaker_select')
-    p.add_argument('--network-setup', action=argparse.BooleanOptionalAction, default=True,
-                   help='WLAN setup hotspot (CONNECT 10 s); renders the NetworkManager polkit rule')
-    p.add_argument('--systemd-dir', type=Path, default=Path('/etc/systemd/system'),
-                   help='Read-only check for installed drop-ins overriding rendered units')
-    args = p.parse_args(argv)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--repo-root', type=Path,
+                        default=Path(__file__).resolve().parents[1])
+    parser.add_argument('--output-dir', type=Path, required=True)
+    parser.add_argument('--checkout', required=True,
+                        help='Absolute path to the intended production src directory')
+    parser.add_argument('--python-venv', required=True)
+    parser.add_argument('--service-user', required=True,
+                        help='Unprivileged account that runs the services')
+    parser.add_argument('--power-actions', action=argparse.BooleanOptionalAction, default=True,
+                        help='POWER button may shut down/restart; renders the polkit rule')
+    parser.add_argument('--drive-activity-events', action=argparse.BooleanOptionalAction,
+                        default=True, help='button presses wake an idle optical drive')
+    parser.add_argument('--connect-gestures', action=argparse.BooleanOptionalAction,
+                        default=True, help='CONNECT short/long gestures and speaker_select')
+    parser.add_argument('--network-setup', action=argparse.BooleanOptionalAction, default=True,
+                        help='WLAN setup hotspot (CONNECT 10 s); '
+                             'renders the NetworkManager polkit rule')
+    parser.add_argument('--systemd-dir', type=Path, default=Path('/etc/systemd/system'),
+                        help='Read-only check for installed drop-ins overriding rendered units')
+    args = parser.parse_args(argv)
     try:
         check_checkout(args.checkout)
     except ValueError as exc:
-        p.error(str(exc))
+        parser.error(str(exc))
     units = render(args.repo_root / 'systemd',
                    checkout=args.checkout, python_venv=args.python_venv,
                    user=args.service_user, power_actions=args.power_actions,
@@ -269,9 +272,9 @@ def main(argv=None):
                    network_setup=args.network_setup)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for name, text in units.items():
-        out = args.output_dir / name
-        out.write_text(text, encoding='utf-8')
-        print(f'Rendered {out}')
+        unit_path = args.output_dir / name
+        unit_path.write_text(text, encoding='utf-8')
+        print(f'Rendered {unit_path}')
     for name in existing_dropins(args.systemd_dir, units):
         print(f'WARNING: {args.systemd_dir}/{name}.d contains drop-ins; review them '
               'before installing, since they may override the rendered unit.')

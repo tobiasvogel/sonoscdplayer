@@ -31,9 +31,9 @@ def sh1107_splash_lines(frame, config, *, chunk):
         lines.extend(f'oled 0x{value:02x}' for value in command)
     for page in range(16):
         lines += [f'oled 0x{0xb0 | page:02x}', 'oled 0x00', 'oled 0x10']
-        data = frame[page * 64:(page + 1) * 64]
-        for start in range(0, len(data), chunk):
-            lines.append('oled [DATA_ONLY] ' + ' '.join(f'0x{v:02x}' for v in data[start:start + chunk]))
+        page_bytes = frame[page * 64:(page + 1) * 64]
+        for start in range(0, len(page_bytes), chunk):
+            lines.append('oled [DATA_ONLY] ' + ' '.join(f'0x{byte_value:02x}' for byte_value in page_bytes[start:start + chunk]))
     lines.append('oled 0xaf')
     return '\n'.join(lines) + '\n'
 
@@ -60,10 +60,11 @@ def build(image, config=DisplayPins(), *, chunk=128):
              f'define oled spi [copi 10] [cipo 9] [sclk 11] [cs 8] [dc {config.dc_pin}] [freq {config.spi_hz}]']
     # SplashAsm's first byte uses DC LOW, remaining bytes DC HIGH.
     for command, params in initialization_commands(native):
-        lines.append('oled ' + ' '.join(f'0x{v:02x}' for v in bytes([command])+params))
+        command_bytes = bytes([command]) + params
+        lines.append('oled ' + ' '.join(f'0x{byte_value:02x}' for byte_value in command_bytes))
     lines += ['oled 0x15 0x00 0x7f', 'oled 0x75 0x00 0x7f', 'oled 0x5c']
     for offset in range(0, len(frame), chunk):
-        lines.append('oled [DATA_ONLY] ' + ' '.join(f'0x{v:02x}' for v in frame[offset:offset+chunk]))
+        lines.append('oled [DATA_ONLY] ' + ' '.join(f'0x{byte_value:02x}' for byte_value in frame[offset:offset+chunk]))
     lines.append('oled 0xaf')
     return '\n'.join(lines) + '\n'
 

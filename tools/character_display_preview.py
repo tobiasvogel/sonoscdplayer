@@ -58,13 +58,13 @@ def page(language='en'):
         columns.append([character_frame_image(renderer.render(screen, elapsed=0))
                         for screen in example_screens(language)])
     widths = [max(picture.width for picture in column) for column in columns]
-    heights = [max(left.height, right.height) for left, right in zip(*columns)]
+    heights = [max(left.height, right.height) for left, right in zip(*columns, strict=True)]
     sheet = Image.new('RGB', (GAP + sum(width + GAP for width in widths),
                               GAP + sum(height + GAP for height in heights)), PAGE_BACKGROUND)
     y = GAP
     for row, height in enumerate(heights):
         x = GAP
-        for column, width in zip(columns, widths):
+        for column, width in zip(columns, widths, strict=True):
             sheet.paste(column[row], (x, y))
             x += width + GAP
         y += height + GAP

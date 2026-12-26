@@ -54,8 +54,8 @@ def install_configs(destination: Path, *, from_dir: Path | None = None,
         raise ValueError('destination must be an absolute path')
     plan = []
     for name in NAMES:
-        target = destination / name
-        if target.exists() or target.is_symlink():
+        config_path = destination / name
+        if config_path.exists() or config_path.is_symlink():
             plan.append((name, None, 'kept-existing'))
             continue
         source, kind = pick_source(name, from_dir)
@@ -76,17 +76,17 @@ def install_configs(destination: Path, *, from_dir: Path | None = None,
         if source is None:
             outcomes.append((name, kind))
             continue
-        target = destination / name
+        config_path = destination / name
         # Exclusive create: never overwrite, even if created concurrently.
-        fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o640)
+        file_descriptor = os.open(config_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o640)
         try:
-            with os.fdopen(fd, 'wb') as output:
+            with os.fdopen(file_descriptor, 'wb') as output:
                 output.write(source.read_bytes())
             if gid is not None:
-                os.chown(target, 0, gid)
-            os.chmod(target, 0o640)
+                os.chown(config_path, 0, gid)
+            os.chmod(config_path, 0o640)
         except BaseException:
-            target.unlink(missing_ok=True)
+            config_path.unlink(missing_ok=True)
             raise
         outcomes.append((name, f'copied-{kind}'))
     return outcomes

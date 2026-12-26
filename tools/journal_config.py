@@ -38,9 +38,10 @@ def bring_drop_in_in_line(drop_in, wanted_text):
         drop_in.unlink()
         return True
     drop_in.parent.mkdir(parents=True, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(dir=drop_in.parent, prefix='.sonoscdplayer-journal.')
+    file_descriptor, temporary = tempfile.mkstemp(dir=drop_in.parent,
+                                                  prefix='.sonoscdplayer-journal.')
     try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+        with os.fdopen(file_descriptor, 'w', encoding='utf-8') as stream:
             stream.write(wanted_text)
         os.chmod(temporary, 0o644)
         os.replace(temporary, drop_in)

@@ -42,9 +42,9 @@ def program_files(source):
         directory = source / directory_name
         if directory.is_symlink() or not directory.is_dir():
             raise ValueError(f'Missing or invalid software directory: {directory_name}')
-        for current, dirs, names in os.walk(directory, onerror=lambda exc: _raise(exc)):
-            dirs[:] = sorted(name for name in dirs if name not in EXCLUDED)
-            for name in dirs:
+        for current, directory_names, names in os.walk(directory, onerror=lambda exc: _raise(exc)):
+            directory_names[:] = sorted(name for name in directory_names if name not in EXCLUDED)
+            for name in directory_names:
                 if (Path(current) / name).is_symlink():
                     raise ValueError(f'Symlink in software tree: {Path(current) / name}')
             for name in sorted(names):
@@ -78,8 +78,9 @@ def _raise(exc):
 
 
 def check_root_directory(path):
-    info = path.lstat()
-    if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+    file_status = path.lstat()
+    if (not stat.S_ISDIR(file_status.st_mode) or file_status.st_uid != 0
+            or file_status.st_mode & 0o022):
         raise ValueError(f'Root-owned non-writable directory required: {path}')
 
 
@@ -93,17 +94,18 @@ def install_program(source, destination=INSTALL_ROOT, *, apply=False):
         for path in (destination, *destination.parents):
             check_root_directory(path)
         for relative in program_files(source):
-            info = (source / relative).lstat()
-            if info.st_uid != 0 or info.st_mode & 0o022:
+            file_status = (source / relative).lstat()
+            if file_status.st_uid != 0 or file_status.st_mode & 0o022:
                 raise ValueError(f'Root-owned non-writable software required: {relative}')
         for name in DIRECTORIES:
-            for current, dirs, names in os.walk(source / name):
+            for current, directory_names, names in os.walk(source / name):
                 check_root_directory(Path(current))
-                for entry in dirs + names:
+                for entry in directory_names + names:
                     path = Path(current) / entry
-                    info = path.lstat()
-                    if (info.st_uid != 0 or info.st_mode & 0o022 or
-                            not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode))):
+                    file_status = path.lstat()
+                    if (file_status.st_uid != 0 or file_status.st_mode & 0o022 or
+                            not (stat.S_ISDIR(file_status.st_mode)
+                                 or stat.S_ISREG(file_status.st_mode))):
                         raise ValueError(f'Root-owned non-writable software required: {path}')
         return f'Using installed program at {destination}'
     if os.path.lexists(destination):
@@ -124,11 +126,11 @@ def install_program(source, destination=INSTALL_ROOT, *, apply=False):
         for name in DIRECTORIES:
             (staging / name).mkdir(mode=0o755)
         for relative in files:
-            original, target = source / relative, staging / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(original, target)
-            os.chown(target, 0, 0)
-            target.chmod(0o755 if original.stat().st_mode & 0o111 else 0o644)
+            original, staged_path = source / relative, staging / relative
+            staged_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(original, staged_path)
+            os.chown(staged_path, 0, 0)
+            staged_path.chmod(0o755 if original.stat().st_mode & 0o111 else 0o644)
         for current, _, _ in os.walk(staging):
             os.chown(current, 0, 0)
             Path(current).chmod(0o755)
@@ -176,11 +178,11 @@ def update_program(source, destination=INSTALL_ROOT, *, apply=False):
         staging, previous = Path(temporary) / 'program', Path(temporary) / 'previous'
         staging.mkdir(mode=0o755)
         for relative in files:
-            original, target = source / relative, staging / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(original, target)
-            os.chown(target, 0, 0)
-            target.chmod(0o755 if original.stat().st_mode & 0o111 else 0o644)
+            original, staged_path = source / relative, staging / relative
+            staged_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(original, staged_path)
+            os.chown(staged_path, 0, 0)
+            staged_path.chmod(0o755 if original.stat().st_mode & 0o111 else 0o644)
         for current, _, _ in os.walk(staging):
             os.chown(current, 0, 0)
             Path(current).chmod(0o755)

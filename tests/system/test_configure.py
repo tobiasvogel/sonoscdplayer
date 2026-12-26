@@ -369,8 +369,8 @@ class CoverWizardTests(unittest.TestCase):
             {('ui.cover', 'mode'): 'off'},
             {('streaming', 'max_buffer_mib'): 16}, {('ui.cover', 'mode'): 'auto'},
             player_path=player, ui_path=ui,
-            raw='[streaming]\nmax_buffer_mib = 16\n',
-            ui_raw='[ui]\nlanguage = "de"\n')
+            player_toml_text='[streaming]\nmax_buffer_mib = 16\n',
+            ui_toml_text='[ui]\nlanguage = "de"\n')
         self.assertEqual(path, ui)
         self.assertEqual(ref, config.UI_REFERENCE)
         self.assertEqual(units, list(config.UI_SERVICES))
@@ -379,8 +379,8 @@ class CoverWizardTests(unittest.TestCase):
     def test_refuse_mixed_file_update_and_missing_ui(self):
         kwargs = {'player_path': Path('/config/player.toml'),
                   'ui_path': Path('/config/ui.toml'),
-                  'raw': '[streaming]\nmax_buffer_mib = 16\n',
-                  'ui_raw': '[ui]\nlanguage = "de"\n'}
+                  'player_toml_text': '[streaming]\nmax_buffer_mib = 16\n',
+                  'ui_toml_text': '[ui]\nlanguage = "de"\n'}
         with self.assertRaisesRegex(ValueError, 'one file per run'):
             config.plan_update({('streaming', 'max_buffer_mib'): 100,
                                 ('ui.cover', 'mode'): 'off'},
@@ -389,7 +389,7 @@ class CoverWizardTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'install ui.toml'):
             config.plan_update({('ui.cover', 'mode'): 'off'},
                                {('streaming', 'max_buffer_mib'): 16},
-                               {('ui.cover', 'mode'): 'auto'}, **{**kwargs, 'ui_raw': None})
+                               {('ui.cover', 'mode'): 'auto'}, **{**kwargs, 'ui_toml_text': None})
 
     def test_mixed_changes_warn_in_review_and_allow_revert(self):
         import tomllib
@@ -507,7 +507,7 @@ class DisplayUiWizardTests(unittest.TestCase):
                                     {('streaming', 'max_buffer_mib'): 16},
                                     {('ui', 'language'): 'de'},
                                     player_path=Path('/tmp/player.toml'),
-                                    ui_path=Path('/tmp/ui.toml'), raw=player, ui_raw=raw)
+                                    ui_path=Path('/tmp/ui.toml'), player_toml_text=player, ui_toml_text=raw)
         path, updated, reference, services = result
         self.assertEqual(path.name, 'ui.toml')
         self.assertEqual(reference, config.UI_REFERENCE)

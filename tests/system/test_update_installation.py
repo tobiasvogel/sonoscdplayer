@@ -34,7 +34,7 @@ class UpdateInstallationTests(unittest.TestCase):
         for name in (*installer.UNITS[:4], installer.WEB):
             (self.units / name).write_text(self.rendered[name])
         (self.polkit / renderer.POLKIT_RULE).write_text(self.rendered[renderer.POLKIT_RULE])
-        (self.units / installer.TARGET).write_bytes((ROOT / 'systemd' / installer.TARGET).read_bytes())
+        (self.units / installer.SYSTEMD_TARGET_UNIT).write_bytes((ROOT / 'systemd' / installer.SYSTEMD_TARGET_UNIT).read_bytes())
 
     def files(self):
         options = update.installed_options(self.units)

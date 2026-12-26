@@ -29,18 +29,18 @@ def verify_toml(path: Path, errors: list[str]) -> None:
 def inspect_configs(repo: Path, config_dir: Path, create_config: bool,
                     need_config: bool, errors: list[str]) -> None:
     for name in CONFIG_NAMES:
-        target = config_dir / name
-        if target.is_symlink():
-            errors.append(f'Configuration is a symlink: {target}')
-        elif target.is_file():
-            verify_toml(target, errors)
-        elif target.exists():
-            errors.append(f'Configuration is not a regular file: {target}')
+        config_path = config_dir / name
+        if config_path.is_symlink():
+            errors.append(f'Configuration is a symlink: {config_path}')
+        elif config_path.is_file():
+            verify_toml(config_path, errors)
+        elif config_path.exists():
+            errors.append(f'Configuration is not a regular file: {config_path}')
         elif create_config:
             source = repo / 'config' / name.replace('.toml', '.example.toml')
             verify_toml(source, errors)
         elif need_config and name != 'ui.toml':
-            errors.append(f'Missing required configuration: {target} (choose --config yes)')
+            errors.append(f'Missing required configuration: {config_path} (choose --config yes)')
 
 
 def check(args: argparse.Namespace, *, pi_model: Path = Path('/proc/device-tree/model'),
@@ -53,9 +53,9 @@ def check(args: argparse.Namespace, *, pi_model: Path = Path('/proc/device-tree/
     if not (repo / 'src/sonoscdplayer/player/service.py').is_file():
         errors.append('Checkout does not contain src/sonoscdplayer/player/service.py')
     if os_release.is_file():
-        data = dict(line.split('=', 1) for line in os_release.read_text().splitlines()
-                    if '=' in line and not line.startswith('#'))
-        os_id = data.get('ID', '').strip('"')
+        os_release_fields = dict(line.split('=', 1) for line in os_release.read_text().splitlines()
+                                 if '=' in line and not line.startswith('#'))
+        os_id = os_release_fields.get('ID', '').strip('"')
         if os_id not in ('debian', 'raspbian'):
             (errors if args.mode == 'apply' else warnings).append(
                 f'Unexpected OS ID {os_id!r}; expected Raspberry Pi OS (Debian based)')
@@ -124,15 +124,15 @@ def main(argv=None) -> int:
     parser.add_argument('--service-user', required=True)
     parser.add_argument('--venv', type=Path, required=True)
     parser.add_argument('--mode', choices=('apply', 'preview'), required=True)
-    for key in ('packages', 'spi', 'i2c', 'config', 'sensor', 'services', 'screens',
-                'assembler', 'early-led', 'shutdown-services', 'power-actions',
-                'drive-activity-events', 'connect-gestures', 'network-setup', 'web'):
-        parser.add_argument('--' + key, choices=('yes', 'no'), required=True)
+    for option_name in ('packages', 'spi', 'i2c', 'config', 'sensor', 'services', 'screens',
+                        'assembler', 'early-led', 'shutdown-services', 'power-actions',
+                        'drive-activity-events', 'connect-gestures', 'network-setup', 'web'):
+        parser.add_argument('--' + option_name, choices=('yes', 'no'), required=True)
     args = parser.parse_args(argv)
-    for key in ('packages', 'spi', 'i2c', 'config', 'sensor', 'services', 'screens',
-                'assembler', 'early_led', 'shutdown_services', 'power_actions',
-                'drive_activity_events', 'connect_gestures', 'network_setup', 'web'):
-        setattr(args, key, getattr(args, key) == 'yes')
+    for option_name in ('packages', 'spi', 'i2c', 'config', 'sensor', 'services', 'screens',
+                        'assembler', 'early_led', 'shutdown_services', 'power_actions',
+                        'drive_activity_events', 'connect_gestures', 'network_setup', 'web'):
+        setattr(args, option_name, getattr(args, option_name) == 'yes')
     errors, warnings = check(args)
     for warning in warnings:
         print(f'[WARN] {warning}')

@@ -36,27 +36,27 @@ FIELDS = {
 }
 
 
-def parse_value(name, raw):
+def parse_value(name, value_text):
     spec = FIELDS[name]
     kind = spec[0]
     if kind == 'int':
-        if not raw.isdecimal() or not spec[1] <= int(raw) <= spec[2]:
+        if not value_text.isdecimal() or not spec[1] <= int(value_text) <= spec[2]:
             raise ValueError(f'{name} must be {spec[1]}..{spec[2]}')
-        return int(raw)
+        return int(value_text)
     if kind == 'choice_int':
-        if not raw.isdecimal() or int(raw) not in spec[1]:
+        if not value_text.isdecimal() or int(value_text) not in spec[1]:
             raise ValueError(f'{name} must be one of {spec[1]}')
-        return int(raw)
+        return int(value_text)
     if kind == 'choice':
-        if raw not in spec[1]:
+        if value_text not in spec[1]:
             raise ValueError(f'{name} must be one of {spec[1]}')
-        return raw
-    if raw not in ('true', 'false'):
+        return value_text
+    if value_text not in ('true', 'false'):
         raise ValueError(f'{name} must be true or false')
-    return raw == 'true'
+    return value_text == 'true'
 
 
-def prepare(raw: str, changes: dict[str, object]) -> str:
+def prepare(toml_text: str, changes: dict[str, object]) -> str:
     spec = importlib.util.spec_from_file_location('sonos_configure_shared', ROOT/'tools/configure.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -65,7 +65,7 @@ def prepare(raw: str, changes: dict[str, object]) -> str:
         if field not in FIELDS:
             raise ValueError('unsupported interface option: ' + field)
         translated[tuple(field.split('.', 1))] = value
-    return module.replace_values(raw, translated)
+    return module.replace_values(toml_text, translated)
 
 
 def validate(candidate: str):
@@ -101,11 +101,11 @@ def interactive_preview(path, *, read=input, out=print):
     names = tuple(FIELDS)
     while True:
         out('\nButton / encoder configuration (PREVIEW ONLY)')
-        for n, name in enumerate(names, 1):
+        for number, name in enumerate(names, 1):
             section, key = name.split('.', 1)
             current = installed.get(section, {}).get(key, '(runtime default)')
             proposed = staged.get(name, current)
-            out(f'  {n}. {name}: {proposed!r}')
+            out(f'  {number}. {name}: {proposed!r}')
         out('  r. Review and finish (never applies changes)')
         out('  0. Cancel and discard selections')
         choice = read('Select input option [r]: ').strip().lower() or 'r'
@@ -151,27 +151,27 @@ def interactive_preview(path, *, read=input, out=print):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--config', type=Path, default=None)
-    p.add_argument('--set', action='append', default=[], metavar='SECTION.KEY=VALUE')
-    p.add_argument('--apply', action='store_true')
-    args = p.parse_args(argv)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--config', type=Path, default=None)
+    parser.add_argument('--set', action='append', default=[], metavar='SECTION.KEY=VALUE')
+    parser.add_argument('--apply', action='store_true')
+    args = parser.parse_args(argv)
     path = args.config or interface_config()
     if not args.set:
-        p.error('select one or more --set options (run --help for syntax)')
+        parser.error('select one or more --set options (run --help for syntax)')
     if args.apply and os.geteuid() != 0:
-        p.error('--apply requires root')
+        parser.error('--apply requires root')
     try:
-        raw = path.read_text(encoding='utf-8')
+        toml_text = path.read_text(encoding='utf-8')
         changes = {}
-        for item in args.set:
-            name, sep, value = item.partition('=')
+        for setting_assignment in args.set:
+            name, sep, value = setting_assignment.partition('=')
             if not sep or name not in FIELDS or name in changes:
                 raise ValueError(f'unknown or duplicate interface option: {name}')
             changes[name] = parse_value(name, value)
-        candidate = prepare(raw, changes)
+        candidate = prepare(toml_text, changes)
         validate(candidate)
-        if candidate == raw:
+        if candidate == toml_text:
             print('No changes; interface.toml unchanged.')
             return 0
         print('Validated input changes (no GPIO opened):')

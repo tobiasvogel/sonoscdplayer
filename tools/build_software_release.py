@@ -46,14 +46,14 @@ def committed_snapshot(repo, destination):
                         not relative.parts or relative.parts[0] not in paths or
                         '\\' in member.name):
                     raise ValueError(f'Unsafe archive path: {member.name!r}')
-                target = destination.joinpath(*relative.parts)
+                extracted_path = destination.joinpath(*relative.parts)
                 if member.isdir():
-                    target.mkdir(parents=True, exist_ok=True)
+                    extracted_path.mkdir(parents=True, exist_ok=True)
                 elif member.isfile():
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    with archive.extractfile(member) as source, target.open('xb') as output:
+                    extracted_path.parent.mkdir(parents=True, exist_ok=True)
+                    with archive.extractfile(member) as source, extracted_path.open('xb') as output:
                         shutil.copyfileobj(source, output)
-                    target.chmod(0o755 if member.mode & 0o111 else 0o644)
+                    extracted_path.chmod(0o755 if member.mode & 0o111 else 0o644)
                 else:
                     raise ValueError(f'Unsupported Git archive entry: {member.name!r}')
     return commit
@@ -91,7 +91,7 @@ def build_release(repo, output_dir, *, tag=None):
                     archive.writestr(entry, source.read_bytes(),
                                      compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
             with zipfile.ZipFile(archive_path) as archive:
-                if archive.namelist() != [f'{name}/{p.as_posix()}' for p in files]:
+                if archive.namelist() != [f'{name}/{file_path.as_posix()}' for file_path in files]:
                     raise ValueError('ZIP file manifest differs from installer file selection')
                 if archive.testzip() is not None:
                     raise ValueError('ZIP integrity check failed')

@@ -24,7 +24,7 @@ class RuntimeServiceInstallationTests(unittest.TestCase):
         self.polkit = self.base / 'polkit'
         for name in mod.UNITS[:4]:
             (self.rendered / name).write_text('[Unit]\nDescription=Test\n')
-        self.target = self.base / mod.TARGET
+        self.target = self.base / mod.SYSTEMD_TARGET_UNIT
         self.target.write_text('[Unit]\nDescription=Target\n')
 
     def test_plan_does_not_write_and_includes_target(self):

@@ -177,7 +177,7 @@ def existing_values(parsed: dict, reference: dict) -> dict[tuple[str, str], obje
                 or (kind == 'float_lux' and (type(value) not in (int, float) or
                     not math.isfinite(value) or value < 0))
                 or (kind == 'string_list' and (type(value) is not list or
-                    len(value) > 100 or any(type(item) is not str for item in value)))
+                    len(value) > 100 or any(type(list_item) is not str for list_item in value)))
                 or (kind == 'bool' and type(value) is not bool)):
             raise ValueError(f'invalid {section}.{key}')
         current[(section, key)] = value
@@ -188,7 +188,7 @@ def valid_gnudb_endpoint(value):
     """Permit HTTPS CGI endpoints only; no credentials or query parameters."""
     from urllib.parse import urlsplit
     if type(value) is not str or not 1 <= len(value) <= 2048 or any(
-            not c.isprintable() or c.isspace() for c in value):
+            not character.isprintable() or character.isspace() for character in value):
         return False
     try:
         parsed = urlsplit(value)
@@ -203,7 +203,7 @@ def valid_gnudb_endpoint(value):
 def valid_album_prefix(value):
     """Validate only printable, single-line Sonos album prefixes (max 64 chars)."""
     return (type(value) is str and len(value) <= 64 and
-            all(ch.isprintable() for ch in value))
+            all(character.isprintable() for character in value))
 
 
 def valid_extra_characters(value):
@@ -212,7 +212,8 @@ def valid_extra_characters(value):
         return False
     ascii_chars = string.ascii_letters + string.digits + string.punctuation
     return (len(set(value)) == len(value) and all(
-        ch.isprintable() and not ch.isspace() and ch not in ascii_chars for ch in value))
+        character.isprintable() and not character.isspace() and character not in ascii_chars
+        for character in value))
 
 
 def valid_gnudb_contact(value):
@@ -267,15 +268,15 @@ def render_value(value: object) -> str:
     if type(value) is str:
         return json.dumps(value, ensure_ascii=False)
     if type(value) is list:
-        if any(type(item) is not str for item in value):
+        if any(type(list_item) is not str for list_item in value):
             raise ValueError('only string lists can be edited')
         return json.dumps(value, ensure_ascii=False)
     return str(value)
 
 
-def replace_values(raw: str, changes: dict[tuple[str, str], object]) -> str:
+def replace_values(toml_text: str, changes: dict[tuple[str, str], object]) -> str:
     """Change selected values, inserting only changed optional missing keys."""
-    lines = raw.splitlines(keepends=True)
+    lines = toml_text.splitlines(keepends=True)
     section = None
     found = set()
     section_positions = {}
@@ -445,16 +446,19 @@ MENU_GROUPS = (
 )
 
 
-UI_MENU_GROUP = ('Cover art and cache (ui.toml)', tuple((s, k) for s, k, _, _ in UI_FIELDS if s == 'ui.cover'))
+UI_MENU_GROUP = ('Cover art and cache (ui.toml)', tuple((section, key) for section, key, _, _ in UI_FIELDS if section == 'ui.cover'))
 UI_LANGUAGE_GROUP = ('Interface language, display theme and text input (ui.toml)',
-                     tuple((s, k) for s, k, _, _ in UI_FIELDS if s != 'ui.cover'))
+                     tuple((section, key) for section, key, _, _ in UI_FIELDS
+                           if section != 'ui.cover'))
 LED_MENU_GROUP = ('LED outputs and ambient brightness (player.toml)',
-                  tuple((s, k) for s, k, _, _ in FIELDS if s.startswith('led_outputs')))
+                  tuple((section, key) for section, key, _, _ in FIELDS
+                        if section.startswith('led_outputs')))
 MATCHING_MENU_GROUP = ('Matching language packs and edition descriptors (player.toml)',
-                       tuple((s, k) for s, k, _, kind in FIELDS
-                             if s == 'metadata.matching' and kind == 'string_list'))
+                       tuple((section, key) for section, key, _, kind in FIELDS
+                             if section == 'metadata.matching' and kind == 'string_list'))
 PROVIDER_MENU_GROUP = ('CD metadata provider fallback (player.toml)',
-                       tuple((s, k) for s, k, _, _ in FIELDS if s == 'metadata.gnudb'))
+                       tuple((section, key) for section, key, _, _ in FIELDS
+                             if section == 'metadata.gnudb'))
 def configuration_sections(include_ui: bool):
     """Return the numbered menu and its editable subgroups; empty groups are actions."""
     sections = {
@@ -558,7 +562,7 @@ def ask(label: str, current: object, suggestion: object, kind: str,
             try:
                 values = json.loads(value)
                 if type(values) is list and len(values) <= 100 and all(
-                        type(item) is str for item in values):
+                        type(list_item) is str for list_item in values):
                     return values
             except (ValueError, TypeError):
                 pass
@@ -699,7 +703,7 @@ def display_preview(parsed, initial, *, interface_path=None, read=input, out=pri
         selection = read('Select a subsection [0]: ').strip() or '0'
         if selection == '0':
             return staged
-        if selection not in tuple(str(n) for n in range(1, len(DISPLAY_GROUPS) + 1)):
+        if selection not in tuple(str(number) for number in range(1, len(DISPLAY_GROUPS) + 1)):
             out('Select one of the displayed submenu numbers.')
             continue
         _, keys = DISPLAY_GROUPS[int(selection) - 1]
@@ -819,7 +823,7 @@ def interactive_choices(current, recommendation, *, parsed=None, ui_current=None
             subchoice = read('Select a subsection [0]: ').strip() or '0'
             if subchoice == '0':
                 continue
-            options = {str(n): group for n, group in enumerate(subgroups, 1)}
+            options = {str(number): group for number, group in enumerate(subgroups, 1)}
             if subchoice not in options:
                 out('Select one of the displayed submenu numbers.')
                 continue
@@ -838,7 +842,8 @@ def interactive_choices(current, recommendation, *, parsed=None, ui_current=None
 
 
 
-def plan_update(changes, current, ui_current, *, player_path, ui_path, raw, ui_raw):
+def plan_update(changes, current, ui_current, *, player_path, ui_path, player_toml_text,
+                ui_toml_text):
     """Select exactly one file; never attempt a partial two-file transaction."""
     player_changes = {key: value for key, value in changes.items() if key in current}
     ui_changes = {key: value for key, value in changes.items() if key in ui_current}
@@ -847,15 +852,15 @@ def plan_update(changes, current, ui_current, *, player_path, ui_path, raw, ui_r
     if player_changes and ui_changes:
         raise ValueError('changes span player.toml and ui.toml; apply one file per run '
                          '(rollback is per file). Finish one group, rerun for the other.')
-    if ui_changes and ui_raw is None:
+    if ui_changes and ui_toml_text is None:
         raise ValueError(f'{ui_path} does not exist; install ui.toml with tools/install_config.py first')
-    ui = bool(ui_changes)
-    path, original = (ui_path, ui_raw) if ui else (player_path, raw)
-    updated = replace_values(original, ui_changes if ui else player_changes)
+    is_ui_change = bool(ui_changes)
+    path, original = (ui_path, ui_toml_text) if is_ui_change else (player_path, player_toml_text)
+    updated = replace_values(original, ui_changes if is_ui_change else player_changes)
     updated_values = tomllib.loads(updated)
-    if not ui and any(section == 'display' for section, _ in player_changes):
+    if not is_ui_change and any(section == 'display' for section, _ in player_changes):
         display_values(updated_values)
-    if not ui and any(section.startswith('led_outputs') for section, _ in player_changes):
+    if not is_ui_change and any(section.startswith('led_outputs') for section, _ in player_changes):
         # Validate the COMPLETE staged LED config, not just individual fields.
         # Hardware pins are deliberately NOT editable here (BCM12/13 fixed).
         sys.path.insert(0, str(ROOT / 'src'))
@@ -867,25 +872,25 @@ def plan_update(changes, current, ui_current, *, player_path, ui_path, raw, ui_r
             raise ValueError('invalid LED configuration table')
         OutputConfig(**{key: value for key, value in led.items() if key != 'ambient'},
                      ambient=AmbientConfig(**ambient))
-    if not ui and any(section == 'metadata.matching' and key in
-                      ('rule_languages', 'soft_suffixes', 'protected_suffixes')
-                      for section, key in player_changes):
+    if not is_ui_change and any(section == 'metadata.matching' and key in
+                                ('rule_languages', 'soft_suffixes', 'protected_suffixes')
+                                for section, key in player_changes):
         sys.path.insert(0, str(ROOT / 'src'))
         from sonoscdplayer.metadata.worker import matching_policy_from_config
         matching_policy_from_config(updated_values.get('metadata', {}))
-    if not ui and any(section == 'metadata.gnudb' for section, _ in player_changes):
+    if not is_ui_change and any(section == 'metadata.gnudb' for section, _ in player_changes):
         sys.path.insert(0, str(ROOT / 'src'))
         from sonoscdplayer.metadata.worker import gnudb_settings_from_config
         gnudb_settings_from_config(updated_values.get('metadata', {}))
     led_changed = any(section.startswith('led_outputs') for section, _ in player_changes)
     player_changed = any(not section.startswith('led_outputs') for section, _ in player_changes)
-    services = (list(UI_SERVICES) if ui else
+    services = (list(UI_SERVICES) if is_ui_change else
                 (['sonoscdplayer-player.service'] if player_changed else []) +
                 (['sonoscdplayer-led.service'] if led_changed else []))
-    return path, updated, UI_REFERENCE if ui else REFERENCE, services
+    return path, updated, UI_REFERENCE if is_ui_change else REFERENCE, services
 
 
-def show_display_preflight(parsed, target, *, interface_path=None,
+def show_display_preflight(parsed, target_controller, *, interface_path=None,
                            proposed_display=None, out=print):
     """Show display-switch prerequisites without staging or changing hardware."""
     spec = importlib.util.spec_from_file_location(
@@ -901,18 +906,19 @@ def show_display_preflight(parsed, target, *, interface_path=None,
         interface, warning = module.read_interface(Path(interface_path))
         if warning:
             out(warning)
-    for line in module.preflight_lines(parsed, interface, target,
+    for line in module.preflight_lines(parsed, interface, target_controller,
                                        proposed_display=proposed_display):
         out(line)
 
 
-def apply_display_switch(player_path, interface_path, raw, parsed, changes, current,
-                         ui_current, *, ui_path, ui_raw, read=input, out=print):
+def apply_display_switch(player_path, interface_path, player_toml_text, parsed, changes, current,
+                         ui_current, *, ui_path, ui_toml_text, read=input, out=print):
     """Write only [display] after the pin audit; see tools/display_switch.py."""
     if any(section != 'display' for section, _ in changes):
         raise ValueError('Apply display changes separately from other settings')
     _, updated, _, _ = plan_update(changes, current, ui_current, player_path=player_path,
-                                   ui_path=ui_path, raw=raw, ui_raw=ui_raw)
+                                   ui_path=ui_path, player_toml_text=player_toml_text,
+                                   ui_toml_text=ui_toml_text)
     proposed = display_values(tomllib.loads(updated))
     lines = []
     show_display_preflight(parsed, proposed['controller'], interface_path=interface_path,
@@ -950,39 +956,39 @@ def main(argv=None) -> int:
         sys.path.insert(0, str(ROOT))
         from tools.configure_hardware import main as initial_hardware
         return initial_hardware(argv[1:])
-    p = argparse.ArgumentParser(description=__doc__,
-                                epilog="Initial hardware: --initial-hardware --sensor yes|no [--apply]. "
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     epilog="Initial hardware: --initial-hardware --sensor yes|no [--apply]. "
                                        "After a display switch: --display-keep or --display-restore [--config PATH].")
-    p.add_argument('--config', type=Path, help='player.toml (default: installed location)')
-    p.add_argument('--ui-config', type=Path, help='ui.toml (default: same directory as player.toml)')
-    p.add_argument('--interface-config', type=Path,
-                   help='interface.toml for the display pin check (default: same config directory)')
-    p.add_argument('--apply', action='store_true', help='apply after preview and explicit confirmation')
-    p.add_argument('--buffer-mib', type=int, help='explicit 16..512 MiB value for automation')
-    p.add_argument('--yes', action='store_true', help='confirm apply without a terminal (requires --apply)')
-    p.add_argument('--display-switch', action='store_true',
-                   help='apply a display change in the interactive wizard (then power off and rewire)')
-    args = p.parse_args(argv)
+    parser.add_argument('--config', type=Path, help='player.toml (default: installed location)')
+    parser.add_argument('--ui-config', type=Path, help='ui.toml (default: same directory as player.toml)')
+    parser.add_argument('--interface-config', type=Path,
+                        help='interface.toml for the display pin check (default: same config directory)')
+    parser.add_argument('--apply', action='store_true', help='apply after preview and explicit confirmation')
+    parser.add_argument('--buffer-mib', type=int, help='explicit 16..512 MiB value for automation')
+    parser.add_argument('--yes', action='store_true', help='confirm apply without a terminal (requires --apply)')
+    parser.add_argument('--display-switch', action='store_true',
+                        help='apply a display change in the interactive wizard (then power off and rewire)')
+    args = parser.parse_args(argv)
     if args.display_switch and (not args.apply or args.yes or not sys.stdin.isatty()
                                 or args.buffer_mib is not None):
-        p.error('--display-switch requires interactive --apply without --yes')
+        parser.error('--display-switch requires interactive --apply without --yes')
     if args.yes and not args.apply:
-        p.error('--yes requires --apply')
+        parser.error('--yes requires --apply')
     if args.config is None:
         sys.path.insert(0, str(ROOT / 'src'))
         from sonoscdplayer.system.config_paths import player_config
         args.config = player_config()
     if args.apply and os.geteuid() != 0:
-        p.error('--apply requires root; run with sudo')
+        parser.error('--apply requires root; run with sudo')
     try:
-        raw = args.config.read_text(encoding='utf-8')
-        parsed = tomllib.loads(raw)
+        player_toml_text = args.config.read_text(encoding='utf-8')
+        parsed = tomllib.loads(player_toml_text)
         interface_path = args.interface_config or args.config.with_name('interface.toml')
         reference = tomllib.loads(REFERENCE.read_text(encoding='utf-8'))
         current = existing_values(parsed, reference)
         ui_path = args.ui_config or args.config.with_name('ui.toml')
-        ui_raw = ui_path.read_text(encoding='utf-8') if ui_path.exists() else None
-        ui_parsed = tomllib.loads(ui_raw) if ui_raw is not None else {}
+        ui_toml_text = ui_path.read_text(encoding='utf-8') if ui_path.exists() else None
+        ui_parsed = tomllib.loads(ui_toml_text) if ui_toml_text is not None else {}
         ui_reference = tomllib.loads(UI_REFERENCE.read_text(encoding='utf-8'))
         ui_current = existing_ui_values(ui_parsed, ui_reference)
         ram = total_ram_mib()
@@ -1016,13 +1022,14 @@ def main(argv=None) -> int:
             # the display changes are compared with, for the switch and the preview.
             current.update({('display', key): value for key, value in display_values(parsed).items()})
         if display_changed and args.display_switch:
-            return apply_display_switch(args.config, interface_path, raw, parsed, changes,
-                                        current, ui_current, ui_path=ui_path, ui_raw=ui_raw)
+            return apply_display_switch(args.config, interface_path, player_toml_text, parsed,
+                                        changes, current, ui_current, ui_path=ui_path,
+                                        ui_toml_text=ui_toml_text)
         if display_changed and args.apply:
             raise ValueError('Display changes require --display-switch; nothing changed.')
         target_config, updated, target_reference, target_services = plan_update(
             changes, current, ui_current, player_path=args.config, ui_path=ui_path,
-            raw=raw, ui_raw=ui_raw)
+            player_toml_text=player_toml_text, ui_toml_text=ui_toml_text)
         if not args.apply:
             if display_changed:
                 print('Display preview only: no files changed. Applying is not yet supported.')
@@ -1035,9 +1042,9 @@ def main(argv=None) -> int:
                 raise ValueError('changes not confirmed')
         swap = load_swap()
         with tempfile.TemporaryDirectory(prefix='sonoscdplayer-configure-') as directory:
-            target = Path(directory) / target_config.name
-            target.write_text(updated, encoding='utf-8')
-            return swap.swap(target_config, target,
+            staged_config = Path(directory) / target_config.name
+            staged_config.write_text(updated, encoding='utf-8')
+            return swap.swap(target_config, staged_config,
                              services=target_services, reference=target_reference, apply=True)
     except (OSError, ValueError, KeyError, tomllib.TOMLDecodeError) as exc:
         print(f'Configuration wizard: {exc}', file=sys.stderr)

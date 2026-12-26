@@ -100,10 +100,10 @@ def desired_files(program, install_root, options, *, unit_dir, polkit_dir, avahi
     for name in names:
         if name not in rendered:
             continue          # an option that is off renders no rule
-        target = (unit_dir if name.endswith('.service') else polkit_dir) / name
-        files.append((rendered[name].encode('utf-8'), target, 0o644))
-    files.append(((program / 'systemd' / installer.TARGET).read_bytes(),
-                  unit_dir / installer.TARGET, 0o644))
+        destination = (unit_dir if name.endswith('.service') else polkit_dir) / name
+        files.append((rendered[name].encode('utf-8'), destination, 0o644))
+    files.append(((program / 'systemd' / installer.SYSTEMD_TARGET_UNIT).read_bytes(),
+                  unit_dir / installer.SYSTEMD_TARGET_UNIT, 0o644))
     if options['shutdown_units']:
         for name in installer.SHUTDOWN_UNITS:
             files.append(((program / 'systemd' / name).read_bytes(), unit_dir / name, 0o644))
@@ -119,9 +119,9 @@ def desired_files(program, install_root, options, *, unit_dir, polkit_dir, avahi
     if hook.is_file() and not hook.read_bytes().startswith(b'\x7fELF'):
         source = program / 'systemd/sonoscdplayer-final-shutdown-hook'
         files.append((source.read_bytes(), hook, 0o755))
-    for content, target, _ in files:
+    for content, destination, _ in files:
         if b'@SONOSCDPLAYER_' in content:
-            raise ValueError(f'Unrendered placeholder for {target}')
+            raise ValueError(f'Unrendered placeholder for {destination}')
     return files
 
 
@@ -149,28 +149,28 @@ def set_player_values(player, values, *, now=None):
     player = Path(player)
     if player.is_symlink() or not player.is_file():
         raise ValueError(f'Not a regular file: {player}')
-    raw = player.read_text(encoding='utf-8')
+    toml_text = player.read_text(encoding='utf-8')
 
     def current(parsed, section, key):
         for part in section.split('.'):
             parsed = parsed.get(part, {}) if isinstance(parsed, dict) else {}
         return parsed.get(key) if isinstance(parsed, dict) else None
-    parsed = tomllib.loads(raw)
+    parsed = tomllib.loads(toml_text)
     if all(current(parsed, *name) == value for name, value in values.items()):
         return False
-    updated = replace_values(raw, dict(values))
+    updated = replace_values(toml_text, dict(values))
     check = tomllib.loads(updated)
     if any(current(check, *name) != value for name, value in values.items()):
         raise ValueError('player.toml could not be changed')
-    info = player.stat()
-    options = dict(mode=info.st_mode & 0o7777, owner=(info.st_uid, info.st_gid))
+    file_status = player.stat()
+    options = dict(mode=file_status.st_mode & 0o7777, owner=(file_status.st_uid, file_status.st_gid))
     stamp = time.strftime('%Y%m%d-%H%M%S', time.localtime(now))
     backup = player.with_name(f'{player.name}.bak-{stamp}')
     number = 1
     while backup.exists() or backup.is_symlink():
         number += 1
         backup = player.with_name(f'{player.name}.bak-{stamp}-{number}')
-    replace_atomic(backup, raw.encode('utf-8'), mode=0o600, owner=options['owner'])
+    replace_atomic(backup, toml_text.encode('utf-8'), mode=0o600, owner=options['owner'])
     replace_atomic(player, updated.encode('utf-8'), **options)
     return True
 
@@ -188,8 +188,8 @@ def set_fan(player, pin, *, interface=None, now=None):
     from sonoscdplayer.hardware.fan import fan_config, missing_temperature_values
     from sonoscdplayer.system.config_paths import interface_config
     player = Path(player)
-    raw = player.read_text(encoding='utf-8')
-    current = tomllib.loads(raw).get('fan', {})
+    toml_text = player.read_text(encoding='utf-8')
+    current = tomllib.loads(toml_text).get('fan', {})
     if pin is None:
         if not current.get('enabled'):
             return False
@@ -197,7 +197,7 @@ def set_fan(player, pin, *, interface=None, now=None):
     else:
         values = {('fan', 'enabled'): True, ('fan', 'pin'): pin,
                   **missing_temperature_values(current)}
-    proposed = tomllib.loads(replace_values(raw, values))
+    proposed = tomllib.loads(replace_values(toml_text, values))
     fan_config(proposed)
     parsed, _ = read_interface(Path(interface) if interface else interface_config())
     problems = pin_problems(proposed, parsed)
@@ -214,31 +214,32 @@ def enable_ambient(player, *, now=None):
 def plan(files):
     """Split into new, changed and unchanged; refuse symlinks."""
     result = {'new': [], 'changed': [], 'unchanged': [], 'dropins': []}
-    for content, target, mode in files:
-        if target.is_symlink():
-            raise ValueError(f'Refusing symlink: {target}')
-        if not target.exists():
-            result['new'].append((content, target, mode))
-        elif target.read_bytes() != content:
-            result['changed'].append((content, target, mode))
+    for content, destination, mode in files:
+        if destination.is_symlink():
+            raise ValueError(f'Refusing symlink: {destination}')
+        if not destination.exists():
+            result['new'].append((content, destination, mode))
+        elif destination.read_bytes() != content:
+            result['changed'].append((content, destination, mode))
         else:
-            result['unchanged'].append((content, target, mode))
-        dropins = target.parent / (target.name + '.d')
-        if target.suffix == '.service' and dropins.is_dir() and list(dropins.glob('*.conf')):
+            result['unchanged'].append((content, destination, mode))
+        dropins = destination.parent / (destination.name + '.d')
+        if destination.suffix == '.service' and dropins.is_dir() and list(dropins.glob('*.conf')):
             result['dropins'].append(dropins)
     return result
 
 
-def write(content, target, mode):
-    target.parent.mkdir(parents=True, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(prefix='.' + target.name + '.', dir=target.parent)
+def write(content, destination, mode):
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    file_descriptor, temporary = tempfile.mkstemp(prefix='.' + destination.name + '.',
+                                                  dir=destination.parent)
     try:
-        with os.fdopen(fd, 'wb') as output:
+        with os.fdopen(file_descriptor, 'wb') as output:
             output.write(content)
             output.flush()
             os.fsync(output.fileno())
         os.chmod(temporary, mode)
-        os.replace(temporary, target)
+        os.replace(temporary, destination)
     except BaseException:
         Path(temporary).unlink(missing_ok=True)
         raise
@@ -296,7 +297,7 @@ def main(argv=None, *, run=subprocess.run):
         return 0
     try:
         options = installed_options(args.unit_dir)
-        enabled = ', '.join(key.replace('_', ' ') for key, value in options.items()
+        enabled = ', '.join(option_name.replace('_', ' ') for option_name, value in options.items()
                             if value is True) or 'core services only'
         added, present = add_components(options, args.add)
         files = desired_files(args.program, args.install_root, options,
@@ -310,9 +311,9 @@ def main(argv=None, *, run=subprocess.run):
         print(f'Already installed: {COMPONENTS[name][0]}')
     for name in added:
         print(f'Adding: {COMPONENTS[name][0]}')
-    for label, key in (('New', 'new'), ('Changed', 'changed')):
-        for _, target, _ in result[key]:
-            print(f'{label}: {target}')
+    for label, result_group in (('New', 'new'), ('Changed', 'changed')):
+        for _, destination, _ in result[result_group]:
+            print(f'{label}: {destination}')
     print(f'Unchanged: {len(result["unchanged"])} file(s)')
     for directory in result['dropins']:
         print(f'Note: local drop-ins in {directory} are kept as they are')
@@ -322,14 +323,14 @@ def main(argv=None, *, run=subprocess.run):
         return 0
     if os.geteuid() != 0:
         parser.error('--apply requires root')
-    for content, target, mode in result['new'] + result['changed']:
-        write(content, target, mode)
+    for content, destination, mode in result['new'] + result['changed']:
+        write(content, destination, mode)
     if result['new'] or result['changed']:
         run(['systemctl', 'daemon-reload'], check=True)
     # A unit added to an enabled web client (for example port 80) is enabled too.
-    new_units = [target.name for _, target, _ in result['new']
-                 if target.parent == args.unit_dir and target.suffix == '.service'
-                 and '@' not in target.name]
+    new_units = [destination.name for _, destination, _ in result['new']
+                 if destination.parent == args.unit_dir and destination.suffix == '.service'
+                 and '@' not in destination.name]
     added_units = [unit for name in added for unit in COMPONENTS[name][1]]
     if added_units:
         run(['systemctl', 'enable', *added_units], check=True)

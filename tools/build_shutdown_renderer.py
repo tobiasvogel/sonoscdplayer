@@ -25,10 +25,10 @@ FRAME_NAMES = ('wait', 'transition', 'reboot', 'final')
 
 
 def _pack(image: Image.Image) -> bytes:
-    data = image.tobytes()
-    return bytes((((data[i] * 15 + 127) // 255) << 4) |
-                 ((data[i + 1] * 15 + 127) // 255)
-                 for i in range(0, len(data), 2))
+    gray_bytes = image.tobytes()
+    return bytes((((gray_bytes[i] * 15 + 127) // 255) << 4) |
+                 ((gray_bytes[i + 1] * 15 + 127) // 255)
+                 for i in range(0, len(gray_bytes), 2))
 
 
 def compose_frame(artwork: Path, text: str) -> bytes:
@@ -106,23 +106,24 @@ def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Pa
              f'#define SHUTDOWN_FRAME_FORMAT "{pixel_format}"',
              f'#define SHUTDOWN_DEFAULT_LANGUAGE "{default}"']
 
-    def emit(name, data):
-        lines.append(f'static const uint8_t {name}[{len(data)}] = {{')
-        for offset in range(0, len(data), 16):
-            lines.append('    ' + ', '.join(f'0x{b:02x}' for b in data[offset:offset + 16]) + ',')
+    def emit(name, frame_bytes):
+        lines.append(f'static const uint8_t {name}[{len(frame_bytes)}] = {{')
+        for offset in range(0, len(frame_bytes), 16):
+            row_bytes = frame_bytes[offset:offset + 16]
+            lines.append('    ' + ', '.join(f'0x{byte_value:02x}' for byte_value in row_bytes) + ',')
         lines.append('};')
 
     for lang in languages:
         for name, path in sources.items():
             if pixel_format == 'hd44780-text':
                 # Character LCD: the text alone (the artwork cannot be shown).
-                data = character_system_frame_bytes(name, lang, config)
+                frame_bytes = character_system_frame_bytes(name, lang, config)
             else:
-                data = native_frame_bytes(system_screen_image(name, lang, config, artwork=path),
-                                          config)
-            if len(data) != byte_count:
-                raise ValueError(f'{name} frame has {len(data)} bytes, expected {byte_count}')
-            emit(f'shutdown_frame_{name}_{identifiers[lang]}', data)
+                frame_bytes = native_frame_bytes(
+                    system_screen_image(name, lang, config, artwork=path), config)
+            if len(frame_bytes) != byte_count:
+                raise ValueError(f'{name} frame has {len(frame_bytes)} bytes, expected {byte_count}')
+            emit(f'shutdown_frame_{name}_{identifiers[lang]}', frame_bytes)
     lines += ['struct shutdown_frame_set {',
               '    const char *language;',
               '    const uint8_t *wait, *final, *reboot, *transition;',

@@ -51,7 +51,7 @@ class ProviderConfigurationTests(unittest.TestCase):
         path, updated, _, services = wizard.plan_update(
             {('metadata.gnudb', 'timeout_seconds'): 9}, current, {},
             player_path=ROOT/'player.toml', ui_path=ROOT/'ui.toml',
-            raw=raw, ui_raw=None)
+            player_toml_text=raw, ui_toml_text=None)
         self.assertEqual(path.name, 'player.toml')
         self.assertEqual(services, ['sonoscdplayer-player.service'])
         self.assertEqual(tomllib.loads(updated)['metadata']['gnudb']['timeout_seconds'], 9)
@@ -62,7 +62,7 @@ class ProviderConfigurationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             wizard.plan_update({('metadata.gnudb', 'endpoint'): 'http://invalid/'},
                 current, {}, player_path=ROOT/'player.toml', ui_path=ROOT/'ui.toml',
-                raw=raw, ui_raw=None)
+                player_toml_text=raw, ui_toml_text=None)
 
     def test_worker_validates_custom_endpoint_without_network(self):
         with tempfile.TemporaryDirectory() as temp:

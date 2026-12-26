@@ -23,7 +23,7 @@ RULES = ('50-sonoscdplayer-power.rules', '50-sonoscdplayer-network.rules',
 SHUTDOWN_UNITS = ('sonoscdplayer-oled-shutdown-sentinel.service',
                   'sonoscdplayer-shutdown-screen.service')
 SENSOR = 'apds9306d.service'
-TARGET = 'sonoscdplayer.target'
+SYSTEMD_TARGET_UNIT = 'sonoscdplayer.target'
 # Installed with the web client: keep/restore after a display switch, and
 # port 80 forwarded to the web client.
 PORT80 = 'sonoscdplayer-port80.service'
@@ -56,7 +56,7 @@ def plan(rendered, unit_dir, polkit_dir, sensor_unit=None, target_unit=None,
     if target_unit:
         if not target_unit.is_file() or target_unit.is_symlink():
             raise ValueError(f'Missing runtime target: {target_unit}')
-        files.append((target_unit, unit_dir / TARGET))
+        files.append((target_unit, unit_dir / SYSTEMD_TARGET_UNIT))
     if sensor_unit:
         if not sensor_unit.is_file() or sensor_unit.is_symlink():
             raise ValueError(f'Missing sensor service: {sensor_unit}')
@@ -66,43 +66,43 @@ def plan(rendered, unit_dir, polkit_dir, sensor_unit=None, target_unit=None,
         if not avahi_service.is_file() or avahi_service.is_symlink():
             raise ValueError(f'Missing avahi service file: {avahi_service}')
         files.append((avahi_service, avahi_dir / AVAHI_SERVICE))
-    for src, target in files:
-        content = src.read_bytes()
+    for source_path, destination in files:
+        content = source_path.read_bytes()
         if b'@SONOSCDPLAYER_' in content:
-            raise ValueError(f'Unrendered placeholder in {src}')
-        if target.is_symlink():
-            raise ValueError(f'Refusing symlink: {target}')
-        if target.exists() and target.read_bytes() != content:
-            raise ValueError(f'Existing file differs (manual migration required): {target}')
-        if target.suffix == '.service':
-            dropins = target.parent / (target.name + '.d')
+            raise ValueError(f'Unrendered placeholder in {source_path}')
+        if destination.is_symlink():
+            raise ValueError(f'Refusing symlink: {destination}')
+        if destination.exists() and destination.read_bytes() != content:
+            raise ValueError(f'Existing file differs (manual migration required): {destination}')
+        if destination.suffix == '.service':
+            dropins = destination.parent / (destination.name + '.d')
             if dropins.is_dir() and list(dropins.glob('*.conf')):
                 raise ValueError(f'Existing drop-ins require review: {dropins}')
     return files
 
 
 def install_files(files):
-    for source, target in files:
-        if target.exists():
+    for source, destination in files:
+        if destination.exists():
             continue
-        target.parent.mkdir(parents=True, exist_ok=True)
+        destination.parent.mkdir(parents=True, exist_ok=True)
         # Exclusively create, no replacement of existing files.
-        with source.open('rb') as inp:
-            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+        with source.open('rb') as source_file:
+            file_descriptor = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
             try:
-                with os.fdopen(fd, 'wb') as output:
-                    shutil.copyfileobj(inp, output)
+                with os.fdopen(file_descriptor, 'wb') as output:
+                    shutil.copyfileobj(source_file, output)
             except BaseException:
-                target.unlink(missing_ok=True)
+                destination.unlink(missing_ok=True)
                 raise
-        os.chmod(target, 0o644)
-        print(f'Installed {target}')
+        os.chmod(destination, 0o644)
+        print(f'Installed {destination}')
 
 
 def check_root_path(path):
-    info = path.lstat()
-    if (info.st_uid != 0 or info.st_mode & 0o022 or
-            not (stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode))):
+    file_status = path.lstat()
+    if (file_status.st_uid != 0 or file_status.st_mode & 0o022 or
+            not (stat.S_ISREG(file_status.st_mode) or stat.S_ISDIR(file_status.st_mode))):
         raise ValueError(f'Root-owned, non-writable installation required: {path}')
 
 
@@ -134,8 +134,8 @@ def main(argv=None):
                      avahi_service=args.avahi_service, avahi_dir=args.avahi_dir)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
-    for _, target in files:
-        print(f'{"Keep" if target.exists() else "Would install"}: {target}')
+    for _, destination in files:
+        print(f'{"Keep" if destination.exists() else "Would install"}: {destination}')
     if not args.apply:
         print('Preview only; no changes made.')
         return 0
@@ -153,7 +153,7 @@ def main(argv=None):
             parser.error(str(exc))
     install_files(files)
     subprocess.run(['systemctl', 'daemon-reload'], check=True)
-    services = [TARGET]
+    services = [SYSTEMD_TARGET_UNIT]
     if args.web:
         services += [WEB, PORT80]
     if args.sensor_unit:

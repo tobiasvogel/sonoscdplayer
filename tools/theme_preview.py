@@ -65,9 +65,10 @@ def main(argv=None):
         output = args.output or args.dir / f'theme-{key}.png'
         sheet(theme, title=title, key=key, language=args.language, scale=args.scale).save(output)
         print(f'Saved {output}')
-        for a, b, step_a, step_b in themes.gray_conflicts(theme):
-            print(f'Warning ({key}): {a} and {b} are almost the same gray on SSD1327 '
-                  f'({step_a} and {step_b} of 15); text may be hard to read there.')
+        for first_role, second_role, first_step, second_step in themes.gray_conflicts(theme):
+            print(f'Warning ({key}): {first_role} and {second_role} are almost the same gray '
+                  'on SSD1327 '
+                  f'({first_step} and {second_step} of 15); text may be hard to read there.')
     return 0
 
 

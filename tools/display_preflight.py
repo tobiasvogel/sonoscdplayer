@@ -128,11 +128,11 @@ def _mapped_pins(player: dict, interface: dict | None):
     return pins, unknown
 
 
-def preflight_lines(player: dict, interface: dict | None, target: str,
+def preflight_lines(player: dict, interface: dict | None, target_controller: str,
                     *, proposed_display: dict | None = None) -> tuple[str, ...]:
     """Configuration-only report; a clean result never means the wiring was tested."""
-    if target not in CANDIDATES:
-        raise ValueError('unknown display candidate: ' + target)
+    if target_controller not in CANDIDATES:
+        raise ValueError('unknown display candidate: ' + target_controller)
     if not isinstance(player, dict):
         raise ValueError('player configuration must be a table')
     display = player.get('display', {})
@@ -141,13 +141,13 @@ def preflight_lines(player: dict, interface: dict | None, target: str,
     candidate = display if proposed_display is None else proposed_display
     if not isinstance(candidate, dict):
         raise ValueError('proposed display must be a table')
-    size, kind = CANDIDATES[target]
-    dc = candidate.get('dc_pin', 25)
+    size, kind = CANDIDATES[target_controller]
+    dc_pin = candidate.get('dc_pin', 25)
     reset = candidate.get('rst_pin', 24)
     pins, unknown = _mapped_pins(player, interface)
-    lines = [f'\nDisplay pin check: {target} ({size}, {kind})',
+    lines = [f'\nDisplay pin check: {target_controller} ({size}, {kind})',
              f'  Current configured controller: {display.get("controller", "ssd1327")}']
-    if target.startswith('hd44780_'):
+    if target_controller.startswith('hd44780_'):
         address = candidate.get('i2c_address', 0x27)
         bus = candidate.get('i2c_bus', 1)
         lines.append(f'  Proposed I2C{bus} address: '
@@ -157,14 +157,14 @@ def preflight_lines(player: dict, interface: dict | None, target: str,
             lines.append('  CONFLICT: proposed I2C address is invalid.')
         elif address == 0x52:
             lines.append('  CONFLICT: proposed I2C address 0x52 is the light sensor (APDS9306).')
-        dc = reset = None
+        dc_pin = reset = None
     else:
-        lines.append(f'  Proposed DC/RESET: BCM{dc}/BCM{reset} (configuration, not detection)')
-    if dc is None:
+        lines.append(f'  Proposed DC/RESET: BCM{dc_pin}/BCM{reset} (configuration, not detection)')
+    if dc_pin is None:
         pass
-    elif dc == reset:
-        lines.append(f'  CONFLICT: proposed display DC/RESET both use BCM{dc}.')
-    for name, pin in (('DC', dc), ('RESET', reset)) if dc is not None else ():
+    elif dc_pin == reset:
+        lines.append(f'  CONFLICT: proposed display DC/RESET both use BCM{dc_pin}.')
+    for name, pin in (('DC', dc_pin), ('RESET', reset)) if dc_pin is not None else ():
         if type(pin) is not int or not 0 <= pin <= 27:
             lines.append(f'  CONFLICT: proposed display {name} pin is invalid.')
             continue
@@ -183,7 +183,7 @@ def preflight_lines(player: dict, interface: dict | None, target: str,
                 lines.append(f'  CONFLICT: proposed display backlight uses reserved SPI0 BCM{backlight}.')
             if backlight in I2C1:
                 lines.append(f'  CONFLICT: proposed display backlight uses reserved I2C1 BCM{backlight}.')
-            if backlight in (dc, reset):
+            if backlight in (dc_pin, reset):
                 lines.append(f'  CONFLICT: proposed display backlight BCM{backlight} is also DC or RESET.')
             for other in pins.get(backlight, []):
                 lines.append(f'  CONFLICT: proposed display backlight BCM{backlight} overlaps {other}.')

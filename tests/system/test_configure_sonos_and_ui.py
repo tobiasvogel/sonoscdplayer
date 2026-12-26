@@ -80,7 +80,7 @@ def test_ui_menu_stages_antialiasing(references, tmp_path):
     assert changes == {('ui', 'use_antialiasing'): True}
     path, updated, reference, services = wizard.plan_update(
         changes, current, ui_current, player_path=tmp_path / 'player.toml',
-        ui_path=tmp_path / 'ui.toml', raw=raw, ui_raw=ui_raw)
+        ui_path=tmp_path / 'ui.toml', player_toml_text=raw, ui_toml_text=ui_raw)
     assert path.name == 'ui.toml'
     assert tomllib.loads(updated)['ui']['use_antialiasing'] is True
     assert '# keep' in updated
@@ -107,7 +107,7 @@ def test_ui_menu_offers_the_available_themes(references, tmp_path, monkeypatch):
     assert 'Choose one of: blue, default, high-contrast, mine' in shown
     _, updated, _, _ = wizard.plan_update(
         changes, current, ui_current, player_path=tmp_path / 'player.toml',
-        ui_path=tmp_path / 'ui.toml', raw=raw, ui_raw=ui_raw)
+        ui_path=tmp_path / 'ui.toml', player_toml_text=raw, ui_toml_text=ui_raw)
     assert tomllib.loads(updated)['ui']['theme'] == 'mine'
     with pytest.raises(ValueError):
         wizard.existing_ui_values({'ui': {'theme': '../etc'}}, ui)

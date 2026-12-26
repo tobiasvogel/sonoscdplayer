@@ -17,7 +17,7 @@ class MatchingWizardTests(unittest.TestCase):
     def plan(self, changes):
         return config.plan_update(changes, self.current, {},
                                   player_path=ROOT/'player.toml', ui_path=ROOT/'ui.toml',
-                                  raw=self.raw, ui_raw=None)
+                                  player_toml_text=self.raw, ui_toml_text=None)
 
     def test_json_list_input_and_toml_output(self):
         result = config.ask('Rules', [], [], 'string_list',

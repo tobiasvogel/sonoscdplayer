@@ -65,7 +65,7 @@ def matching_settings(path):
     defaults = MatchingPolicy()
     def suffix_list(name, fallback):
         supplied = values.get(name, list(fallback))
-        if type(supplied) is not list or any(type(item) is not str for item in supplied):
+        if type(supplied) is not list or any(type(list_item) is not str for list_item in supplied):
             raise ValueError(f'metadata.matching.{name} must be a list of strings')
         return tuple(supplied)
     languages = values.get('rule_languages', [])

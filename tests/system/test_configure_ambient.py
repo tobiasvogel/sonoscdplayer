@@ -20,7 +20,7 @@ class AmbientWizardTests(unittest.TestCase):
     def plan(self, changes):
         return config.plan_update(changes, self.current, {},
                                   player_path=ROOT/'player.toml', ui_path=ROOT/'ui.toml',
-                                  raw=self.raw, ui_raw=None)
+                                  player_toml_text=self.raw, ui_toml_text=None)
 
     def test_all_nine_ambient_fields_in_led_menu(self):
         fields = set(config.LED_MENU_GROUP[1])

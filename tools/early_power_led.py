@@ -36,10 +36,10 @@ def configured_settings(path):
     """
     with open(path, 'rb') as stream:
         document = tomllib.load(stream)
-    gpio_cfg = document.get('gpio', {})
-    if not isinstance(gpio_cfg, dict):
+    gpio_section = document.get('gpio', {})
+    if not isinstance(gpio_section, dict):
         raise ValueError('[gpio] must be a TOML table')
-    warnings = gpio_cfg.get('warnings', False)
+    warnings = gpio_section.get('warnings', False)
     if type(warnings) is not bool:
         raise ValueError('[gpio].warnings must be true or false')
     led = document.get('led_outputs', {})
@@ -57,41 +57,42 @@ def run(gpio=None, *, pin=PIN, warnings=False):
         raise ValueError('early power LED pin must be BCM12 or BCM13')
     if gpio is None:
         import RPi.GPIO as gpio
-    stop=False
+    should_stop=False
     def on_signal(*_):
-        nonlocal stop
-        stop=True
-    prev={sig:signal.getsignal(sig) for sig in (signal.SIGINT,signal.SIGTERM)}
+        nonlocal should_stop
+        should_stop=True
+    previous_handlers={signal_number:signal.getsignal(signal_number)
+                       for signal_number in (signal.SIGINT,signal.SIGTERM)}
     pwm=None
-    claimed=False
+    is_pin_claimed=False
     try:
-        for sig in prev: signal.signal(sig,on_signal)
+        for signal_number in previous_handlers: signal.signal(signal_number,on_signal)
         if hasattr(gpio,'setwarnings'): gpio.setwarnings(bool(warnings))
         gpio.setmode(gpio.BCM)
         gpio.setup(pin,gpio.OUT,initial=gpio.HIGH)
-        claimed=True
+        is_pin_claimed=True
         pwm=gpio.PWM(pin,200)
         pwm.start(duty_at(0))
         start=time.monotonic()
-        while not stop:
+        while not should_stop:
             pwm.ChangeDutyCycle(duty_at(time.monotonic()-start))
             time.sleep(.025)
     finally:
         if pwm is not None: pwm.stop()
-        if claimed:
+        if is_pin_claimed:
             gpio.output(pin,gpio.LOW)
             gpio.cleanup(pin)
-        for sig,handler in prev.items(): signal.signal(sig,handler)
+        for signal_number,handler in previous_handlers.items(): signal.signal(signal_number,handler)
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--execute',action='store_true')
-    p.add_argument('--config', help='TOML containing [led_outputs] pins '
-                   '(default: player.toml in the standard config directory, if present)')
-    a=p.parse_args()
-    if not a.execute: p.error('GPIO access requires --execute')
-    if a.config:
-        pin,warnings=configured_settings(a.config)
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--execute',action='store_true')
+    parser.add_argument('--config', help='TOML containing [led_outputs] pins '
+                        '(default: player.toml in the standard config directory, if present)')
+    args=parser.parse_args()
+    if not args.execute: parser.error('GPIO access requires --execute')
+    if args.config:
+        pin,warnings=configured_settings(args.config)
     else:
         # Early boot must never fail on a missing file: fall back to BCM12.
         path=default_config_path()

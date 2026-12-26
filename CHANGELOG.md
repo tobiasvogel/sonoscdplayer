@@ -6,6 +6,9 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Code audit (tools): clearer names from the project glossary; no change
+  in behaviour. tools/config_swap.py keeps its own small socket client
+  because it also runs without the installed program.
 - Code audit (web package): clearer names from the project glossary.
   The web server talks to the player through the shared socket client
   (one overall time limit per reply) and removes speaker IDs, addresses

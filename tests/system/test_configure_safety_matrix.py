@@ -43,7 +43,7 @@ class ConfigSafetyMatrix(unittest.TestCase):
         return wizard.plan_update(
             changes, self.player_current, self.ui_current,
             player_path=Path('/tmp/player.toml'), ui_path=Path('/tmp/ui.toml'),
-            raw=self.player_raw, ui_raw=self.ui_raw)
+            player_toml_text=self.player_raw, ui_toml_text=self.ui_raw)
 
     def test_player_only_selects_player_service(self):
         path, raw, _, services = self.plan({('sonos', 'use_queue'): False})

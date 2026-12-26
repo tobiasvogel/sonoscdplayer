@@ -70,8 +70,8 @@ def pin_problems(player, interface):
 def update(text, line):
     """config.txt text with the fan block holding ``line`` (none: no block)."""
     kept, conflicts, inside, found = [], [], False, False
-    for raw in text.splitlines():
-        stripped = raw.strip()
+    for config_line in text.splitlines():
+        stripped = config_line.strip()
         if stripped == BEGIN:
             inside = found = True
             continue
@@ -80,12 +80,12 @@ def update(text, line):
             continue
         if inside:
             continue
-        if FAN_LINE.match(raw):
+        if FAN_LINE.match(config_line):
             if line is not None and stripped == line:
                 continue          # identical: moved into the managed block
             if line is not None:
                 conflicts.append(stripped)
-        kept.append(raw)
+        kept.append(config_line)
     if inside:
         raise ConflictError('fan block in config.txt is not closed (missing END line)')
     if conflicts:
@@ -111,14 +111,14 @@ def default_config_txt():
 def write_with_backup(path, text):
     """Replace config.txt atomically; the previous file stays as .sonoscdplayer.bak."""
     shutil.copy2(path, path.with_name(path.name + '.sonoscdplayer.bak'))
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix='.config.txt.')
+    file_descriptor, temporary_path = tempfile.mkstemp(dir=path.parent, prefix='.config.txt.')
     try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+        with os.fdopen(file_descriptor, 'w', encoding='utf-8') as stream:
             stream.write(text)
-        shutil.copymode(path, tmp)
-        os.replace(tmp, path)
+        shutil.copymode(path, temporary_path)
+        os.replace(temporary_path, path)
     except BaseException:
-        Path(tmp).unlink(missing_ok=True)
+        Path(temporary_path).unlink(missing_ok=True)
         raise
 
 

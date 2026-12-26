@@ -50,11 +50,11 @@ def backup_path(player: Path) -> Path:
     return player.with_name(player.name + BACKUP_SUFFIX)
 
 
-def display_pins(raw: bytes):
+def display_pins(config_bytes: bytes):
     """Validate a player.toml; only controllers the display service drives pass."""
     from sonoscdplayer.hardware.displays.pins import DisplayPins
     try:
-        parsed = tomllib.loads(raw.decode('utf-8'))
+        parsed = tomllib.loads(config_bytes.decode('utf-8'))
         values = parsed.get('display', {})
         if not isinstance(values, dict):
             raise ValueError('[display] must be a table')
@@ -101,12 +101,12 @@ def clear_pending(marker=None):
         pass
 
 
-def _write(path: Path, data: bytes, like: os.stat_result):
-    config_swap.replace_atomic(path, data, mode=stat.S_IMODE(like.st_mode),
-                               owner=(like.st_uid, like.st_gid))
+def _write(path: Path, file_bytes: bytes, previous_status: os.stat_result):
+    config_swap.replace_atomic(path, file_bytes, mode=stat.S_IMODE(previous_status.st_mode),
+                               owner=(previous_status.st_uid, previous_status.st_gid))
 
 
-def switch(player: Path, new_raw: bytes, *, confirm, busy=idle_reason,
+def switch(player: Path, new_config_bytes: bytes, *, confirm, busy=idle_reason,
            rebuild=rebuild_screens, out=print, marker=None):
     """Save the current configuration, write the new one and rebuild the screens."""
     player = Path(player)
@@ -114,8 +114,8 @@ def switch(player: Path, new_raw: bytes, *, confirm, busy=idle_reason,
     if os.path.lexists(backup):
         raise SwitchError('a previous display switch is still open; run --display-keep '
                           'or --display-restore first')
-    old_raw = player.read_bytes()
-    old, new = display_pins(old_raw), display_pins(new_raw)
+    old_config_bytes = player.read_bytes()
+    old, new = display_pins(old_config_bytes), display_pins(new_config_bytes)
     if new == old:
         raise SwitchError('the display configuration is unchanged')
     reason = busy()
@@ -124,17 +124,17 @@ def switch(player: Path, new_raw: bytes, *, confirm, busy=idle_reason,
     if confirm() is not True:
         out('Display switch cancelled; nothing changed.')
         return 1
-    if player.read_bytes() != old_raw:
+    if player.read_bytes() != old_config_bytes:
         raise SwitchError('player.toml changed during the review; start again')
-    info = player.stat()
-    _write(backup, old_raw, info)
+    file_status = player.stat()
+    _write(backup, old_config_bytes, file_status)
     try:
-        _write(player, new_raw, info)
+        _write(player, new_config_bytes, file_status)
         rebuild(player)
     except BaseException as exc:
         out(f'failed ({exc}); restoring the previous display configuration')
         try:
-            _write(player, old_raw, info)
+            _write(player, old_config_bytes, file_status)
             rebuild(player)
         except (OSError, SwitchError) as again:
             raise SwitchError(f'restore after failure also failed ({again}); '
@@ -166,12 +166,12 @@ def restore(player: Path, *, busy=idle_reason, rebuild=rebuild_screens, out=prin
     backup = backup_path(player)
     if not backup.is_file() or backup.is_symlink():
         raise SwitchError('no saved display configuration')
-    raw = backup.read_bytes()
-    display_pins(raw)
+    saved_config_bytes = backup.read_bytes()
+    display_pins(saved_config_bytes)
     reason = busy()
     if reason:
         raise SwitchError('stop playback before restoring the display: ' + reason)
-    _write(player, raw, player.stat())
+    _write(player, saved_config_bytes, player.stat())
     rebuild(player)
     backup.unlink()
     clear_pending(marker)

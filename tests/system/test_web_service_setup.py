@@ -23,7 +23,7 @@ def setup_files(tmp_path):
     rendered.mkdir()
     units = tmp_path / 'units'
     rules = tmp_path / 'polkit'
-    target = tmp_path / installer.TARGET
+    target = tmp_path / installer.SYSTEMD_TARGET_UNIT
     target.write_text('[Unit]\nDescription=Target\n', encoding='utf-8')
     for name in installer.UNITS[:4]:
         (rendered / name).write_text('[Unit]\nDescription=Core\n', encoding='utf-8')
@@ -53,7 +53,7 @@ def test_complete_install_can_opt_in_to_web(setup_files):
     rendered, units, rules, target = setup_files
     files = installer.plan(rendered, units, rules, target_unit=target, web=True)
     assert installer.WEB in {dest.name for _, dest in files}
-    assert installer.TARGET in {dest.name for _, dest in files}
+    assert installer.SYSTEMD_TARGET_UNIT in {dest.name for _, dest in files}
 
 
 def test_web_extras_are_installed_with_the_web_client(setup_files):

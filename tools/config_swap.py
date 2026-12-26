@@ -45,8 +45,8 @@ def read_toml(path):
     try:
         if not path.is_file() or path.stat().st_size > MAX_BYTES:
             raise SwapError(f'{path.name}: not a regular file or larger than 1 MiB')
-        raw = path.read_bytes()
-        return raw, tomllib.loads(raw.decode('utf-8'))
+        file_bytes = path.read_bytes()
+        return file_bytes, tomllib.loads(file_bytes.decode('utf-8'))
     except (OSError, UnicodeError, tomllib.TOMLDecodeError) as exc:
         raise SwapError(f'{path.name}: unreadable or invalid TOML ({type(exc).__name__})') from exc
 
@@ -54,20 +54,20 @@ def read_toml(path):
 def compare(new, reference, prefix=()):
     """Compare ``new`` with ``reference``; return (missing, conflicts, extra) key paths."""
     missing, conflicts, extra = [], [], []
-    for key, ref in reference.items():
+    for key, reference_value in reference.items():
         here = prefix + (key,)
         if key not in new:
             missing.append('.'.join(here))
-        elif isinstance(ref, dict) and isinstance(new[key], dict):
-            sub = compare(new[key], ref, here)
-            missing += sub[0]
-            conflicts += sub[1]
-            extra += sub[2]
-        elif type(new[key]) is not type(ref):
+        elif isinstance(reference_value, dict) and isinstance(new[key], dict):
+            nested_result = compare(new[key], reference_value, here)
+            missing += nested_result[0]
+            conflicts += nested_result[1]
+            extra += nested_result[2]
+        elif type(new[key]) is not type(reference_value):
             # These Sonos settings accept integer and decimal seconds at runtime.
             if (here in (('sonos', 'request_timeout_seconds'),
                          ('sonos', 'timing_threshold_seconds'))
-                    and type(ref) is float and type(new[key]) is int):
+                    and type(reference_value) is float and type(new[key]) is int):
                 continue
             conflicts.append('.'.join(here))
     extra += ['.'.join(prefix + (key,)) for key in new if key not in reference]
@@ -83,13 +83,13 @@ def player_state(socket_path, *, timeout=2.0):
         except (FileNotFoundError, ConnectionRefusedError):
             return None
         sock.sendall(b'{"command": "status"}\n')
-        data = b''
-        while b'\n' not in data and len(data) < 65536:
+        reply_bytes = b''
+        while b'\n' not in reply_bytes and len(reply_bytes) < 65536:
             chunk = sock.recv(4096)
             if not chunk:
                 break
-            data += chunk
-    return json.loads(data.split(b'\n', 1)[0].decode('utf-8'))['state']
+            reply_bytes += chunk
+    return json.loads(reply_bytes.split(b'\n', 1)[0].decode('utf-8'))['state']
 
 
 def busy_reason(read_state):
@@ -115,27 +115,28 @@ def busy_reason(read_state):
     return None
 
 
-def replace_atomic(path, data, *, mode, owner=None):
+def replace_atomic(path, file_bytes, *, mode, owner=None):
     """Write ``data`` to a temp file next to ``path`` and rename it over ``path``."""
     path = Path(path)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'.{path.name}.')
+    file_descriptor, temporary_path = tempfile.mkstemp(dir=path.parent, prefix=f'.{path.name}.')
     try:
-        with os.fdopen(fd, 'wb') as handle:
-            handle.write(data)
+        with os.fdopen(file_descriptor, 'wb') as handle:
+            handle.write(file_bytes)
             handle.flush()
             os.fsync(handle.fileno())
-        os.chmod(tmp, mode)
+        os.chmod(temporary_path, mode)
         if owner is not None and os.geteuid() == 0:
-            os.chown(tmp, *owner)  # a root-written file must stay readable by the service user
-        os.replace(tmp, path)
+            # A root-written file must stay readable by the service user.
+            os.chown(temporary_path, *owner)
+        os.replace(temporary_path, path)
     except BaseException:
-        Path(tmp).unlink(missing_ok=True)
+        Path(temporary_path).unlink(missing_ok=True)
         raise
-    dir_fd = os.open(path.parent, os.O_RDONLY)
+    directory_descriptor = os.open(path.parent, os.O_RDONLY)
     try:
-        os.fsync(dir_fd)
+        os.fsync(directory_descriptor)
     finally:
-        os.close(dir_fd)
+        os.close(directory_descriptor)
 
 
 def systemctl(run, action, services):
@@ -150,14 +151,14 @@ def swap(config, new, *, services, reference=None, socket_path=DEFAULT_SOCKET,
     config, new = Path(config), Path(new)
     if config.is_symlink():
         raise SwapError(f'{config.name}: refusing to replace a symlink')
-    old_raw, _ = read_toml(config)
-    new_raw, new_cfg = read_toml(new)
-    if new_raw == old_raw:
+    old_file_bytes, _ = read_toml(config)
+    new_file_bytes, new_config = read_toml(new)
+    if new_file_bytes == old_file_bytes:
         out('new configuration is identical to the current one; nothing to do')
         return 0
 
     if reference is not None:
-        missing, conflicts, extra = compare(new_cfg, read_toml(reference)[1])
+        missing, conflicts, extra = compare(new_config, read_toml(reference)[1])
         for label, keys in (('missing (defaults apply)', missing),
                             ('not in reference', extra)):
             if keys:
@@ -177,16 +178,16 @@ def swap(config, new, *, services, reference=None, socket_path=DEFAULT_SOCKET,
     if backup.exists():
         raise SwapError(f'{backup.name} already exists; try again in a second')
 
-    info = config.stat()
-    mode, owner = stat.S_IMODE(info.st_mode), (info.st_uid, info.st_gid)
-    replace_atomic(backup, old_raw, mode=0o600, owner=owner)
+    file_status = config.stat()
+    mode, owner = stat.S_IMODE(file_status.st_mode), (file_status.st_uid, file_status.st_gid)
+    replace_atomic(backup, old_file_bytes, mode=0o600, owner=owner)
     try:
         systemctl(run, 'stop', services)
     except SwapError:
         backup.unlink(missing_ok=True)  # nothing was changed
         raise
     try:
-        replace_atomic(config, new_raw, mode=mode, owner=owner)
+        replace_atomic(config, new_file_bytes, mode=mode, owner=owner)
         systemctl(run, 'start', services)
         sleep(settle)
         if run(['systemctl', 'is-active', *services], capture_output=True, text=True,
@@ -195,7 +196,7 @@ def swap(config, new, *, services, reference=None, socket_path=DEFAULT_SOCKET,
     except (OSError, SwapError) as exc:
         out(f'failed ({exc}); restoring the previous configuration')
         try:
-            replace_atomic(config, old_raw, mode=mode, owner=owner)
+            replace_atomic(config, old_file_bytes, mode=mode, owner=owner)
             run(['systemctl', 'reset-failed', *services], capture_output=True, text=True, timeout=30)
             systemctl(run, 'start', services)
         except (OSError, SwapError) as rollback:

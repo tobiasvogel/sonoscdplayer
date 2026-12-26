@@ -27,7 +27,7 @@ class LEDWizardTests(unittest.TestCase):
         path, updated, _, services = config.plan_update(
             {('led_outputs', 'brightness'): 0.25}, self.current, {},
             player_path=ROOT/'player.toml', ui_path=ROOT/'ui.toml',
-            raw=self.raw, ui_raw=None)
+            player_toml_text=self.raw, ui_toml_text=None)
         self.assertEqual(services, ['sonoscdplayer-led.service'])
         self.assertAlmostEqual(tomllib.loads(updated)['led_outputs']['brightness'], 0.25)
 
@@ -35,7 +35,7 @@ class LEDWizardTests(unittest.TestCase):
         _, _, _, services = config.plan_update(
             {('led_outputs', 'brightness'): 0.3, ('sonos', 'use_queue'): False},
             self.current, {}, player_path=ROOT/'player.toml', ui_path=ROOT/'ui.toml',
-            raw=self.raw, ui_raw=None)
+            player_toml_text=self.raw, ui_toml_text=None)
         self.assertEqual(services, ['sonoscdplayer-player.service', 'sonoscdplayer-led.service'])
 
     def test_led_pin_reassignment_not_in_editor(self):
