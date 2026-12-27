@@ -110,9 +110,25 @@ controls.enableDamping = true
 const models = new Map([
     ['PRINTED===Base', '/models/Base.glb '],
     ['PRINTED===Ceiling Bracket', '/models/Ceiling-Bracket.glb'],
+    ['PRINTED===Back Panel', '/models/Back-Panel.glb'],
+    ['PRINTED===Case Cover', '/models/Case-Cover.glb'],
+    ['PRINTED===Display Bracket', '/models/Display-Bracket.glb'],
+    ['PRINTED===Encoder Knob', '/models/Encoder-Knob.glb'],
+    ['PRINTED===Filter Mesh (Right)', '/models/Filter-Mesh-2.glb'],
+    ['PRINTED===Filter Mesh (Left)', '/models/Filter-Mesh.glb'],
+    ['PRINTED===Front Panel', '/models/Front-Panel.glb'],
+    ['PRINTED===Drive Crossbeam (Front)', '/models/Optical-Drive-Crossbeam.glb'],
+    ['PRINTED===Drive Crossbeam (Back)', '/models/Optical-Drive-Crossbeam_2.glb'],
+    ['PRINTED===Drive Support (Left)', '/models/Optical-Drive-Support_Left.glb'],
+    ['PRINTED===Drive Support (Right)', '/models/Optical-Drive-Support_Right.glb'],
+    ['PRINTED===Raspberry Pi Mounting Bracket', '/models/Raspberry-Pi_Mounting-Bracket.glb'],
+    ['PRINTED===Side Panel (Left)', '/models/Side-Panel_Left.glb'],
+    ['PRINTED===Side Panel (Right)', '/models/Side-Panel_Right.glb'],
+    ['PRINTED===(Slim) Optical Drive Bracket', '/models/Slim-Optical-Drive-Bracket.glb'],
     ['ELECTRONICS===Controller Board', '/models/Controller-Board.glb'],
     ['ELECTRONICS===USB-Hub', '/models/USB-Hub.glb'],
-    ['ELECTRONICS===Raspberry Pi 4', '/models/Raspberry_Pi.glb']
+    ['ELECTRONICS===Raspberry Pi 4', '/models/Raspberry_Pi.glb'],
+    ['SHEETMETAL===Sheet Metal Case', '/models/SheetMetal-Case.glb']
 ]);
 
 function trimFileName(fileName) {
@@ -140,6 +156,7 @@ const folderPrinted = gui.addFolder('3D-Printed Parts');
 const folderElectronics = gui.addFolder('Electronic Components');
 const folderCables = gui.addFolder('Cabling / Wiring ');
 const folderHardware = gui.addFolder('Hardware');
+const sheetMetal = gui.addFolder('Optional Sheet Metal Case');
 
 for (const fileToLoad of fileIterator) {
     loader.load(fileToLoad[1], (gltf) => {
@@ -203,6 +220,10 @@ for (const fileToLoad of fileIterator) {
             });
         } else if (category === "HARDWARE") {
             folderHardware.add(object, trimFileName(fileToLoad[0])).onChange(value => {
+                toggleModel(uuid, value);
+            });
+        } else if (category === "SHEETMETAL") {
+            sheetMetal.add(object, trimFileName(fileToLoad[0])).onChange(value => {
                 toggleModel(uuid, value);
             });
         } else {
