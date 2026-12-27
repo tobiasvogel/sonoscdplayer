@@ -6,6 +6,9 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Development: the code reference is published on GitHub Pages
+  (<https://tobiasvogel.github.io/sonoscdplayer/>) and rebuilt from `main` after every push
+  whose tests pass.
 - Development: the code reference is complete again (100 docstrings added,
   mostly in the library, GnuDB and display code written since 0.9). A test
   now reports a public class, function or method without a docstring, and

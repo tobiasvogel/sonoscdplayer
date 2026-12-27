@@ -106,7 +106,7 @@ tests and a complete assembly guide remain open.
 | Hardware | [Drive check](docs/DRIVE_CHECK.md), [display options](docs/DISPLAYS.md), [display setup and switching](docs/DISPLAY_CONFIGURATION.md), [display themes](docs/THEMES.md), [case fan](docs/FAN.md) |
 | Display UI | [Languages](docs/I18N.md), [shutdown and restart screens](docs/SHUTDOWN_SCREENS.md) |
 | Software versions | [Releases and updates](docs/RELEASE.md), [changelog](CHANGELOG.md) |
-| Development | [Architecture](docs/ARCHITECTURE.md), [web API](docs/WEB_CLIENT_API.md), [adding a display](docs/ADDING_A_DISPLAY.md), [adding inputs](docs/ADDING_INPUTS.md) |
+| Development | [Architecture](docs/ARCHITECTURE.md), [code reference](https://tobiasvogel.github.io/sonoscdplayer/), [web API](docs/WEB_CLIENT_API.md), [adding a display](docs/ADDING_A_DISPLAY.md), [adding inputs](docs/ADDING_INPUTS.md) |
 
 ## Contributing
 

@@ -4,8 +4,8 @@ A short tour of how SonosCDPlayer is put together, for anyone who wants to
 change or extend it. The code reference (every module, class and function)
 is built from the docstrings with `tools/build_api_docs.sh`. A test
 (`tests/system/test_code_documentation.py`) makes sure every module and every
-public class, function and method has one, and GitHub builds the reference
-on every push.
+public class, function and method has one. GitHub builds the reference on
+every push and publishes the state of `main` at <https://tobiasvogel.github.io/sonoscdplayer/>.
 
 ## Processes
 
