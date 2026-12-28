@@ -325,8 +325,16 @@ class TrackStream:
         # The reader owns it until its subprocess has fully exited.
         device = self.command[self.command.index('-d') + 1] if '-d' in self.command else None
         # Unit-test synthetic producers have no optical drive to coordinate.
-        with (drive_lock(device) if device is not None else nullcontext()):
-            self._produce_locked()
+        try:
+            with (drive_lock(device) if device is not None else nullcontext()):
+                self._produce_locked()
+        except (OSError, ValueError) as exc:
+            # Opening the drive lock can fail before _produce_locked runs.
+            if self.ring.stats['finished']:
+                raise
+            self.error = f'{type(exc).__name__}: {exc}'
+            self.ring.finish(error=self.error)
+            self.log(f'READER end written={self.written}/{self.expected} error={self.error}')
 
     def _write_preloaded(self):
         """Put the start buffer into the ring; False if nothing is left to read."""

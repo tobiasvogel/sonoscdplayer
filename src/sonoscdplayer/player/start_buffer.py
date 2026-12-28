@@ -119,8 +119,9 @@ class StartBuffer:
             holder = {}
             thread = threading.Thread(target=self._run, args=(buffer_key, sectors, cancel, holder),
                                       daemon=True, name='start-buffer')
+            # The socket loop may interrupt as soon as _guard is released.
+            thread.start()
             self._fill = (buffer_key, thread, cancel, holder)
-        thread.start()
 
     def take(self, buffer_key):
         """At PLAY: the complete buffer for ``key`` (the server removes it), or None."""
@@ -145,10 +146,10 @@ class StartBuffer:
     def _stop_fill(self, wait):
         with self._guard:
             fill, self._fill = self._fill, None
-        if fill is None:
-            return
-        _, thread, cancel, holder = fill
-        cancel.set()
+            if fill is None:
+                return
+            _, thread, cancel, holder = fill
+            cancel.set()
         process = holder.get('process')
         if process is not None and process.poll() is None:
             process.kill()
@@ -177,9 +178,10 @@ class StartBuffer:
                 self.log(f'[start-buffer] track={buffer_key.track} not filled '
                          f'(exit {code}, {size} of {sectors * SECTOR_BYTES} bytes)')
                 return
-            os.replace(self._temp, self.path)
             with self._guard:
                 if not cancel.is_set():
+                    # Publish the bytes and their key together, or keep both.
+                    os.replace(self._temp, self.path)
                     self._ready = buffer_key
                     is_buffer_ready = True
             if is_buffer_ready:

@@ -116,6 +116,45 @@ class StartBufferTests(unittest.TestCase):
         self.assertIsNone(buffer.take(self.wanted(track=2)[0]))
         self.assertFalse(buffer.path.exists())
 
+    def test_interrupt_cannot_join_a_thread_before_it_starts(self):
+        from unittest.mock import patch
+
+        buffer = self.make(FakeReader(SECTOR_BYTES))
+        self.clock.now += sb.QUIET_SECONDS
+        start = threading.Thread.start
+
+        def start_with_control_action(thread):
+            # Only an unlocked, already visible fill can be interrupted here.
+            if buffer._fill is not None and buffer._guard.acquire(blocking=False):
+                buffer._guard.release()
+                buffer.interrupt()
+            start(thread)
+
+        with patch.object(threading.Thread, 'start', start_with_control_action):
+            self.fill(buffer, self.wanted(sectors=1))
+        self.assertIsNotNone(buffer.take(self.wanted()[0]))
+
+    def test_cancel_after_size_check_keeps_previous_track_bytes(self):
+        from unittest.mock import patch
+
+        reader = FakeReader(SECTOR_BYTES)
+        buffer = self.make(reader)
+        self.clock.now += sb.QUIET_SECONDS
+        self.fill(buffer, self.wanted(sectors=1))
+        previous = buffer.path.read_bytes()
+        reader.size = 2 * SECTOR_BYTES
+        stat = Path.stat
+
+        def stat_and_cancel(path, *args, **kwargs):
+            result = stat(path, *args, **kwargs)
+            if path == buffer._temp:
+                buffer._fill[2].set()  # interruption during the last file check
+            return result
+
+        with patch.object(Path, 'stat', stat_and_cancel):
+            self.fill(buffer, self.wanted(track=2, sectors=2))
+        self.assertEqual(buffer.take(self.wanted()[0]).read_bytes(), previous)
+
     def test_control_action_stops_the_fill_at_once(self):
         reader = FakeReader(1500 * SECTOR_BYTES, hold=True)
         buffer = self.make(reader)

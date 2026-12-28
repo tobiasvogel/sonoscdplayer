@@ -22,6 +22,18 @@ from sonoscdplayer.audio.track_http_server import (
 
 
 
+class DriveLockTests(unittest.TestCase):
+    def test_lock_failure_finishes_ring_and_wakes_readers(self):
+        stream = TrackStream(CHUNK, CHUNK, ['cdparanoia', '-d', '/dev/sr0', '-r', '1', '-'])
+        reader = stream.attach()
+        with patch.object(t, 'drive_lock', side_effect=PermissionError('lock denied')):
+            stream._produce()
+        self.assertTrue(stream.ring.stats['finished'])
+        self.assertEqual(stream.error, 'PermissionError: lock denied')
+        with self.assertRaisesRegex(BufferClosed, 'lock denied'):
+            stream.ring.wait_ahead(reader, 4, timeout=0)
+
+
 class TestRing(unittest.TestCase):
     def test_backpressure_observed(self):
         ring = PCMRing(64)
