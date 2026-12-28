@@ -12,6 +12,9 @@
 #      A backup is kept; different manual settings stop the script unchanged.
 #   3. Shutdown programs, only where already installed: the display program
 #      and a statically built hook in /usr/lib/systemd/system-shutdown.
+#   4. With an installed final-screen hook: the last shutdown stage that keeps
+#      the power-off screen until the power is unplugged (power_off_hold.c,
+#      staged at every start by sonoscdplayer-power-off-hold.service).
 # Never shuts down or reboots. Boot changes take effect at the next start.
 #
 # Usage: sh tools/install_screens.sh [--dry-run]
@@ -24,6 +27,11 @@ SPLASH_NAME=display.bin
 PLAYER_CONFIG="${DISPLAY_CONFIG:-${SONOSCDPLAYER_CONFIG_DIR:-/etc/sonoscdplayer}/player.toml}"
 DISPLAY_PROGRAM="$DEST/usr/local/libexec/sonoscdplayer-shutdown-display"
 HOOK_DIR="$DEST/usr/lib/systemd/system-shutdown"
+FINAL_SCREEN_HOOK="$HOOK_DIR/sonoscdplayer-final-screen"
+POWER_OFF_HOLD_PROGRAM="$DEST/usr/local/libexec/sonoscdplayer-power-off-hold"
+POWER_OFF_HOLD_STAGER="$DEST/usr/local/libexec/sonoscdplayer-stage-power-off-hold"
+POWER_OFF_HOLD_UNIT_NAME=sonoscdplayer-power-off-hold.service
+POWER_OFF_HOLD_UNIT="$DEST/etc/systemd/system/$POWER_OFF_HOLD_UNIT_NAME"
 DRY_RUN=0
 RENDERER_INSTALLED=0
 case "${1:-}" in
@@ -116,11 +124,15 @@ if [ "$SHUTDOWN_SUPPORTED" = no ]; then
     # Programs built for another display must not draw on this one. Without
     # the execute bit the shutdown unit is skipped and systemd-shutdown does
     # not run the hooks; a later build for a supported display restores them.
-    for program in "$DISPLAY_PROGRAM" "$HOOK_DIR"/sonoscdplayer-*; do
+    for program in "$DISPLAY_PROGRAM" "$POWER_OFF_HOLD_PROGRAM" "$HOOK_DIR"/sonoscdplayer-*; do
         [ -f "$program" ] || continue
         run sudo chmod a-x "$program"
         echo "disabled: $program (no shutdown screens for $CONTROLLER yet)"
     done
+    # Without a final screen the system must really power off: unstage ours.
+    if [ -z "$DEST" ] && [ -e /run/initramfs/.sonoscdplayer-power-off-hold ]; then
+        run sudo rm -f /run/initramfs/shutdown /run/initramfs/.sonoscdplayer-power-off-hold
+    fi
     echo "Done."
     exit 0
 fi
@@ -149,6 +161,21 @@ for hook in "$HOOK_DIR"/sonoscdplayer-*; do
         echo "unchanged: $hook (script, draws through $DISPLAY_PROGRAM)"
     fi
 done
+
+# 4. Last shutdown stage, together with the final-screen hook
+if [ -x "$FINAL_SCREEN_HOOK" ]; then
+    run sh "$ROOT/tools/build_power_off_hold.sh"
+    run sudo install -D -m 0755 "$ROOT/build/power-off-hold/sonoscdplayer-power-off-hold" "$POWER_OFF_HOLD_PROGRAM"
+    run sudo install -D -m 0755 "$ROOT/tools/stage_power_off_hold.sh" "$POWER_OFF_HOLD_STAGER"
+    run sudo install -D -m 0644 "$ROOT/systemd/$POWER_OFF_HOLD_UNIT_NAME" "$POWER_OFF_HOLD_UNIT"
+    if [ -z "$DEST" ]; then
+        run sudo systemctl daemon-reload
+        run sudo systemctl enable "$POWER_OFF_HOLD_UNIT_NAME"
+        # Stage the new program now; the next start stages it anyway.
+        run sudo systemctl restart "$POWER_OFF_HOLD_UNIT_NAME"
+    fi
+    echo "updated: $POWER_OFF_HOLD_PROGRAM (keeps the power-off screen until unplugged)"
+fi
 
 if [ "$found" = 0 ]; then
     echo "No installed shutdown screen programs found." >&2

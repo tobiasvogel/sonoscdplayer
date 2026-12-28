@@ -6,6 +6,14 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Power-off: "Kann jetzt ausgeschaltet werden" now stays on the display until
+  the power is unplugged. On the reference device (kernel 6.18) the kernel's
+  power-off reset the display at once. On power-off the system now stops at the last shutdown
+  stage instead (everything written, nothing mounted writable) and waits for
+  the power to be unplugged; a restart is unchanged. New:
+  `sonoscdplayer-power-off-hold.service` and `/run/initramfs/shutdown`,
+  installed with the shutdown screens by `tools/install_screens.sh` (and so
+  by the update). See docs/SHUTDOWN_SCREENS.md.
 - Power-off: the last screen is "Kann jetzt ausgeschaltet werden" / "Safe to
   unplug now" again (instead of "Bitte warten"), drawn by the late-shutdown
   hook immediately before the power-off, when the file systems are already

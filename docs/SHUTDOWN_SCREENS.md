@@ -17,9 +17,20 @@ These screens are drawn by small C programs that run after the Python services h
 1. On shutdown and restart the OLED service stops **before** the player, so it never reports a missing player.
 2. The optional `sonoscdplayer-oled-shutdown-sentinel.service` tells the OLED service that the system is shutting down. The service then keeps its last picture and leaves the display switched on; on a normal service restart it still switches the display off. The C programs only write the picture and never switch the display on, so without the sentinel the later screens stay dark.
 3. The optional `sonoscdplayer-shutdown-screen.service` draws "Wird heruntergefahren…" as soon as the services stop.
-4. In the last stage, systemd runs the hook in `/usr/lib/systemd/system-shutdown/`, which draws the restart or power-off screen.
+4. In the last stage, systemd runs the hook in `/usr/lib/systemd/system-shutdown/`, which draws the restart or power-off screen. By then all services have stopped and the file systems are unmounted or read-only.
+5. On power-off, systemd then hands over to the last shutdown stage (`/run/initramfs/shutdown`, see below), which keeps the screen until the power is unplugged. A restart goes on as usual.
 
-The screens are best effort: if the display cannot be reached, shutdown continues normally. systemd runs the late-shutdown hook immediately before the actual power-off, when the file systems are already unmounted or read-only; measured on the device, the time between "Kann jetzt ausgeschaltet werden" and the Raspberry Pi being off is negligible. A display program built before this screen existed shows "Bitte warten" instead until the next update.
+The screens are best effort: if the display cannot be reached, shutdown continues normally. A display program built before the power-off screen existed shows "Bitte warten" instead until the next update.
+
+## Keeping the power-off screen
+
+When the kernel powers off or halts, it shuts down its drivers. On the reference device (Raspberry Pi 4, kernel 6.18) this resets the display, so "Kann jetzt ausgeschaltet werden" vanished at once; with earlier kernels it stayed. So on power-off the kernel is no longer asked to power off at all:
+
+- systemd-shutdown hands over to a program at `/run/initramfs/shutdown`, if there is one, as its last step. `sonoscdplayer-power-off-hold.service` places ours there at every start (`/run` is emptied at every start); a program placed there by something else is left alone.
+- Ours (`src/native/shutdown/power_off_hold.c`) waits on power-off until the power is unplugged and keeps feeding the hardware watchdog, which systemd arms for the shutdown. Restart, halt and kexec are passed to the kernel at once.
+- Unplugging at that point is as safe as after a normal power-off: everything has been written and nothing is mounted writable. Until unplugged the Raspberry Pi stays on, idle; it can only be started again by plugging the power back in (as before, unless a button on GPIO3 woke it).
+
+It is installed together with the late-shutdown hook by `tools/install_screens.sh` (and by setup). Without an executable hook, or for a display without shutdown screens, nothing is staged and the system powers off normally. To switch it off: `sudo systemctl disable sonoscdplayer-power-off-hold.service`, then restart.
 
 ## After a display switch
 
@@ -53,7 +64,7 @@ After an update of the texts, the artwork, the display pins or the locale files 
 sh tools/install_screens.sh            # --dry-run shows what it would do
 ```
 
-It updates only what is already installed: the display program and a statically built hook. It also refreshes the boot splash and the early pin settings in `config.txt`. Changing the language in the menu needs no rebuild of the shutdown screens.
+It updates only what is already installed: the display program, a statically built hook and, with a hook, the last shutdown stage. It also refreshes the boot splash and the early pin settings in `config.txt`. Changing the language in the menu needs no rebuild of the shutdown screens.
 
 ## Related documentation
 

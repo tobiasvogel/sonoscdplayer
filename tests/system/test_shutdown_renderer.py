@@ -221,6 +221,27 @@ class InstallScreensTests(unittest.TestCase):
         self.assertNotIn('other-vendor-hook', out)
         self.assertNotIn('exitrd', out)
 
+    def test_installed_final_screen_hook_brings_the_power_off_hold(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root, env = self.fake_system(directory)
+            (root / 'usr/lib/systemd/system-shutdown/sonoscdplayer-final-screen').chmod(0o755)
+            result = self.run_script(env, '--dry-run')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        out = result.stdout
+        self.assertIn('build_power_off_hold.sh', out)
+        self.assertIn(f'{root}/usr/local/libexec/sonoscdplayer-power-off-hold', out)
+        self.assertIn(f'{root}/usr/local/libexec/sonoscdplayer-stage-power-off-hold', out)
+        self.assertIn(f'{root}/etc/systemd/system/sonoscdplayer-power-off-hold.service', out)
+        # Test prefix: systemctl is never called on the build machine.
+        self.assertNotIn('systemctl', out)
+
+    def test_without_final_screen_hook_no_power_off_hold(self):
+        with tempfile.TemporaryDirectory() as directory:
+            _, env = self.fake_system(directory)   # hook present but not executable
+            result = self.run_script(env, '--dry-run')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('power-off-hold', result.stdout)
+
     def test_finds_the_assembler_that_setup_prepared(self):
         build = ROOT / 'build'
         if list(build.glob('raspberrypi-utils-*')):

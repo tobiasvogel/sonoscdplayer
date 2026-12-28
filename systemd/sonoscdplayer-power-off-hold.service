@@ -1,0 +1,17 @@
+# Stages the last shutdown stage that keeps the "safe to unplug now" screen
+# on power-off (see docs/SHUTDOWN_SCREENS.md). Installed and enabled by
+# tools/install_screens.sh together with the shutdown screens.
+# Deliberately no ExecStop: stopping during shutdown must not unstage it.
+[Unit]
+Description=SonosCDPlayer: keep the final screen after power-off
+After=local-fs.target
+ConditionFileIsExecutable=/usr/local/libexec/sonoscdplayer-power-off-hold
+ConditionFileIsExecutable=/usr/lib/systemd/system-shutdown/sonoscdplayer-final-screen
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/sonoscdplayer-stage-power-off-hold
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sonoscdplayer.target
