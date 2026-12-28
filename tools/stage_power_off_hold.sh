@@ -16,17 +16,41 @@ HOLD_PROGRAM="$ROOT_PREFIX/usr/local/libexec/sonoscdplayer-power-off-hold"
 STAGED_PROGRAM="$STAGE_DIR/shutdown"
 OUR_MARKER="$STAGE_DIR/.sonoscdplayer-power-off-hold"
 
+# Another service can replace shutdown without removing our marker.
+# Match the bytes we staged, even after the installed binary was upgraded.
+is_ours() {
+    [ -f "$STAGED_PROGRAM" ] && [ ! -L "$STAGED_PROGRAM" ] || return 1
+    [ -f "$OUR_MARKER" ] && [ ! -L "$OUR_MARKER" ] || return 1
+    if [ ! -s "$OUR_MARKER" ]; then
+        # Legacy empty marker: only trust an exact match with our installation.
+        cmp -s "$HOLD_PROGRAM" "$STAGED_PROGRAM"
+    else
+        current=$(sha256sum < "$STAGED_PROGRAM") || return 1
+        [ "$current" = "$(cat "$OUR_MARKER")" ]
+    fi
+}
+
+if [ "${1:-}" = --unstage ]; then
+    if is_ours; then
+        rm -f "$STAGED_PROGRAM" "$OUR_MARKER"
+    fi
+    exit 0
+fi
+
 if [ ! -x "$HOLD_PROGRAM" ]; then
     echo "not staged: $HOLD_PROGRAM is missing" >&2
     exit 0
 fi
-if [ -e "$STAGED_PROGRAM" ]; then
-    if cmp -s "$HOLD_PROGRAM" "$STAGED_PROGRAM"; then
-        echo "already staged: $STAGED_PROGRAM"
+if [ -e "$STAGED_PROGRAM" ] || [ -L "$STAGED_PROGRAM" ]; then
+    if ! is_ours; then
+        echo "not staged: another program is already $STAGED_PROGRAM" >&2
         exit 0
     fi
-    if [ ! -e "$OUR_MARKER" ]; then
-        echo "not staged: another program is already $STAGED_PROGRAM" >&2
+    if cmp -s "$HOLD_PROGRAM" "$STAGED_PROGRAM"; then
+        if [ ! -s "$OUR_MARKER" ]; then
+            sha256sum < "$STAGED_PROGRAM" > "$OUR_MARKER"
+        fi
+        echo "already staged: $STAGED_PROGRAM"
         exit 0
     fi
     # An older version staged by us: replaced below.
@@ -47,11 +71,12 @@ for directory in oldroot dev proc sys run; do
     mkdir -p -m 0755 "$STAGE_DIR/$directory"
 done
 install -m 0700 "$HOLD_PROGRAM" "$STAGED_PROGRAM"
-: > "$OUR_MARKER"
 if ! "$STAGED_PROGRAM" poweroff --dry-run >/dev/null; then
     # Never leave a program behind that cannot run: shutdown would hang.
     rm -f "$STAGED_PROGRAM" "$OUR_MARKER"
     echo "not staged: $STAGED_PROGRAM does not run here" >&2
     exit 1
 fi
+rm -f "$OUR_MARKER"
+sha256sum < "$STAGED_PROGRAM" > "$OUR_MARKER"
 echo "staged: $STAGED_PROGRAM"

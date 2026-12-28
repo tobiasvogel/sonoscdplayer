@@ -130,8 +130,8 @@ if [ "$SHUTDOWN_SUPPORTED" = no ]; then
         echo "disabled: $program (no shutdown screens for $CONTROLLER yet)"
     done
     # Without a final screen the system must really power off: unstage ours.
-    if [ -z "$DEST" ] && [ -e /run/initramfs/.sonoscdplayer-power-off-hold ]; then
-        run sudo rm -f /run/initramfs/shutdown /run/initramfs/.sonoscdplayer-power-off-hold
+    if [ -z "$DEST" ]; then
+        run sudo sh "$ROOT/tools/stage_power_off_hold.sh" --unstage
     fi
     echo "Done."
     exit 0

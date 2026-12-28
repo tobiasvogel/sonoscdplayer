@@ -60,9 +60,9 @@ class StagePowerOffHoldTests(unittest.TestCase):
         shutil.copy2(build_hold_program(directory.name), self.installed)
         self.staged = self.root / 'run/initramfs/shutdown'
 
-    def stage(self):
+    def stage(self, *args):
         return subprocess.run(
-            ['sh', str(STAGER)], capture_output=True, text=True, timeout=10,
+            ['sh', str(STAGER), *args], capture_output=True, text=True, timeout=10,
             env=os.environ | {'SONOSCDPLAYER_STAGE_ROOT': str(self.root),
                               'SONOSCDPLAYER_STAGE_WITHOUT_MOUNT': '1'})
 
@@ -84,7 +84,49 @@ class StagePowerOffHoldTests(unittest.TestCase):
 
     def test_replaces_an_older_version_of_its_own(self):
         self.assertEqual(self.stage().returncode, 0)
-        self.staged.write_bytes(b'older version')
+        # Update the installation, leaving the previously staged file intact.
+        self.installed.write_bytes(b'#!/bin/sh\nexit 0\n')
+        self.assertEqual(self.stage().returncode, 0)
+        self.assertEqual(self.staged.read_bytes(), self.installed.read_bytes())
+
+    def test_foreign_replacement_survives_restage_and_unstage(self):
+        self.assertEqual(self.stage().returncode, 0)
+        foreign = b'#!/bin/sh\n# another shutdown program\nexit 0\n'
+        self.staged.write_bytes(foreign)
+        for args in ((), ('--unstage',)):
+            with self.subTest(args=args):
+                result = self.stage(*args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.staged.read_bytes(), foreign)
+
+    def test_dangling_shutdown_symlink_is_left_alone(self):
+        self.staged.parent.mkdir(parents=True)
+        self.staged.symlink_to('other-shutdown')
+        self.assertEqual(self.stage().returncode, 0)
+        self.assertTrue(self.staged.is_symlink())
+
+    def test_unstage_removes_only_our_program_even_when_disabled(self):
+        self.assertEqual(self.stage().returncode, 0)
+        self.installed.chmod(0o644)
+        result = self.stage('--unstage')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.staged.exists())
+        self.assertFalse((self.staged.parent / '.sonoscdplayer-power-off-hold').exists())
+
+    def test_empty_legacy_marker_cannot_authorize_replacing_a_foreign_file(self):
+        self.assertEqual(self.stage().returncode, 0)
+        (self.staged.parent / '.sonoscdplayer-power-off-hold').write_bytes(b'')
+        self.staged.write_bytes(b'other')
+        self.assertEqual(self.stage().returncode, 0)
+        self.assertEqual(self.staged.read_bytes(), b'other')
+
+    def test_legacy_marker_upgrades_while_the_installed_program_still_matches(self):
+        self.assertEqual(self.stage().returncode, 0)
+        marker = self.staged.parent / '.sonoscdplayer-power-off-hold'
+        marker.write_bytes(b'')
+        self.assertEqual(self.stage().returncode, 0)
+        self.assertTrue(marker.read_bytes())
+        self.installed.write_bytes(b'#!/bin/sh\nexit 0\n')
         self.assertEqual(self.stage().returncode, 0)
         self.assertEqual(self.staged.read_bytes(), self.installed.read_bytes())
 
