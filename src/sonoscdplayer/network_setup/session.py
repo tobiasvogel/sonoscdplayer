@@ -275,9 +275,15 @@ class SetupSession:
 
     def _start_hotspot(self, setup_generation, ssid, password, networks, *, error):
         self._identity = (ssid, password, networks)
-        self._network_manager.start_hotspot(self._device, ssid, password)
-        address = self._network_manager.hotspot_address(self._device)
-        url = self._start_web(address)
+        try:
+            self._network_manager.start_hotspot(self._device, ssid, password)
+            address = self._network_manager.hotspot_address(self._device)
+            url = self._start_web(address)
+        except NetworkManagerError:
+            # A profile can already be active when the address lookup fails.
+            if self._current(setup_generation):
+                self._teardown(None)
+            raise
         with self._lock:
             if not self._current(setup_generation):
                 stale = True

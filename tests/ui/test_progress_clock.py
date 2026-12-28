@@ -42,6 +42,10 @@ class ProgressClockTests(unittest.TestCase):
     def test_never_past_the_track_length(self):
         self.assertEqual(shown(self.clock, state(199, 100.0, duration=200), 103.0), 200)
 
+    def test_corrected_duration_also_limits_the_smoothed_value(self):
+        self.assertEqual(shown(self.clock, state(99, 100.0), 101.0), 100)
+        self.assertEqual(shown(self.clock, state(99, 101.0, duration=99), 101.0), 99)
+
     def test_no_step_back_by_one_second(self):
         self.assertEqual(shown(self.clock, state(40, 100.0), 102.9), 42)
         # The new reading lags slightly behind what was counted.

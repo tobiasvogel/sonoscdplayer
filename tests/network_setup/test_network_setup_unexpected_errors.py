@@ -5,6 +5,22 @@ from test_network_setup import FakeNm, make_session
 
 
 class UnexpectedErrorTests(unittest.TestCase):
+    def test_address_failure_after_hotspot_start_removes_the_profile(self):
+        from sonoscdplayer.network_setup.nm import NetworkManagerError
+
+        nm = FakeNm()
+        session, _clock, webs = make_session(nm)
+
+        def missing_address(_device):
+            raise NetworkManagerError('address lookup failed')
+
+        nm.hotspot_address = missing_address
+        session.start()
+        session.join()
+        self.assertEqual(session.snapshot().state, 'unavailable')
+        self.assertEqual([entry[0] for entry in nm.log], ['hotspot', 'stop'])
+        self.assertFalse(webs)
+
     def test_web_page_failure_ends_the_setup_and_the_hotspot(self):
         nm = FakeNm()
         logged = []

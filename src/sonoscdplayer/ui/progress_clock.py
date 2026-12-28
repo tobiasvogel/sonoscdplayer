@@ -51,11 +51,11 @@ class ProgressClock:
         shown = elapsed
         if 0 <= age <= MAX_SAMPLE_AGE:
             shown = elapsed + min(MAX_COUNT_SECONDS, int(age))
-        if type(duration) is int:
-            shown = min(shown, duration)
         track = player.get('track')
         if self._shown is not None and self._shown[0] == track and shown == self._shown[1] - 1:
             shown = self._shown[1]          # no twitch back by one second
+        if type(duration) is int:
+            shown = min(shown, duration)
         self._shown = (track, shown)
         if shown == elapsed:
             return state
