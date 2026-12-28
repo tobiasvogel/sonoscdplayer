@@ -6,7 +6,7 @@ While the player shuts down or restarts, the OLED shows what is happening instea
 | --- | --- | --- |
 | Services stop | "Wird heruntergefahren…" / "Shutting down…" | Display program, via the optional shutdown-screen service |
 | Final stage of a restart | "Wird neu gestartet…" / "Restarting…" | Late-shutdown hook |
-| Final stage of a power-off | "Bitte warten" / "Please wait" | Late-shutdown hook |
+| Final stage of a power-off | "Kann jetzt ausgeschaltet werden" / "Safe to unplug now" | Late-shutdown hook |
 
 The start screen ("Wird gestartet…") belongs to the boot setup, see [Configuration](CONFIGURATION.md#boot-setup).
 
@@ -19,7 +19,7 @@ These screens are drawn by small C programs that run after the Python services h
 3. The optional `sonoscdplayer-shutdown-screen.service` draws "Wird heruntergefahren…" as soon as the services stop.
 4. In the last stage, systemd runs the hook in `/usr/lib/systemd/system-shutdown/`, which draws the restart or power-off screen.
 
-The screens are best effort: if the display cannot be reached, shutdown continues normally. None of them states that power may be removed.
+The screens are best effort: if the display cannot be reached, shutdown continues normally. systemd runs the late-shutdown hook immediately before the actual power-off, when the file systems are already unmounted or read-only; measured on the device, the time between "Kann jetzt ausgeschaltet werden" and the Raspberry Pi being off is negligible. A display program built before this screen existed shows "Bitte warten" instead until the next update.
 
 ## After a display switch
 

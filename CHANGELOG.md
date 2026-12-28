@@ -6,6 +6,11 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Power-off: the last screen is "Kann jetzt ausgeschaltet werden" / "Safe to
+  unplug now" again (instead of "Bitte warten"), drawn by the late-shutdown
+  hook immediately before the power-off, when the file systems are already
+  unmounted or read-only. It went missing with the removal of the
+  experimental exitrd. The update rebuilds the shutdown programs.
 - Update: config.txt is no longer rewritten on every run (message
   "config.txt: case fan line updated" without a fan change). The boot block
   and the fan block both moved themselves to the end of config.txt and so

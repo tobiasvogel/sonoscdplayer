@@ -76,10 +76,15 @@ def test_display_handover_dropin_sets_the_preserve_flag():
     assert environment.get('Environment') == ['SONOSCDPLAYER_PRESERVE_DISPLAY_ON_EXIT=1']
 
 
-@pytest.mark.parametrize('name', ['sonoscdplayer-shutdown-screen.service',
-                                  'sonoscdplayer-final-shutdown-hook'])
-def test_shutdown_parts_never_claim_it_is_safe_to_unplug(name):
-    # "Safe to unplug" may only be shown once the hardware path proves it.
-    text = (SYSTEMD / name).read_text(encoding='utf-8').lower()
+def test_early_shutdown_screen_never_claims_it_is_safe_to_unplug():
+    # While services stop, file systems are still mounted read-write: "safe to
+    # unplug" belongs only to the late-shutdown hook (see test_shutdown_hook).
+    text = (SYSTEMD / 'sonoscdplayer-shutdown-screen.service').read_text(encoding='utf-8').lower()
     assert 'safetounplug' not in text
-    assert 'phase=safe' not in text
+    assert 'safe' not in text.split()
+
+
+def test_late_shutdown_hook_shows_safe_to_unplug_only_on_poweroff():
+    text = (SYSTEMD / 'sonoscdplayer-final-shutdown-hook').read_text(encoding='utf-8')
+    assert 'poweroff) phase=safe ;;' in text
+    assert 'reboot) phase=reboot ;;' in text

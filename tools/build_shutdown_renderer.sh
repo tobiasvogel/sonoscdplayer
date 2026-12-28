@@ -20,6 +20,7 @@ mkdir -p "$BUILD_DIR"
     --final "$ROOT/src/sonoscdplayer/assets/screens/pleasewait_screen.png" \
     --reboot "$ROOT/src/sonoscdplayer/assets/screens/reboot_screen.png" \
     --transition "$ROOT/src/sonoscdplayer/assets/screens/shutdown_screen.png" \
+    --safe "$ROOT/src/sonoscdplayer/assets/screens/safetounplug_screen.png" \
     --output "$BUILD_DIR/shutdown_frames.h"
 "$CC" -std=c11 -O2 -Wall -Wextra -Werror -I"$BUILD_DIR" \
     "$ROOT/src/native/shutdown/display_shutdown.c" \

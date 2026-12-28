@@ -79,7 +79,7 @@ The Power button **does not directly disconnect electrical power**. A long press
 
 ### Shutdown screens
 
-The OLED can show "Wird heruntergefahren…", "Wird neu gestartet…" and "Bitte warten" while the system shuts down or restarts, and optionally an experimental "Kann jetzt ausgeschaltet werden" screen at the very end. These are separate features and are not needed for the Power button itself.
+The OLED can show "Wird heruntergefahren…" and "Wird neu gestartet…" while the system shuts down or restarts, and "Kann jetzt ausgeschaltet werden" at the very end of a power-off. These are separate features and are not needed for the Power button itself.
 
 See [Shutdown and restart screens](SHUTDOWN_SCREENS.md) for their requirements, installation, and behaviour.
 

@@ -21,7 +21,7 @@ from sonoscdplayer.ui import system_screens as system_screen  # noqa: E402
 from sonoscdplayer.ui.system_screens import (  # noqa: E402,F401  (re-exported for tests)
     ICON_BOTTOM, TEXT_FONT, TEXT_MARGIN, layout_text)
 
-FRAME_NAMES = ('wait', 'transition', 'reboot', 'final')
+FRAME_NAMES = ('wait', 'transition', 'reboot', 'final', 'safe')
 
 
 def _pack(image: Image.Image) -> bytes:
@@ -63,12 +63,17 @@ def c_identifier(language: str) -> str:
     return re.sub(r'[^A-Za-z0-9]', '_', language)
 
 
-def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Path, backend: str, language: str | None = None, display_config=None) -> None:
+def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Path,
+             backend: str, language: str | None = None, display_config=None, *,
+             safe_to_unplug: Path | None = None) -> None:
     """Write frames for every installed locale file plus a language table.
 
     The C programs pick the set at runtime from the UI state file and fall
     back to the default language (ui.toml, or --language). A new language is
     picked up just by adding its locale file; nothing else lists languages.
+
+    ``safe_to_unplug`` is the artwork of the last power-off frame ("safe to
+    unplug now"); without it the bundled safetounplug_screen.png is used.
     """
     from sonoscdplayer.hardware.displays.pins import DisplayPins
     from sonoscdplayer.hardware.displays.runtime import backend_for
@@ -87,7 +92,11 @@ def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Pa
     default = language if language is not None else configured_language()
     if default not in languages:
         raise ValueError('default language has no locale file: ' + default)
-    sources = {'wait': wait, 'final': final, 'reboot': reboot, 'transition': transition}
+    if safe_to_unplug is None:
+        safe_to_unplug = (ROOT / 'src/sonoscdplayer/assets/screens'
+                          / system_screen.SCREENS['safe'][0])
+    sources = {'wait': wait, 'final': final, 'reboot': reboot, 'transition': transition,
+               'safe': safe_to_unplug}
     identifiers = {}
     for lang in languages:
         ident = c_identifier(lang)
@@ -126,13 +135,14 @@ def generate(wait: Path, final: Path, reboot: Path, transition: Path, output: Pa
             emit(f'shutdown_frame_{name}_{identifiers[lang]}', frame_bytes)
     lines += ['struct shutdown_frame_set {',
               '    const char *language;',
-              '    const uint8_t *wait, *final, *reboot, *transition;',
+              '    const uint8_t *wait, *final, *reboot, *transition, *safe;',
               '};',
               'static const struct shutdown_frame_set shutdown_frame_sets[] = {']
     for lang in languages:
         ident = identifiers[lang]
         lines.append(f'    {{"{lang}", shutdown_frame_wait_{ident}, shutdown_frame_final_{ident}, '
-                     f'shutdown_frame_reboot_{ident}, shutdown_frame_transition_{ident}}},')
+                     f'shutdown_frame_reboot_{ident}, shutdown_frame_transition_{ident}, '
+                     f'shutdown_frame_safe_{ident}}},')
     lines += ['};',
               f'#define SHUTDOWN_FRAME_SET_COUNT {len(languages)}u',
               '#endif']
@@ -148,6 +158,8 @@ def main():
     parser.add_argument('--final', type=Path, required=True)
     parser.add_argument('--reboot', type=Path, required=True)
     parser.add_argument('--transition', type=Path, required=True)
+    parser.add_argument('--safe', type=Path, default=None,
+                        help='artwork of the last power-off frame ("safe to unplug now")')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--language', default=None,
                         help='fallback language when no language was chosen in the menu '
@@ -158,7 +170,8 @@ def main():
     backend = config.controller if config else (args.backend or 'ssd1327')
     if config and args.backend and args.backend != config.controller:
         parser.error('--backend conflicts with --display-config')
-    generate(args.wait, args.final, args.reboot, args.transition, args.output, backend, args.language, display_config=config)
+    generate(args.wait, args.final, args.reboot, args.transition, args.output, backend,
+             args.language, display_config=config, safe_to_unplug=args.safe)
 
 
 if __name__ == '__main__':

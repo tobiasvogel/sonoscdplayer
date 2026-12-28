@@ -232,7 +232,7 @@ class ShutdownProgramTests(unittest.TestCase):
         toml = '[display]\ncontroller = "gc9a01"\nbacklight_pin = 9\ndc_pin = 22\nrst_pin = 27\n'
         for script, expected in (
                 ('build_shutdown_renderer.sh', 'backend=gc9a01 240x240 format=rgb565 size=115200'),
-                ('build_final_shutdown_hook.sh', 'action=poweroff phase=final')):
+                ('build_final_shutdown_hook.sh', 'action=poweroff phase=safe')):
             with tempfile.TemporaryDirectory() as folder:
                 config = Path(folder) / 'player.toml'
                 config.write_text(toml, encoding='utf-8')

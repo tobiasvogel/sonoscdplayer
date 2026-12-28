@@ -77,7 +77,7 @@ class ShutdownProgramTests(unittest.TestCase):
                  'backend=st7735s 160x128 format=rgb565 size=40960')):
             with self.subTest(expected=expected):
                 self.assertIn(expected, self.build(toml, 'build_shutdown_renderer.sh'))
-                self.assertIn('action=poweroff phase=final',
+                self.assertIn('action=poweroff phase=safe',
                               self.build(toml, 'build_final_shutdown_hook.sh'))
 
 

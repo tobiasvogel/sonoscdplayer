@@ -255,7 +255,7 @@ class ShutdownHandoverSystemdTests(unittest.TestCase):
             hook.write_text(script.replace('/usr/local/libexec/sonoscdplayer-shutdown-display', str(binary)))
             for action in ('poweroff', 'reboot', 'halt', 'kexec', 'unknown'):
                 self.assertEqual(subprocess.run(['sh', str(hook), action], check=False).returncode, 0)
-            self.assertEqual(log.read_text().splitlines(), ['final', 'reboot'])
+            self.assertEqual(log.read_text().splitlines(), ['safe', 'reboot'])
 
     def test_systemd_unit_parser_accepts_shutdown_service(self):
         import shutil
@@ -299,7 +299,7 @@ class ShutdownHandoverSystemdTests(unittest.TestCase):
                 result = subprocess.run(['sh', str(hook), action],
                                         capture_output=True, text=True, timeout=3)
                 self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(log.read_text().splitlines(), ['final', 'reboot'])
+            self.assertEqual(log.read_text().splitlines(), ['safe', 'final', 'reboot'])
 
 
 class ShutdownSentinelTests(unittest.TestCase):

@@ -36,8 +36,14 @@ class FinalShutdownHookTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return self.calls.read_text(encoding="utf-8").splitlines() if self.calls.exists() else []
 
-    def test_poweroff_shows_final(self):
-        self.assertEqual(self.execute("poweroff"), ["final"])
+    def test_poweroff_shows_safe_to_unplug(self):
+        self.assertEqual(self.execute("poweroff"), ["safe"])
+
+    def test_poweroff_falls_back_to_final_for_an_older_display_program(self):
+        self.renderer.write_text(
+            "#!/bin/sh\nprintf '%s\\n' \"$1\" >> " + str(self.calls) + "\n"
+            "[ \"$1\" = safe ] && exit 2\nexit 0\n", encoding="utf-8")
+        self.assertEqual(self.execute("poweroff"), ["safe", "final"])
 
     def test_reboot_shows_reboot(self):
         self.assertEqual(self.execute("reboot"), ["reboot"])
@@ -71,19 +77,13 @@ class StaticFinalShutdownHookTests(unittest.TestCase):
     def test_reboot_uses_reboot_frame(self):
         self.assertIn("phase=reboot", self.invoke("reboot"))
 
-    def test_poweroff_always_preserves_fallback_final(self):
-        output = self.invoke("poweroff")
-        self.assertIn("phase=final", output)
+    def test_poweroff_shows_safe_to_unplug(self):
+        self.assertIn("phase=safe", self.invoke("poweroff"))
 
     def test_halt_and_kexec_never_draw_poweroff(self):
         for verb in ("halt", "kexec", "unknown"):
             with self.subTest(verb=verb):
                 self.assertIn("phase=none", self.invoke(verb))
-
-    def test_safe_to_unplug_is_never_approved(self):
-        for verb in ("poweroff", "reboot", "halt"):
-            with self.subTest(verb=verb):
-                self.assertIn("safe-approved=0", self.invoke(verb))
 
     def test_invalid_invocation_rejected(self):
         result = subprocess.run([str(BINARY), "poweroff", "--unknown"],

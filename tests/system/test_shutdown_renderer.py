@@ -49,7 +49,7 @@ class ShutdownRendererTests(unittest.TestCase):
         self.addCleanup(path.unlink, missing_ok=True)
 
     def test_dry_run_does_not_access_hardware(self):
-        for phase in ('transition', 'wait', 'final', 'reboot'):
+        for phase in ('transition', 'wait', 'final', 'safe', 'reboot'):
             with self.subTest(phase=phase):
                 proc = self.run_renderer(phase, '--dry-run')
                 self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -58,7 +58,7 @@ class ShutdownRendererTests(unittest.TestCase):
 
     def test_rejects_unknown_phase(self):
         self.assertEqual(self.run_renderer('not-a-phase', '--dry-run').returncode, 2)
-        self.assertEqual(self.run_renderer('safe', '--dry-run').returncode, 2)
+        self.assertEqual(self.run_renderer('diagnostic', '--dry-run').returncode, 2)
         self.assertEqual(self.run_renderer('wait', '--unknown').returncode, 2)
 
     def test_frame_sizes_and_metadata(self):
@@ -67,7 +67,7 @@ class ShutdownRendererTests(unittest.TestCase):
         from sonoscdplayer.ui.i18n import available_languages
         text = (self.build / 'shutdown_frames.h').read_text()
         for language in available_languages():
-            for phase in ('wait', 'final', 'reboot', 'transition'):
+            for phase in ('wait', 'final', 'reboot', 'transition', 'safe'):
                 self.assertIn(f'shutdown_frame_{phase}_{language}[8192]', text)
             self.assertIn(f'{{"{language}", shutdown_frame_wait_{language},', text)
         self.assertIn(f'SHUTDOWN_FRAME_SET_COUNT {len(available_languages())}u', text)
@@ -113,7 +113,7 @@ const display_backend_t shutdown_display_backend = {
         ], check=True)
         marker = self.build / 'display-switch'
         env = os.environ | {'SONOSCDPLAYER_DISPLAY_SWITCH_MARKER': str(marker)}
-        for phase in ('wait', 'final'):
+        for phase in ('wait', 'final', 'safe'):
             proc = subprocess.run([str(mock_exe), phase], capture_output=True, text=True, env=env)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertIn('mock frame bytes=8192', proc.stdout)
