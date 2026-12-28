@@ -30,6 +30,37 @@ class Selection:
         return self.members
 
 
+def test_full_disc_with_multibyte_text_fits_metadata_replies_only():
+    import io
+    import json
+    from unittest.mock import patch
+
+    import pytest
+    from sonoscdplayer.web.player_client import PlayerClient, PlayerUnavailable
+
+    ctrl = Controller()
+    ctrl.state.track_numbers = tuple(range(1, 100))
+    ctrl.metadata_snapshot['tracks'] = [
+        {'number': number, 'title': '曲' * 160, 'artist': '人' * 160}
+        for number in ctrl.state.track_numbers]
+    publisher = DashboardPublisher(ctrl, Selection([]))
+    try:
+        snapshot = publisher.read()
+    finally:
+        publisher.close()
+    encoded = (json.dumps(snapshot, ensure_ascii=False) + '\n').encode()
+    assert len(encoded) > 65536
+    client = PlayerClient('control.sock')
+    with patch('sonoscdplayer.system.player_socket.socket.socket') as create:
+        connection = create.return_value.__enter__.return_value
+        for command in ('dashboard', 'library', 'release-detail'):
+            connection.recv.side_effect = io.BytesIO(encoded).read
+            assert client.request({'command': command}) == snapshot
+        connection.recv.side_effect = io.BytesIO(encoded).read
+        with pytest.raises(PlayerUnavailable):
+            client.request({'command': 'status'})
+
+
 def test_tracks_without_cache_read_or_drive_probe():
     ctrl = Controller()
     assert dashboard_tracks(ctrl) == [

@@ -8,6 +8,9 @@ from sonoscdplayer.system.player_socket import PlayerReplyError, request_player
 
 
 MAX_REPLY = 65536
+# Up to 99 titles and artists of 160 UTF-8 characters each, plus a page
+# of library entries or release candidates. Keep short control replies small.
+MAX_METADATA_REPLY = 256 * 1024
 
 
 class PlayerUnavailable(RuntimeError):
@@ -28,9 +31,11 @@ class PlayerClient:
                                    separators=(',', ':')).encode('utf-8')
         if len(request_bytes) + 1 > 4096:
             raise ValueError('player request too large')
+        full_disc = payload.get('command') in ('dashboard', 'library', 'release-detail')
         try:
             return request_player(payload, timeout_seconds=timeout, socket_path=self.path,
-                                  connect_timeout_seconds=3, max_reply_bytes=MAX_REPLY)
+                                  connect_timeout_seconds=3,
+                                  max_reply_bytes=MAX_METADATA_REPLY if full_disc else MAX_REPLY)
         except PlayerReplyError as exc:
             raise PlayerUnavailable('incomplete or invalid player reply; outcome unknown') from exc
         except OSError as exc:

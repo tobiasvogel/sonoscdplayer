@@ -216,7 +216,10 @@ def export_archive(output_file, *, cache_path, cover_dir, clock=time.time):
     document = {'format': FORMAT, 'version': VERSION,
                 'created': int(clock()), 'entries': entries}
     with zipfile.ZipFile(output_file, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr('library.json', json.dumps(document, ensure_ascii=False, indent=1))
+        document_bytes = json.dumps(document, ensure_ascii=False, indent=1).encode('utf-8')
+        if len(document_bytes) > MAX_JSON_BYTES:
+            raise ValueError('library.json too large to import')
+        archive.writestr('library.json', document_bytes)
         written = 0
         for name in covers:
             try:
@@ -228,6 +231,9 @@ def export_archive(output_file, *, cache_path, cover_dir, clock=time.time):
                 archive.writestr(zipfile.ZipInfo('covers/' + name, time.gmtime(clock())[:6]),
                                  cover_bytes, compress_type=zipfile.ZIP_STORED)
                 written += 1
+    # Include ZIP headers and the central directory in the import limit.
+    if output_file.tell() > MAX_ARCHIVE_BYTES:
+        raise ValueError('library archive too large to import')
     return len(entries), written
 
 
@@ -458,7 +464,13 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         with open(args.output, 'xb') as output_file:
-            entries, covers = export_archive(output_file, cache_path=args.db, cover_dir=args.covers)
+            try:
+                entries, covers = export_archive(output_file, cache_path=args.db,
+                                                 cover_dir=args.covers)
+            except ValueError:
+                # Only this invocation's exclusively created file can be incomplete.
+                args.output.unlink(missing_ok=True)
+                raise
     except (OSError, ValueError) as exc:
         parser.exit(1, f'Library export: {exc}\n')
     print(f'Exported {entries} CDs and {covers} covers to {args.output}')

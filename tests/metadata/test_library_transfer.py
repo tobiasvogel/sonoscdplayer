@@ -258,6 +258,33 @@ def test_damaged_rows_are_left_out_of_the_export(tmp_path):
     read_archive(archive)
 
 
+@pytest.mark.parametrize('limit', ['MAX_JSON_BYTES', 'MAX_ARCHIVE_BYTES'])
+def test_export_refuses_files_above_the_import_limit(tmp_path, monkeypatch, limit):
+    from sonoscdplayer.metadata import library_transfer as transfer
+
+    path, covers = library(tmp_path)
+    data, _ = export(path, covers)
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        size = (archive.getinfo('library.json').file_size
+                if limit == 'MAX_JSON_BYTES' else len(data))
+    monkeypatch.setattr(transfer, limit, size)
+    assert export(path, covers)[1] == (3, 2)
+    monkeypatch.setattr(transfer, limit, size - 1)
+    with pytest.raises(ValueError, match='too large'):
+        export(path, covers)
+
+
+def test_oversized_cli_export_leaves_no_unusable_file(tmp_path, monkeypatch):
+    from sonoscdplayer.metadata import library_transfer as transfer
+
+    path, covers = library(tmp_path)
+    target = tmp_path / 'out.zip'
+    monkeypatch.setattr(transfer, 'MAX_ARCHIVE_BYTES', 1)
+    with pytest.raises(SystemExit):
+        transfer.main(['--output', str(target), '--db', str(path), '--covers', str(covers)])
+    assert not target.exists()
+
+
 def test_command_line_export_never_overwrites(tmp_path, capsys):
     from sonoscdplayer.metadata.library_transfer import main
     path, covers = library(tmp_path)
