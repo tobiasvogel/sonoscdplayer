@@ -215,6 +215,17 @@ def test_fan_block_and_boot_block_stay_put_on_repeated_updates():
     assert tool.update(after_boot_block_update, fan_line) == config_text
 
 
+@pytest.mark.parametrize('fan', [False, True])
+def test_nested_begin_cannot_consume_manual_config_lines(fan):
+    from tools import boot_config
+    module = tool if fan else boot_config
+    # A missing END followed by a second block must not swallow user settings.
+    damaged = (f'{module.BEGIN}\n[all]\narm_boost=1\n'
+               f'{module.BEGIN}\n[all]\n{module.END}\n')
+    with pytest.raises(module.ConflictError, match='not closed'):
+        module.update(damaged, LINE if fan else ['dtparam=spi=on'])
+
+
 def test_existing_fan_block_keeps_its_position_when_its_line_changes():
     old_text = ('dtparam=audio=on\n\n' + tool.BEGIN + '\n[all]\n'
                 'dtoverlay=gpio-fan,gpiopin=16,temp=55000,hyst=10000\n'

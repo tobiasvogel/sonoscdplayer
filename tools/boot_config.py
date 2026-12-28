@@ -92,6 +92,8 @@ def update(text, lines):
     for config_line in text.splitlines():
         stripped = config_line.strip()
         if stripped == BEGIN:
+            if inside:
+                raise ConflictError('managed block in config.txt is not closed before next BEGIN')
             inside = True
             if block_position is None:
                 block_position = len(kept)

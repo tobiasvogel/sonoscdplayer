@@ -19,6 +19,25 @@ def test_library_manage_payload_whitelist():
         library_manage_payload({'token': token, 'action': 'delete', 'changes': []})
 
 
+def test_unicode_edit_reaches_player_within_checked_byte_limit():
+    from io import BytesIO
+    from unittest.mock import Mock, patch
+
+    from sonoscdplayer.player.service import read_request
+    from sonoscdplayer.web.player_client import PlayerClient
+
+    payload = library_manage_payload({
+        'token': 'a' * 32, 'action': 'edit',
+        'changes': [{'field': 'track_title', 'track': number, 'value': '𝄞' * 100}
+                    for number in range(1, 5)]})
+    with patch('sonoscdplayer.system.player_socket.socket.socket') as create:
+        connection = create.return_value.__enter__.return_value
+        connection.recv.return_value = b'{"ok":true}\n'
+        assert PlayerClient('control.sock').request(payload) == {'ok': True}
+    wire = BytesIO(connection.sendall.call_args.args[0])
+    assert read_request(Mock(recv=wire.read)) == payload
+
+
 def test_library_manage_projection_public_fields_only():
     token = 'b' * 32
     original = {'ok': True, 'library': {

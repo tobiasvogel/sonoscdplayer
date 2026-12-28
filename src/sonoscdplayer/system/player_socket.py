@@ -33,7 +33,9 @@ def request_player(request, *, timeout_seconds, socket_path=PLAYER_CONTROL_SOCKE
         connection.settimeout(timeout_seconds if connect_timeout_seconds is None
                               else connect_timeout_seconds)
         connection.connect(str(socket_path))
-        connection.sendall(json.dumps(request, separators=(',', ':')).encode() + b'\n')
+        # Use the UTF-8 wire format that the web client measures before sending.
+        connection.sendall(json.dumps(request, ensure_ascii=False,
+                                      separators=(',', ':')).encode('utf-8') + b'\n')
         reply_deadline = time.monotonic() + timeout_seconds
         reply_bytes = bytearray()
         while b'\n' not in reply_bytes:
