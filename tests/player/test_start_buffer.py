@@ -260,6 +260,18 @@ class WantedTests(unittest.TestCase):
             with self.subTest(controller=controller, power=power):
                 self.assertIsNone(sb.wanted_buffer(controller, power, monitor, 20))
 
+    def test_no_background_read_after_unacknowledged_motor_stop(self):
+        from sonoscdplayer.drive.idle_policy import IdleDrivePolicy
+
+        policy = IdleDrivePolicy()
+        power = SimpleNamespace(idle_policy=policy)
+        self.assertEqual(policy.idle_action(301, is_playback_active=False,
+                                            is_disc_audio_reader_active=False), 'stop')
+        policy.stop_result(acknowledged=False)
+        self.assertIsNone(sb.wanted_buffer(self.controller(), power, None, 20))
+        policy.reset_after_eject(302)
+        self.assertIsNotNone(sb.wanted_buffer(self.controller(), power, None, 20))
+
     def test_commands_that_interrupt(self):
         for command in ('play', 'playpause', 'eject', 'stop', 'next', 'previous', 'select 4',
                         'reset', 'play-selected', ' PLAY '):

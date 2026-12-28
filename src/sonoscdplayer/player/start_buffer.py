@@ -226,7 +226,7 @@ def wanted_buffer(controller, power, disc_monitor, seconds):
         return None
     policy = getattr(power, 'idle_policy', None) if power is not None else None
     if policy is not None and (policy.spun_down or policy.wake_in_progress
-                               or policy.wake_fault_latched):
+                               or policy.wake_fault_latched or policy.stop_attempted):
         return None                             # never wake the drive for this
     try:
         length = toc.get_track(track).sectors

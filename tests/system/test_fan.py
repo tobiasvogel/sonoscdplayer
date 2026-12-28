@@ -129,6 +129,21 @@ def test_update_installation_sets_and_checks_the_pin(tmp_path, monkeypatch):
     assert not updater.set_fan(player, None, interface=interface, now=4)
 
 
+def test_fan_cannot_take_the_lcd_backlight_pin(tmp_path):
+    from sonoscdplayer.hardware.displays.pins import load_display_pins
+
+    player = tmp_path / 'player.toml'
+    text = PLAYER.replace('controller = "ssd1327"',
+                          'controller = "gc9a01"\nbacklight_pin = 23')
+    player.write_text(text, encoding='utf-8')
+    assert load_display_pins(player).backlight_pin == 23
+    interface = tmp_path / 'interface.toml'
+    interface.write_text(INTERFACE, encoding='utf-8')
+    with pytest.raises(ValueError, match='backlight_pin'):
+        updater.set_fan(player, 23, interface=interface, now=0)
+    assert player.read_text(encoding='utf-8') == text
+
+
 def test_update_installation_fan_option(tmp_path, monkeypatch, capsys):
     player = tmp_path / 'player.toml'
     player.write_text(PLAYER, encoding='utf-8')

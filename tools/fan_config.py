@@ -57,7 +57,7 @@ def pin_problems(player, interface):
     if fan.pin in I2C1:
         problems.append(f'BCM{fan.pin} belongs to I2C1 (light sensor)')
     display = player.get('display', {}) if isinstance(player.get('display', {}), dict) else {}
-    for key, default in (('dc_pin', 25), ('rst_pin', 24)):
+    for key, default in (('dc_pin', 25), ('rst_pin', 24), ('backlight_pin', -1)):
         if display.get(key, default) == fan.pin:
             problems.append(f'BCM{fan.pin} is the display {key}')
     pins, _ = _mapped_pins(player, interface)
