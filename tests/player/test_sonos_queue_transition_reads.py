@@ -1,4 +1,5 @@
 """Keep confirmed queue track state across incomplete Sonos observations."""
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -18,6 +19,10 @@ class QueuePlayer(FakePlayer):
     def add_to_queue(self, item):
         self.queue.append(item)
         return len(self.queue)
+
+    def get_queue(self, start, max_items):
+        return [SimpleNamespace(resources=[SimpleNamespace(uri=url)])
+                for url in self.queue[start:start + max_items]]
 
     def play_from_queue(self, index):
         self.queue_plays.append(index)

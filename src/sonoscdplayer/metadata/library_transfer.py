@@ -223,7 +223,8 @@ def export_archive(output_file, *, cache_path, cover_dir, clock=time.time):
                 cover_bytes = (cover_dir / name).read_bytes()
             except OSError:
                 continue
-            if 0 < len(cover_bytes) <= MAX_COVER_BYTES:
+            # Skip damaged covers that would invalidate the entire import.
+            if len(cover_bytes) <= MAX_COVER_BYTES and cover_bytes.startswith(b'\xff\xd8\xff'):
                 archive.writestr(zipfile.ZipInfo('covers/' + name, time.gmtime(clock())[:6]),
                                  cover_bytes, compress_type=zipfile.ZIP_STORED)
                 written += 1

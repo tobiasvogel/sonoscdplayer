@@ -866,8 +866,13 @@ class Controller:
             elif position != first + index:
                 raise RuntimeError('queue changed while adding the disc')
             self._queue_block['urls'].append(url)
-        measure_network('queue_play', lambda: play_queue_position(
-            player, first + tracks.index(self.state.selected_track)))
+        # Another controller may have replaced the selected entry while
+        # later tracks were added. Check it as we do for NEXT and PREVIOUS.
+        selected = tracks.index(self.state.selected_track)
+        position = first + selected
+        if not queue_item_is_ours(player, position, urls[selected], propagate_read_errors=True):
+            raise RuntimeError('queue destination changed; refusing playback')
+        measure_network('queue_play', lambda: play_queue_position(player, position))
 
     def _block_track(self, uri):
         """Track number of ``uri`` if it is one of our block's URLs, else None."""

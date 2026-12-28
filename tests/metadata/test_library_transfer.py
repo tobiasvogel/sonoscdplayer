@@ -148,6 +148,18 @@ def test_invalid_documents_change_nothing(tmp_path, change):
     assert DiscCache(db).get(B).local.album == 'Keep me'
 
 
+def test_damaged_cover_does_not_prevent_restoring_the_library(tmp_path):
+    path, covers = library(tmp_path)
+    (covers / _manual_name(A)).write_bytes(b'broken')
+    data, counts = export(path, covers)
+    archive = tmp_path / 'library.zip'
+    archive.write_bytes(data)
+    entries, restored = read_archive(archive)
+    assert counts == (3, 1)
+    assert len(entries) == 3
+    assert restored == {_auto_name(RELEASE): JPEG + b'auto'}
+
+
 def test_unexpected_or_non_jpeg_files_are_rejected(tmp_path):
     document = valid_document(tmp_path)
     for files in ([('covers/../../evil.jpg', JPEG)], [('covers/' + 'a' * 64 + '.jpg', JPEG)],

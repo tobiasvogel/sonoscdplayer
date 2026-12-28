@@ -121,6 +121,34 @@ class QueueTests(unittest.TestCase):
         self.assertIn('<dc:title>Two</dc:title>', self.p.didls[1])
         self.assertEqual(self.p.direct, [])
 
+    def test_start_refuses_a_replaced_destination_and_keeps_the_replacement(self):
+        self.make(QueuePlayer())
+        self.c.state = self.c.state.select(2)
+        append = self.p.add_to_queue
+
+        def replace_during_enqueue(didl):
+            position = append(didl)
+            if position == 4:
+                self.p.queue[2] = entry('x-file:replacement')
+            return position
+
+        self.p.add_to_queue = replace_during_enqueue
+        with self.assertRaisesRegex(RuntimeError, 'queue destination changed'):
+            self.c.play()
+        self.assertEqual(self.p.plays, [])
+        self.assertEqual(self.p.uris(), [FOREIGN, 'x-file:replacement'])
+        self.assertIsNone(self.c.owned_url)
+        self.assertFalse(self.s.alive())
+
+    def test_start_refuses_an_unreadable_destination(self):
+        self.make(QueuePlayer())
+        with patch.object(self.p, 'get_queue', side_effect=TimeoutError('offline')):
+            with self.assertRaises(TimeoutError):
+                self.c.play()
+        self.assertEqual(self.p.plays, [])
+        self.assertEqual(self.p.stops, 0)
+        self.assertFalse(self.s.alive())
+
     def test_without_metadata_titles_are_track_numbers(self):
         self.make(QueuePlayer(), metadata=None)
         self.playing()
