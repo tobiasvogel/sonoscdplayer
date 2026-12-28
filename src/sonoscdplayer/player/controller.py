@@ -183,6 +183,10 @@ STARTUP_LIMIT_SECONDS = 30
 # A short Sonos read outage must not immediately cut off a healthy local stream.
 # Beyond this limit we release local resources, without sending a Sonos STOP.
 SONOS_READ_GRACE_SECONDS = 10.0
+# After NEXT/PREVIOUS on the device moved within our queue block, Sonos can
+# still report the previous track for a moment. Until Sonos reports the new
+# track, or for at most this long, the player does not follow it back.
+OWN_TRACK_CHANGE_SETTLE_SECONDS = 15.0
 
 
 class Controller:
@@ -205,6 +209,9 @@ class Controller:
         self.owned_url = None
         self.player = None
         self.last_transport = 'UNKNOWN'
+        # Monotonic deadline while a device track change within the queue
+        # block settles; see OWN_TRACK_CHANGE_SETTLE_SECONDS.
+        self._own_track_change_settles_until = None
         self.seen_playing = False
         self.start_monotonic = None
         self._sonos_read_failure_since = None
@@ -886,13 +893,26 @@ class Controller:
         if expected is not None:
             require_our_stream(player, self.uid, uri, expected,
                                frozenset(self._joined))
-        if track is None or uri == self.owned_url:
+        if uri == self.owned_url:
+            self._own_track_change_settles_until = None     # Sonos is where we are
+            return
+        if track is None or self._is_own_track_change_settling():
             return
         self.owned_url = uri
         self.state = self.state.followed(track)
         self._display_progress = None
         self._display_progress_poll_at = None
         print(f'[player] Sonos is on track {track}; following', flush=True)
+
+    def _is_own_track_change_settling(self):
+        """True while a device NEXT/PREVIOUS within the block has not reached Sonos."""
+        deadline = self._own_track_change_settles_until
+        if deadline is None:
+            return False
+        if time.monotonic() < deadline:
+            return True
+        self._own_track_change_settles_until = None
+        return False
 
     def _block_intact(self, player):
         block = self._queue_block
@@ -1086,6 +1106,7 @@ class Controller:
         self.uid, self.host = candidate, host
         self._group_members = wanted
         self.player, self.owned_url = player, url
+        self._own_track_change_settles_until = None
         self.seen_playing = False
         self.last_transport = 'TRANSITIONING'
         self.start_monotonic = time.monotonic()
@@ -1404,6 +1425,8 @@ class Controller:
             raise RuntimeError('queue destination changed; refusing track switch')
         measure_network('queue_play', lambda: play_queue_position(player, position))
         self.owned_url = block['urls'][index]
+        self._own_track_change_settles_until = (time.monotonic()
+                                                + OWN_TRACK_CHANGE_SETTLE_SECONDS)
         self.state = self.state.followed(track)
         if self.state.mode == Mode.PAUSED:
             self.state = self.state.resumed()   # play_queue_position starts playback

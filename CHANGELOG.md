@@ -6,6 +6,11 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- NEXT and PREVIOUS on the device during playback are no longer undone for a
+  moment: right after the jump Sonos may still report the previous track,
+  and the player followed it back, so the display jumped back and a NEXT
+  pressed then only reached the same track again. The player now waits up
+  to 15 s for Sonos to report the new track before it follows Sonos again.
 - Development: the code reference is published on GitHub Pages
   (<https://tobiasvogel.github.io/sonoscdplayer/>) and rebuilt from `main` after every push
   whose tests pass.

@@ -159,6 +159,49 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(self.p.stops, 0)
         self.assertEqual(len(self.p.didls), 3)              # nothing re-added
 
+    def test_device_next_is_not_undone_while_sonos_still_reports_the_old_track(self):
+        # Right after the seek Sonos may still name the previous track for a
+        # moment; following it would turn the display (and the next NEXT) back.
+        self.make(QueuePlayer())
+        self.playing()
+        session = self.s.options['session_id']
+        self.c.change('next')
+        self.p.uri, self.p.transport = URL.format(session, 1), 'TRANSITIONING'
+        self.c.refresh()
+        self.assertEqual(self.c.state.selected_track, 2)
+        self.assertEqual(self.c.owned_url, URL.format(session, 2))
+        self.p.uri, self.p.transport = URL.format(session, 2), 'PLAYING'
+        self.c.refresh()
+        self.assertEqual(self.c.state.selected_track, 2)
+        self.c.change('next')                                # counts from track 2
+        self.assertEqual(self.c.state.selected_track, 3)
+
+    def test_app_skip_is_followed_as_soon_as_sonos_reached_the_device_jump(self):
+        self.make(QueuePlayer())
+        self.playing()
+        session = self.s.options['session_id']
+        self.c.change('next')
+        self.p.transport = 'PLAYING'
+        self.c.refresh()                                     # Sonos is on track 2
+        self.p.uri = URL.format(session, 3)                  # app: jump to track 3
+        self.c.refresh()
+        self.assertEqual(self.c.state.selected_track, 3)
+
+    def test_sonos_is_followed_again_once_the_device_jump_had_its_time(self):
+        self.make(QueuePlayer())
+        self.playing()
+        session = self.s.options['session_id']
+        now = [1000.0]
+        with patch('sonoscdplayer.player.controller.time.monotonic', lambda: now[0]):
+            self.c.change('next')
+            self.p.uri, self.p.transport = URL.format(session, 1), 'PLAYING'
+            self.c.refresh()
+            self.assertEqual(self.c.state.selected_track, 2)
+            now[0] += 16
+            self.c.refresh()
+        self.assertEqual(self.c.state.selected_track, 1)
+        self.assertEqual(self.c.owned_url, URL.format(session, 1))
+
     def test_end_of_last_track_with_wrap_is_a_natural_end(self):
         self.make(QueuePlayer())
         self.playing()
