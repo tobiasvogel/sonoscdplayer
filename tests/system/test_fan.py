@@ -186,3 +186,23 @@ def test_hardware_review_writes_missing_temperatures():
                           out=lambda _: None)
     fan = tomllib.loads(player)['fan']
     assert (fan['on_celsius'], fan['off_celsius']) == (55, 45)
+
+
+def test_fan_block_and_boot_block_stay_put_on_repeated_updates():
+    """update.sh runs boot_config.py and then fan_config.py on every update;
+    neither may move its existing block, or both rewrite config.txt each time."""
+    from tools import boot_config
+    fan_line = 'dtoverlay=gpio-fan,gpiopin=16,temp=55000,hyst=10000'
+    config_text = 'dtparam=audio=on\n'
+    config_text = tool.update(boot_config.update(config_text, ['dtparam=spi=on']), fan_line)
+    after_boot_block_update = boot_config.update(config_text, ['dtparam=spi=on'])
+    assert after_boot_block_update == config_text
+    assert tool.update(after_boot_block_update, fan_line) == config_text
+
+
+def test_existing_fan_block_keeps_its_position_when_its_line_changes():
+    old_text = ('dtparam=audio=on\n\n' + tool.BEGIN + '\n[all]\n'
+                'dtoverlay=gpio-fan,gpiopin=16,temp=55000,hyst=10000\n'
+                + tool.END + '\n\n[pi4]\narm_boost=1\n')
+    new_text = tool.update(old_text, 'dtoverlay=gpio-fan,gpiopin=17,temp=55000,hyst=10000')
+    assert new_text == old_text.replace('gpiopin=16', 'gpiopin=17')

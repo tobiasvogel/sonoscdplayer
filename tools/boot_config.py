@@ -8,7 +8,10 @@ The firmware sets these pins before Linux starts, from player.toml:
   ``dtoverlay=spi0-1cs,no_miso`` when the display backlight uses BCM9 (SPI
   MISO, which the display never reads).
 
-The lines live in one marked block at the end of config.txt (under ``[all]``).
+The lines live in one marked block (under ``[all]``), added at the end of
+config.txt. An existing block keeps its position, so this block and the fan
+block of tools/fan_config.py do not swap places (and rewrite config.txt) on
+every update.
 Identical lines found elsewhere are moved into the block; a different setting
 for one of these pins (or another splash_screen) is reported and nothing is
 changed, so a manual setup is never silently overridden.
@@ -85,10 +88,13 @@ def update(text, lines):
         if match:
             ours |= _pins(match.group(1))
     kept, conflicts, inside = [], [], False
+    block_position = None
     for config_line in text.splitlines():
         stripped = config_line.strip()
         if stripped == BEGIN:
             inside = True
+            if block_position is None:
+                block_position = len(kept)
             continue
         if stripped == END:
             inside = False
@@ -109,10 +115,17 @@ def update(text, lines):
         raise ConflictError('managed block in config.txt is not closed (missing END line)')
     if conflicts:
         raise ConflictError('config.txt sets these differently: ' + '; '.join(conflicts))
+    block = [BEGIN, '[all]', *lines, END]
+    if block_position is not None:
+        # An existing block keeps its position (see the module docstring).
+        lines_before_block = kept[:block_position]
+        lines_after_block = kept[block_position:]
+        while lines_after_block and not lines_after_block[-1].strip():
+            lines_after_block.pop()
+        return '\n'.join(lines_before_block + block + lines_after_block) + '\n'
     while kept and not kept[-1].strip():
         kept.pop()
-    block = ['', BEGIN, '[all]', *lines, END]
-    return '\n'.join(kept + block) + '\n'
+    return '\n'.join(kept + [''] + block) + '\n'
 
 
 def main(argv=None):

@@ -6,6 +6,13 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Update: config.txt is no longer rewritten on every run (message
+  "config.txt: case fan line updated" without a fan change). The boot block
+  and the fan block both moved themselves to the end of config.txt and so
+  swapped places each time; an existing block now keeps its position.
+- About page and network status on the 128x128 OLED: values wider than the
+  display (e.g. a long drive name) now scroll as a marquee instead of being
+  cut off, as on the other displays.
 - NEXT and PREVIOUS on the device during playback are no longer undone for a
   moment: right after the jump Sonos may still report the previous track,
   and the player followed it back, so the display jumped back and a NEXT

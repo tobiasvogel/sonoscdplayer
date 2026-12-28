@@ -32,16 +32,21 @@ class NavigationRenderer(Renderer):
                                 footer=translate("footer.select"))
 
     def status_pixels(self, heading, fields, *, status, footer, gray=True):
-        """Read-only label/value page from translated texts."""
+        """Read-only label/value page from translated texts.
+
+        Labels and values wider than the page run as a marquee (shared
+        marquee clock) instead of being cut off, e.g. a long drive name on
+        the About page.
+        """
         theme = self.theme
         image = Image.new("RGB", (128, 128), theme.background)
         self.shell(image, heading)
         for index, (label, value) in enumerate(fields):
             y = 23 + index * 25
             self.text(image, (6, y), label, fill=theme.secondary, size=9,
-                      width=116, height=11)
+                      width=116, height=11, scroll=True)
             self.text(image, (9, y + 11), value, fill=theme.primary, size=10,
-                      bold=True, width=113, height=13)
+                      bold=True, width=113, height=13, scroll=True)
         self.bottom(image, status=status, footer=footer)
         return ssd1327_gray(image) if gray else image
 

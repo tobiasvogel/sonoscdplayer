@@ -70,10 +70,13 @@ def pin_problems(player, interface):
 def update(text, line):
     """config.txt text with the fan block holding ``line`` (none: no block)."""
     kept, conflicts, inside, found = [], [], False, False
+    block_position = None
     for config_line in text.splitlines():
         stripped = config_line.strip()
         if stripped == BEGIN:
             inside = found = True
+            if block_position is None:
+                block_position = len(kept)
             continue
         if stripped == END:
             inside = False
@@ -96,9 +99,26 @@ def update(text, line):
         while kept and not kept[-1].strip():
             kept.pop()
         return '\n'.join(kept) + '\n' if kept else ''
+    block = [BEGIN, '[all]', line, END]
+    return with_block_in_place(kept, block, block_position)
+
+
+def with_block_in_place(kept, block, block_position):
+    """config.txt text with ``block`` where the old block was, else at the end.
+
+    An existing block keeps its position. Moving it to the end on every run
+    would swap it with the boot block of tools/boot_config.py, which also
+    lives at the end, so each update would rewrite config.txt.
+    """
+    if block_position is not None:
+        lines_before_block = kept[:block_position]
+        lines_after_block = kept[block_position:]
+        while lines_after_block and not lines_after_block[-1].strip():
+            lines_after_block.pop()
+        return '\n'.join(lines_before_block + block + lines_after_block) + '\n'
     while kept and not kept[-1].strip():
         kept.pop()
-    return '\n'.join(kept + ['', BEGIN, '[all]', line, END]) + '\n'
+    return '\n'.join(kept + [''] + block) + '\n'
 
 
 def default_config_txt():
