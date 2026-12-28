@@ -125,6 +125,8 @@ const models = new Map([
     ['PRINTED===Side Panel (Left)', '/models/Side-Panel_Left.glb'],
     ['PRINTED===Side Panel (Right)', '/models/Side-Panel_Right.glb'],
     ['PRINTED===(Slim) Optical Drive Bracket', '/models/Slim-Optical-Drive-Bracket.glb'],
+    ['PRINTED===Controller Board Bracket', '/models/Button-Controller-Bracket.glb'],
+    ['PRINTED===Push Buttons', '/models/Push-Buttons.glb'],
     ['ELECTRONICS===Controller Board', '/models/Controller-Board.glb'],
     ['ELECTRONICS===USB-Hub', '/models/USB-Hub.glb'],
     ['ELECTRONICS===Raspberry Pi 4', '/models/Raspberry_Pi.glb'],
