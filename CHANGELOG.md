@@ -6,349 +6,200 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
-- Power-off: "Kann jetzt ausgeschaltet werden" now stays on the display until
-  the power is unplugged. On the reference device (kernel 6.18) the kernel's
-  power-off reset the display at once. On power-off the system now stops at the last shutdown
-  stage instead (everything written, nothing mounted writable) and waits for
-  the power to be unplugged; a restart is unchanged. New:
-  `sonoscdplayer-power-off-hold.service` and `/run/initramfs/shutdown`,
-  installed with the shutdown screens by `tools/install_screens.sh` (and so
-  by the update). See docs/SHUTDOWN_SCREENS.md.
-- Power-off: the last screen is "Kann jetzt ausgeschaltet werden" / "Safe to
-  unplug now" again (instead of "Bitte warten"), drawn by the late-shutdown
-  hook immediately before the power-off, when the file systems are already
-  unmounted or read-only. It went missing with the removal of the
-  experimental exitrd. The update rebuilds the shutdown programs.
-- Update: config.txt is no longer rewritten on every run (message
-  "config.txt: case fan line updated" without a fan change). The boot block
-  and the fan block both moved themselves to the end of config.txt and so
-  swapped places each time; an existing block now keeps its position.
-- About page and network status on the 128x128 OLED: values wider than the
-  display (e.g. a long drive name) now scroll as a marquee instead of being
-  cut off, as on the other displays.
-- NEXT and PREVIOUS on the device during playback are no longer undone for a
-  moment: right after the jump Sonos may still report the previous track,
-  and the player followed it back, so the display jumped back and a NEXT
-  pressed then only reached the same track again. The player now waits up
-  to 15 s for Sonos to report the new track before it follows Sonos again.
-- Development: the code reference is published on GitHub Pages
-  (<https://tobiasvogel.github.io/sonoscdplayer/>) and rebuilt from `main` after every push
-  whose tests pass.
-- Development: the code reference is complete again (100 docstrings added,
-  mostly in the library, GnuDB and display code written since 0.9). A test
-  now reports a public class, function or method without a docstring, and
-  GitHub builds the reference with pdoc on every push.
-- Code audit (helper scripts for the case): the SolidCraft scripts in
-  3d-model/ speak English like the rest of the project (arguments are now
-  "folder" and "file"; their position is unchanged). The print preview
-  renderer names its values by content and reports a 3MF file without a
-  model element clearly.
-- Code audit (tools): clearer names from the project glossary; no change
-  in behaviour. tools/config_swap.py keeps its own small socket client
-  because it also runs without the installed program.
-- Code audit (web package): clearer names from the project glossary.
-  The web server talks to the player through the shared socket client
-  (one overall time limit per reply) and removes speaker IDs, addresses
-  and home paths from a refused command with the shared function. Its
-  default state directory comes from the same place as for the other
-  services.
-- EJECT no longer wakes a sleeping drive first: the tray opens at once,
-  without the drive spinning up and without the "drive is starting"
-  notice. Every other key still wakes the drive as before. After such an
-  eject the drive's idle timer starts anew, so the next CD is detected
-  normally.
-- The log now shows when the drive is stopped after the idle time
-  ("[drive] idle: drive motor stopped"), and why if that fails.
-- Code audit (ui package): clearer names from the project glossary
-  (e.g. the display model's "screen" instead of "view", "translate"
-  instead of "tr"). The display's requests to the player (status,
-  standby, speaker selection, disc reset) use the shared socket client,
-  with one overall time limit per reply. A refused speaker selection in
-  the log now also hides network addresses and home paths, not only
-  speaker IDs.
-- Code audit (hardware package): clearer names from the project glossary.
-  The button service no longer has the old command path with a speaker ID
-  file (the --uid-file option is gone; it had only stopped with an error
-  for a while). The light sensor service logs in English like the other
-  services. Display, LED and button requests to the player use one shared
-  socket client.
-- Code audit (player package): clearer names from the project glossary,
-  metadata requests of the control socket handled one function each, an
-  unused drive fallback removed. A refused PLAY shown on the display now
-  also hides network addresses and home paths, not only speaker IDs.
-- Code audit (audio package): clearer names from the project glossary.
-  The track server no longer keeps every finished read of a track until
-  playback ends, only those still running. The help text of
-  --initial-prebuffer-ms is now in English like the others.
-- Code audit (drive package): clearer names from the project glossary;
-  no change in behaviour.
-- Code audit (metadata package): clearer names from the project glossary.
-  MusicBrainz, GnuDB and the Cover Art Archive now get the real program
-  version (from VERSION) instead of an outdated "0.1" or "0.9". When a
-  metadata change has to wait for another one, the browser now names the
-  write that is still pending.
-- Code audit (network_setup package): clearer names from the project
-  glossary (e.g. NetworkManagerCommands). If NetworkManager cannot rename
-  a newly working WLAN profile to its final name, the player now keeps and
-  reports the profile under its temporary name and writes a warning to the
-  log, instead of silently assuming the rename worked.
-- Code audit (sonos package): clearer names from the project glossary
-  (e.g. SelectedPlaybackTarget, PlaybackTargetStore); the "speaker not
-  found" error no longer contains the speaker's UID. No other change in
-  behaviour.
-- Code audit (system package): clearer names from the project glossary,
-  one shared function that removes speaker IDs, household IDs, addresses
-  and home paths (system/private_details.py), named pin defaults on the
-  About page with a test that keeps them equal to the hardware defaults.
-  Only visible difference: in a player error on the About page a home path
-  now ends at a colon or quote, as in the log download.
-- The player now also notices a drive that appears after it started
-  without one (USB drive detected late at boot, plugged in later, or gone
-  for a moment during a power dip right at the start). Before, it showed
-  "no drive" until the player service was restarted. Only a single drive
-  with a USB serial number is adopted, after it was seen on two polls in a
-  row; from then on later disconnects and reconnects are handled like
-  before.
-- scripts/update.sh first checks whether it has to download packages and,
-  if so, whether the package sources and pypi.org can be reached. Without
-  internet it now stops with a clear message before anything is changed;
-  before, it failed in apt-get or pip, with a release ZIP only after the
-  program had already been replaced.
-- Display service: an unexpected error while drawing a frame or in a menu
-  action is logged (with its traceback the first time, then once a minute)
-  and costs only that frame. Before, it ended the service; after five such
-  restarts within a minute systemd gave up and the display froze with the
-  menu dead. A failing display write still restarts the service.
-- WLAN setup: an unexpected error in a setup step (for example the setup
-  page cannot open its port) now ends the setup with "could not start the
-  hotspot" and switches the hotspot off. Before, the setup could stay in
-  "preparing", "scanning" or "connecting" with the hotspot running, and a
-  new start was ignored until the player restarted.
-- EJECT also takes out a disc that cannot be read or is still loading,
-  for example a DVD or a data CD put in by mistake. Before, only a
-  readable audio CD came out with the player's button. The safety checks
-  stay: the player must be idle, the drive the verified one, and the tray
-  must report open afterwards.
-- A disc whose table of contents cannot be read (a DVD, a data CD, a badly
-  scratched CD) is no longer read every three seconds. The player tries
-  again after 10 s, 30 s and 2 min, then waits until the tray is opened or
-  STOP is pressed. Before, the drive never rested and every attempt held
-  up buttons and the web client for up to 30 s.
-- Volume buttons while stopped: after a speaker got a new IP address (for
-  example after a router restart) the buttons kept failing until the
-  player restarted or the selection changed. A failure now makes the next
-  press look for the speakers again.
-- About page: a value of an unexpected type in player.toml or in the
-  player's reply (for example a display controller that is not text) now
-  shows as unknown in its own row instead of failing the whole page.
-- About page and "Download log": a byte in the journal or in a command's
-  output that is not UTF-8 no longer makes the page or the download fail;
-  it shows as a replacement character.
-- All services and tools look for the player's control socket at
-  /run/sonoscdplayer/control.sock by default (one constant in
-  system/config_paths.py). Four programs still defaulted to an old path
-  under /tmp, so `python3 -m sonoscdplayer.player.remote status` did not
-  find the player without --socket.
-- The git commit shows again in the log, the player status and the About
-  page when the installation belongs to root and the services run as
-  another user (git refused such a checkout as "dubious ownership"; only
-  the version number was shown).
-- Development: static checks with ruff (`ruff.toml`: errors and likely
-  bugs) and a coverage report run in CI. Unused imports and variables,
-  two tests that accepted any exception and a needlessly indirect call
-  cleaned up; no change in behaviour.
-- Slow reading reacts in time: the reader steps down after 2 s without
-  data or 5 s of reading below real time (before: 15 s of reading time,
-  which on a nearly stalled drive took a minute and more, so Sonos still
-  ran dry). If reduced correction (`-Y`) is still too slow, the rest of
-  the track is read without correction (`-Z`).
-- A track that reads slower than playback (full error correction
-  re-reading damaged or dirty spots) is read on from the same position
-  with reduced error correction (`cdparanoia -Y`), so Sonos no longer runs
-  dry and stops after a minute or so. A click is possible at such spots.
-- When Sonos gives up on the last track well before its end and jumps back
-  to the start of its queue, the player no longer reports the disc as
-  played to its end: the track stays selected.
-- Settings, About, in the web client and the device menu: support details
-  (version and Git state, Raspberry Pi model, OS and kernel, temperature,
-  under-voltage, memory, SD card, clock, IP addresses, Wi-Fi signal,
-  MusicBrainz reachable, CD drive and USB ID, inserted CD, player state,
-  main settings and pins). The web client copies them as text and
-  downloads the last 500 log lines of the services (speaker IDs replaced).
-  No speaker names, Wi-Fi names or user names. See docs/LOGS.md.
-- Display switch (`configure.py --apply --display-switch`): no longer stops
-  with "unknown configuration change". The switch now compares with the
-  present `[display]` values including defaults, so settings missing from
-  an older player.toml (such as `backlight_pin`) can be set.
-- Case fan: turning it on (setup hardware review or `update.sh --fan PIN`)
-  also writes `on_celsius` and `off_celsius` with their defaults (55 / 45)
-  if player.toml has no such lines, as in configurations from before the
-  fan existed. Values already set are kept.
-- CD-TEXT interrupted by PLAY is read later: once the player has been
-  stopped and idle for 5 s (never waking a sleeping drive), the player
-  reads it and looks the CD up again, so the CD-TEXT names replace the
-  ones found without it. EJECT still drops the read.
-- Character LCDs 16x2 and 20x4 (HD44780 on a PCF8574 I2C backpack) as the
-  player's display: `controller = "hd44780_16x2"` or `"hd44780_20x4"` with
-  `i2c_address` (usually 0x27 or 0x3F). Player status, menus, volume and
-  notices as text; umlauts and symbols from the LCD's own character memory;
-  shutdown texts; no boot splash. `[display] interface` now follows the
-  controller (`spi`, or `i2c` for the character LCDs). Preview with
-  `tools/character_display_preview.py`. See docs/HD44780.md.
-- Round 240x240 color display (Waveshare 1.28" LCD, SKU 19192, GC9A01) as
-  the player's display: `controller = "gc9a01"` with `backlight_pin`. Own
-  round layout following the design reference (cover, progress ring,
-  centered menus with a highlighted row, footer band, volume ring, drawn
-  notice symbols), dimmable backlight, shutdown screens laid out for the
-  circle; no firmware boot splash. Preview with
-  `tools/round_display_preview.py`. Driver setup still to be confirmed on
-  the module. See docs/GC9A01.md.
-- SH1107 and ST7735S: the volume overlay and the network status are shown
-  as their own screens; before, they appeared as the player status
-  ("CD --", "No disc").
-- Start and shutdown screens for SH1107 and ST7735S: shutdown programs
-  (src/native/shutdown/backends/sh1107.c, st7735s.c) and, for the SH1107,
-  the firmware boot splash. The SH1107 shows a smaller icon above the text
-  on 128x64; the ST7735S shows the 128x128 screen centered on 160x128. The
-  ST7735S has no firmware boot splash yet.
-- ST7735S backlight dimming: `contrast` and automatic brightness dim the
-  backlight. `[display] backlight_control` = `auto` (default: hardware PWM
-  on BCM12/13/18/19, otherwise software PWM), `software_pwm`,
-  `hardware_pwm` (kernel sysfs PWM; setup writes the pwm overlay) or
-  `switch` (on/off only). Usable for later LCD panels as well
-  (hardware/displays/backlight.py).
-- SH1107 (128x64 monochrome) and ST7735S (160x128 color) can be the player's
-  display: status, menus, notices and standby, drawn in landscape from the
-  same screens as on the 128x128 displays. Choose them in `[display]`
-  (`rotation` 90 or 270; ST7735S also `backlight_pin`, usually 9, for which
-  setup writes `dtoverlay=spi0-1cs,no_miso`). Where a display has no boot
-  splash or shutdown screens, setup leaves them out and disables shutdown
-  programs built for another display. See docs/DISPLAY_CONFIGURATION.md.
-- The system log (journal) is kept on the SD card by default, limited to
-  50 MiB, so messages from before a restart or crash can be read
-  (`journalctl -b -1`). `[service] persistent_log = false` keeps it in RAM
-  only as before; `persistent_log_max_mib` sets the limit. setup and
-  update.sh apply it. See docs/LOGS.md.
-- The player's EJECT button is optional (`eject = -1` in interface.toml):
-  when the drive's own eject button is within reach, that button can be the
-  speaker button instead (`speaker_select = <former EJECT pin>`). See
-  docs/ADDING_INPUTS.md.
-- Removed the e-paper reference profile; the evaluated module is not
-  suitable (docs/DISPLAYS.md).
-- PLAY starts a little sooner: the stream server takes over the table of
-  contents the player has just checked on the drive instead of reading it
-  a second time (`cdparanoia -Q`). The journal says "TOC from the player,
-  checked before PLAY".
-- Case fan: a fan on a GPIO pin (through a transistor) is switched by the
-  Raspberry Pi kernel by the CPU temperature (`gpio-fan` overlay), from boot
-  to power-off and independent of the services. `[fan]` in player.toml
-  (on at 55 °C, off below 45 °C by default); setup asks for the pin in the
-  hardware review, `update.sh --fan PIN|off` turns it on or off later.
-  `tools/fan_config.py` keeps the config.txt line in line with player.toml;
-  the pin is checked against all other pins. See docs/FAN.md.
-- Display themes: the colors of the display screens come from a theme file
-  (`[ui] theme` in ui.toml, also in `tools/configure.py`). Built in:
-  `default` (unchanged look), `blue` and `high-contrast`; own themes go to
-  /etc/sonoscdplayer/themes/<name>.toml and keep across updates. Missing
-  colors are taken from the default theme; a broken or unknown theme falls
-  back to it. `tools/theme_preview.py` draws every theme as one page with
-  the same layout and example data (colors, eight screens in color and as
-  grayscale; English by default) to compare themes. See docs/THEMES.md.
-- Display: crisp text (without antialiasing) no longer shows gaps inside
-  words such as "W iedergabe"; glyphs are placed on whole pixels.
-- German: "Titel" throughout instead of "Track" ("16 Titel", "Titel 5",
-  "Titelname", "Titelinterpret"), on the display and in the web client.
-- `tools/display_snapshot.py` saves what the display shows as a PNG
-  (the display service writes its last picture on SIGUSR1).
-- Display, stopped: a long track title wraps into the line below (where the
-  time would run during playback) instead of being cut off after one line;
-  two lines at most, then an ellipsis.
-- Start buffer: while idle the player reads the start of the selected track
-  into RAM (`[audio_startup] start_buffer`, `start_buffer_seconds = 20`), so
-  PLAY starts within about two seconds instead of ten or more. It fills after
-  a CD was read, after STOP and 2.5 s after a track change; every control
-  action interrupts it, and without a complete buffer PLAY starts as before.
-  Setup asks (recommended); off in existing installations until switched on
-  in `tools/configure.py`. See docs/START_BUFFER.md.
-- `tools/measure_drive_start.py` measures how long the drive needs from
-  standby to the first audio and how much audio a start buffer would have to
-  hold (see docs/DRIVE_CHECK.md). The player logs one `[play-timing]` line
-  per start: when the audio was ready, when Sonos was told to play and when
-  it played.
-- The playback time on the display counts on once per second instead of
-  jumping by two or three seconds: between two position reads of the speaker
-  (every two seconds) the display counts from the last read, at most three
-  seconds beyond it and never past the track length.
-- Standby: after `[standby] idle_minutes` (default 5) without a key press
-  while nothing plays, or with Standby in the POWER menu, the display is
-  switched off and the power LED glows at `[led_outputs] standby_brightness`
-  (network LED off). Any key, a CD, playback or an error wakes it; the first
-  turn or short press only wakes the display.
-- Port 80: the forwarding is loaded again when nftables.service is restarted
-  or reloaded (its /etc/nftables.conf flushes the whole ruleset), and
-  stopping no longer fails if the table is already gone.
-- `scripts/update.sh --add web` and `--add sensor` add the web client or the
-  light sensor service (with automatic brightness and I2C) to an existing
-  installation.
-- Display switch: the power-off after `configure.py --apply --display-switch`
-  shows "Display change" on the old display once (wait for the shutdown,
-  unplug, connect the new display) instead of the normal shutdown screen.
-- Cleanup: removed the experimental exitrd ("safe to unplug" screen after
-  unmounting) with its tools, unit and `[service] experimental_safe_screen`;
-  removed `tools/apply_display_config.py` (use `tools/install_screens.sh` and
-  a restart of the display service, or the display switch), the read-only
-  display reports (`tools/display_inventory.py`, `configure.py
-  --display-report/--display-preflight/--backlight-pin`) and unused
-  developer tools. Setup: `--yes` replaces `--confirm-apply` and
-  `--confirm-hardware`; `--venv` is gone (the venv is always
-  `/opt/sonoscdplayer/.venv`), and so is `install_runtime_services.py
-  --web-only`, which added the web client to a 0.9 installation.
-- PLAY removes queue entries that an earlier session of this player left in
-  the Sonos queue (for example after a network failure). The Sonos app does
-  not list these entries, so they could not be removed there. Only entries
-  with this player's own stream address are touched.
-- The tests run automatically on GitHub for every push and pull request
-  (Python 3.11 and 3.13).
-- The web client is also reachable on port 80: setup installs an nftables
-  rule that forwards port 80 to 8081 (not on the WLAN setup hotspot, whose
-  setup page keeps port 80) and announces the web client by zeroconf. Setup
-  offers to rename the Pi to `sonoscdplayer`, so the web client opens at
-  `http://sonoscdplayer.local/`. nftables and avahi-daemon are added to the
-  installed packages.
-- Setup asks first whether to install everything (suggested for a new
-  device); otherwise every component is asked separately, and every
-  suggestion is "yes". The choices are shown as one summary, followed by a
-  single yes/no confirmation instead of typing APPLY. The hardware review
-  shows display, LEDs, buttons, encoder and electrical settings in groups and
-  asks once whether the wiring is correct (yes, edit, cancel) instead of
-  asking for HARDWARE. Headings, questions and the summary are coloured in a
-  terminal (`--color always|never` overrides the detection).
-- Updates: `sudo bash <new software>/scripts/update.sh` replaces the program
-  in `/opt/sonoscdplayer` from an unpacked release ZIP and brings packages,
+## 0.10.0 – 2026-12-28
+
+Prepares 1.0. New displays (character LCDs, round 240×240, SH1107 and
+ST7735S), a start buffer for faster PLAY, a case fan, display themes and
+standby, the power-off screen that stays until the power is unplugged, an
+update script for installed devices, and a code audit of every package with
+the fixes it brought.
+
+### Upgrading from 0.9.0
+
+- Unpack the release ZIP on the device and run
+  `sudo bash SonosCDPlayer-v0.10.0-software/scripts/update.sh` while nothing
+  is playing (`--dry-run` shows the plan); see [docs/RELEASE.md](docs/RELEASE.md).
+  It keeps the system log on the SD card (`[service] persistent_log`),
+  updates the boot and shutdown screens and, with shutdown screens
+  installed, adds the new unit `sonoscdplayer-power-off-hold.service`.
+- The start buffer stays off in existing installations until it is switched
+  on in `tools/configure.py` (see [docs/START_BUFFER.md](docs/START_BUFFER.md)).
+- Removed options: `[service] experimental_safe_screen` (the exitrd is gone,
+  see *Removed*); setup `--confirm-apply`, `--confirm-hardware` (now `--yes`)
+  and `--venv`; `install_runtime_services.py --web-only`; the button service's
+  `--uid-file`.
+
+### New
+
+- **Power-off screen**: "Kann jetzt ausgeschaltet werden" / "Safe to unplug
+  now" is the last screen of a power-off again and stays until the power is
+  unplugged. On the reference device (kernel 6.18) the kernel's own
+  power-off reset the display at once, so on power-off the system now stops
+  at the last shutdown stage instead (everything written, nothing mounted
+  writable): `sonoscdplayer-power-off-hold.service` places a small program at
+  `/run/initramfs/shutdown`, which keeps the hardware watchdog fed until the
+  power is unplugged. A restart is unchanged. See
+  [docs/SHUTDOWN_SCREENS.md](docs/SHUTDOWN_SCREENS.md).
+- **Start buffer**: while idle the player reads the start of the selected
+  track into RAM (`[audio_startup] start_buffer`, `start_buffer_seconds = 20`),
+  so PLAY starts within about two seconds instead of ten or more. It fills
+  after a CD was read, after STOP and 2.5 s after a track change; every
+  control action interrupts it, and without a complete buffer PLAY starts as
+  before. `tools/measure_drive_start.py` measures how much a drive needs (see
+  [docs/DRIVE_CHECK.md](docs/DRIVE_CHECK.md)); the player logs one
+  `[play-timing]` line per start.
+- **Displays**:
+  - Character LCDs 16×2 and 20×4 (HD44780 on a PCF8574 I²C backpack):
+    `controller = "hd44780_16x2"` or `"hd44780_20x4"` with `i2c_address`;
+    status, menus, volume and notices as text, umlauts from the LCD's own
+    character memory, shutdown texts, no boot splash. `[display] interface`
+    follows the controller. See [docs/HD44780.md](docs/HD44780.md).
+  - Round 240×240 colour display (Waveshare 1.28", GC9A01): own round layout
+    (cover, progress ring, centred menus, volume ring, notice symbols),
+    dimmable backlight, shutdown screens for the circle, no firmware boot
+    splash. See [docs/GC9A01.md](docs/GC9A01.md).
+  - SH1107 (128×64) and ST7735S (160×128) as the player's display, in
+    landscape, with start and shutdown screens (firmware boot splash for the
+    SH1107 only). ST7735S backlight dimming through `[display]
+    backlight_control` (`auto`, `software_pwm`, `hardware_pwm`, `switch`).
+    See [docs/DISPLAY_CONFIGURATION.md](docs/DISPLAY_CONFIGURATION.md).
+  - Changing the display on an installed device: `tools/configure.py --apply
+    --display-switch` checks the pins, keeps the previous configuration and
+    rebuilds the screens; the next power-off shows "Display change" on the
+    old display. `--display-restore` or the web client puts the previous
+    configuration back, `--display-keep` confirms the new one.
+  - Display themes (`[ui] theme`): `default`, `blue`, `high-contrast`, own
+    themes in `/etc/sonoscdplayer/themes/`; `tools/theme_preview.py`
+    compares them. See [docs/THEMES.md](docs/THEMES.md).
+  - Standby: after `[standby] idle_minutes` (default 5) without a key while
+    nothing plays, or with Standby in the POWER menu, the display switches
+    off and the power LED dims; any key, a CD, playback or an error wakes it.
+  - `tools/display_snapshot.py` saves what the display shows as a PNG.
+- **Case fan** on a GPIO pin, switched by the kernel by CPU temperature
+  (`gpio-fan` overlay) from boot to power-off: `[fan]` in player.toml (on at
+  55 °C, off below 45 °C), asked in setup, `update.sh --fan PIN|off` later.
+  See [docs/FAN.md](docs/FAN.md).
+- **Updates**: `scripts/update.sh` replaces the program in
+  `/opt/sonoscdplayer` from an unpacked release ZIP and brings packages,
   Python packages, services, polkit rules, sensor helpers and screens up to
-  date, then restarts the services. Which components are installed is read
-  from the installed files; configuration and CD library are kept. Run from
-  the installation itself (for example after `git pull` in a Git checkout),
-  it only does the second part. `--dry-run` shows the plan.
-- STOP always gets the player out of an error, so it never needs a reboot:
-  the player releases its own stream and group (a group that is no longer
-  provably its own is only forgotten, Sonos is left as it is), drops the
-  speaker selection after a Sonos error and reads the CD again. Pressing STOP
-  again within 30 seconds while the error persists, or while the player does
-  not answer, restarts the player service; a polkit rule allows exactly this
-  restart. The player service now also restarts after a crash (at most three
-  times in five minutes).
-- The CD library can be exported as one ZIP file and imported again in the
-  web client (Settings, CD library, *Back up and transfer*): stored CDs,
-  chosen releases, manual corrections and covers. On import, CDs in the file
-  replace the same CDs on the device; other CDs stay unchanged.
-- Changing the display on an installed device: `tools/configure.py --apply
-  --display-switch` checks the pins, keeps the previous configuration and
-  rebuilds the boot and shutdown screens for the new display. If the new
-  display stays dark after rewiring, the web client (Settings, Display) or
-  `--display-restore` puts the previous configuration back and powers off;
-  `--display-keep` or the web client confirms the new one. See
-  [docs/DISPLAY_CONFIGURATION.md](docs/DISPLAY_CONFIGURATION.md).
+  date; configuration and CD library are kept. It first checks that package
+  sources and pypi.org can be reached. `--add web` and `--add sensor` add a
+  component later.
+- **Setup**: one question whether to install everything, a single summary
+  with one yes/no confirmation, a grouped hardware review and coloured
+  output (`--color always|never`). It offers to rename the Pi to
+  `sonoscdplayer`.
+- **Web client**:
+  - Also on port 80 (nftables forwarding to 8081, not on the setup hotspot)
+    and announced by zeroconf: `http://sonoscdplayer.local/`.
+  - Export and import of the CD library as one ZIP file (Settings, CD
+    library, *Back up and transfer*).
+  - Settings, About (also in the device menu): support details such as
+    version, Raspberry Pi model, OS, temperature, under-voltage, network,
+    drive and player state; copy as text and download the last 500 log
+    lines (speaker IDs replaced). See [docs/LOGS.md](docs/LOGS.md).
+- **STOP always leaves an error**: the player releases its own stream and
+  group, drops the speaker selection after a Sonos error and reads the CD
+  again; STOP again within 30 s while the error persists restarts the player
+  service (allowed by a polkit rule). The player service restarts after a
+  crash (at most three times in five minutes).
+- **Reading**: CD-TEXT that PLAY interrupted is read later, once the player
+  is stopped and idle (never waking a sleeping drive). Slow reading reacts
+  within seconds: reduced error correction (`-Y`), then none (`-Z`) for the
+  rest of the track, so Sonos no longer runs dry.
+- The system log is kept on the SD card by default (50 MiB,
+  `[service] persistent_log`, `persistent_log_max_mib`), so `journalctl -b -1`
+  shows the previous start.
+- The player's EJECT button is optional (`eject = -1`), so its pin can be the
+  speaker button. See [docs/ADDING_INPUTS.md](docs/ADDING_INPUTS.md).
+- The player notices a drive that appears after it started (late USB
+  detection, plugged in later, power dip at the start).
+- PLAY removes queue entries an earlier session of this player left in the
+  Sonos queue; only entries with this player's own stream address.
+
+### Changed
+
+- EJECT no longer wakes a sleeping drive first: the tray opens at once.
+  It also takes out a disc that cannot be read or is still loading (a DVD or
+  data CD by mistake).
+- A disc whose table of contents cannot be read is tried again after 10 s,
+  30 s and 2 min, then only after the tray was opened or STOP was pressed.
+- PLAY starts a little sooner: the stream server takes the table of contents
+  the player has just checked instead of reading it again.
+- Display: the playback time counts on once per second; a long title wraps
+  into a second line when stopped; long values on the About and network
+  pages of the 128×128 OLED scroll; crisp text no longer shows gaps inside
+  words.
+- German: "Titel" throughout instead of "Track".
+- The log shows when the drive is stopped after the idle time.
+- MusicBrainz, GnuDB and the Cover Art Archive get the real program version.
+
+### Fixes
+
+- NEXT and PREVIOUS during playback are no longer undone for a moment by a
+  late track report from Sonos.
+- Start buffer: a cancelled fill could leave the previous track's key on new
+  audio, and a control action could wait for a fill that had not started;
+  after an unconfirmed motor STOP it no longer reads the drive.
+- The first PLAY checks that the selected queue entry is still this
+  player's before starting it.
+- The track server finishes a read and wakes waiting readers when the drive
+  lock cannot be opened, instead of letting them run into a timeout.
+- Requests to the player are sent in UTF-8 again, so long edits with
+  umlauts or other non-ASCII text no longer exceed the request limit; full
+  CDs with many long names no longer make the dashboard fail.
+- CD library export skips a damaged cover instead of making the whole backup
+  unimportable, and refuses a backup too large to import.
+- WLAN setup: an error in a setup step, or right after the hotspot started,
+  ends the setup and switches the hotspot off.
+- Volume buttons while stopped recover after a speaker got a new IP address.
+- When Sonos gives up on the last track early, the disc is no longer reported
+  as played to its end.
+- Display service: an unexpected error in one frame or menu action costs
+  only that frame instead of ending the service.
+- About page and log download: unexpected values and non-UTF-8 bytes no
+  longer make them fail; the git commit shows again when the installation
+  belongs to root.
+- All services and tools find the control socket at
+  `/run/sonoscdplayer/control.sock` by default.
+- Update and fan tools: config.txt is no longer rewritten on every update;
+  a fan pin used by the display backlight is refused; a damaged managed block
+  in config.txt is reported instead of swallowing other lines.
+- Display switch no longer stops with "unknown configuration change"; the
+  fan writes `on_celsius`/`off_celsius` defaults to older configurations.
+- Port 80 forwarding survives a restart or reload of nftables.
+- The playback time never shows more than the track length.
+- SH1107 and ST7735S show the volume overlay and the network status as their
+  own screens.
+
+### Removed
+
+- The experimental exitrd and `[service] experimental_safe_screen`
+  (replaced by the power-off screen above), `tools/apply_display_config.py`,
+  the read-only display reports and unused developer tools.
+- The e-paper reference profile (the evaluated module is unsuitable).
+- The button service's old speaker ID file path (`--uid-file`).
+
+### Development
+
+- Code audit of every package: names from the project glossary, one shared
+  socket client for all requests to the player, one shared function that
+  removes speaker IDs, addresses and home paths, the case helper scripts in
+  English.
+- Tests run on GitHub for every push and pull request (Python 3.11 and 3.13),
+  with ruff and a coverage report; a test reports public code without a
+  docstring.
+- The code reference is built with pdoc and published on GitHub Pages
+  (<https://tobiasvogel.github.io/sonoscdplayer/>) after every push to `main`
+  whose tests pass.
+
+### Known limitations
+
+- The round GC9A01 display: its setup sequence is still to be confirmed on
+  the module; the ST7735S has no firmware boot splash yet.
+- On power-off the Raspberry Pi stays on, idle, until the power is unplugged.
+- The web client has no transport buttons (by design: a read-only dashboard
+  plus a management area; the command API remains for integrations).
 
 ## 0.9.0 – 2026-12-01
 
