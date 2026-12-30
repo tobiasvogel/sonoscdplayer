@@ -19,6 +19,16 @@ from sonoscdplayer.audio.table_of_contents import DiscTOC
 from sonoscdplayer.metadata.client_identity import USER_AGENT, cddb_hello
 
 ENDPOINT = 'https://gnudb.gnudb.org/~cddb/cddb.cgi'
+
+#: GnuDB has not yet confirmed SonosCDPlayer for automated queries. Until it
+#: does, no setting can switch GnuDB lookups on: ``metadata.gnudb.enabled`` is
+#: ignored and every request refuses. The code stays and is tested. Change this
+#: only together with GnuDB's confirmation.
+GNUDB_QUERIES_ALLOWED = False
+
+
+class GnuDBLockedError(RuntimeError):
+    """A GnuDB request although GnuDB queries are locked (GNUDB_QUERIES_ALLOWED)."""
 HELLO = cddb_hello('anonymous', 'localhost')
 _CONTACT_EMAIL = re.compile(
     r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
@@ -259,6 +269,8 @@ def parse_entry(response_bytes: bytes, *, identity: CDDBIdentity,
 
 def _get(command: str, *, opener, timeout_seconds: int, endpoint: str,
          contact_email: str = '') -> bytes:
+    if not GNUDB_QUERIES_ALLOWED:
+        raise GnuDBLockedError('GnuDB queries are locked until GnuDB confirms the registration')
     if type(timeout_seconds) is not int or not 1 <= timeout_seconds <= 30:
         raise ValueError('timeout_seconds must be 1..30')
     parsed = urllib.parse.urlsplit(endpoint)

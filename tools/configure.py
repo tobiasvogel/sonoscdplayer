@@ -456,9 +456,18 @@ LED_MENU_GROUP = ('LED outputs and ambient brightness (player.toml)',
 MATCHING_MENU_GROUP = ('Matching language packs and edition descriptors (player.toml)',
                        tuple((section, key) for section, key, _, kind in FIELDS
                              if section == 'metadata.matching' and kind == 'string_list'))
+def gnudb_queries_allowed() -> bool:
+    """GnuDB stays locked until GnuDB confirms the registration (metadata/gnudb.py)."""
+    sys.path.insert(0, str(ROOT / 'src'))
+    from sonoscdplayer.metadata.gnudb import GNUDB_QUERIES_ALLOWED
+    return GNUDB_QUERIES_ALLOWED
+
+
+# While GnuDB is locked, its switch is not offered (it would have no effect).
 PROVIDER_MENU_GROUP = ('CD metadata provider fallback (player.toml)',
                        tuple((section, key) for section, key, _, _ in FIELDS
-                             if section == 'metadata.gnudb'))
+                             if section == 'metadata.gnudb'
+                             and (key != 'enabled' or gnudb_queries_allowed())))
 def configuration_sections(include_ui: bool):
     """Return the numbered menu and its editable subgroups; empty groups are actions."""
     sections = {

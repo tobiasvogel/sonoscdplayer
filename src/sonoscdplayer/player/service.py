@@ -1040,8 +1040,13 @@ def run(argv=None):
                     read_cdtext_function = read_cdtext
                     # The startup CD-TEXT is read in the background by the
                     # disc monitor (below), so the service is ready at once.
-                from sonoscdplayer.metadata.worker import gnudb_settings_from_config, gnudb_contact_from_config
+                from sonoscdplayer.metadata.worker import (gnudb_contact_from_config,
+                                                           gnudb_enabled_but_locked,
+                                                           gnudb_settings_from_config)
                 gnudb_enabled, gnudb_timeout, gnudb_endpoint = gnudb_settings_from_config(meta)
+                if gnudb_enabled_but_locked(meta):
+                    print('[metadata] GnuDB stays off until GnuDB confirms the registration; '
+                          'metadata.gnudb.enabled is ignored', flush=True)
                 gnudb_contact_email = gnudb_contact_from_config(meta)
                 metadata_worker = MetadataWorker(
                     cache_path=Path(arguments.state_dir) / 'metadata.sqlite3',

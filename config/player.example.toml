@@ -33,6 +33,8 @@ timeout_seconds = 8
 
 # MusicBrainz remains the primary provider. GnuDB is consulted only on
 # unavailable/not-found MusicBrainz results; no CDDB ID becomes an MB release ID.
+# Locked for now: GnuDB has not yet confirmed SonosCDPlayer for automated
+# queries, so `enabled` has no effect until a release unlocks it.
 [metadata.gnudb]
 enabled = false
 timeout_seconds = 5

@@ -40,8 +40,8 @@ class ProviderConfigurationTests(unittest.TestCase):
 
     def test_wizard_catalogue_is_exposed(self):
         group = wizard.PROVIDER_MENU_GROUP[1]
-        self.assertEqual(group, (('metadata.gnudb', 'enabled'),
-                                 ('metadata.gnudb', 'timeout_seconds'),
+        # The switch is left out while GnuDB queries are locked (test_gnudb_lock.py).
+        self.assertEqual(group, (('metadata.gnudb', 'timeout_seconds'),
                                  ('metadata.gnudb', 'endpoint'),
                                  ('metadata.gnudb', 'contact_email')))
 

@@ -150,8 +150,8 @@ Coming from a checkout before 0.9.0, all three extra steps are needed once:
    `sudo systemctl enable --now sonoscdplayer-web`.
 2. Install the Python packages from `requirements.txt`.
 3. Compare the configuration with the examples. New and optional:
-   `[display]` (only needed for the SSD1351), `[metadata.gnudb]` (off by
-   default). `python3 tools/configure.py` shows and checks all settings.
+   `[display]` (only needed for the SSD1351), `[metadata.gnudb]` (locked
+   until GnuDB confirms the registration). `python3 tools/configure.py` shows and checks all settings.
 
 The web client is then at `http://<device>:8081/` in the local network.
 

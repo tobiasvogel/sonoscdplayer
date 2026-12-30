@@ -48,7 +48,9 @@ class AdditionalPlayerSettingsTests(unittest.TestCase):
             actual = [field for _, groups in sections.values()
                       for _, fields in groups for field in fields]
             catalogue = (*wizard.FIELDS, *wizard.UI_FIELDS) if include_ui else wizard.FIELDS
-            expected = {(section, key) for section, key, _, _ in catalogue}
+            # The GnuDB switch is not offered while GnuDB queries are locked.
+            expected = {(section, key) for section, key, _, _ in catalogue
+                        if (section, key) != ('metadata.gnudb', 'enabled')}
             self.assertEqual(set(actual), expected)
             self.assertEqual(len(actual), len(expected))
 

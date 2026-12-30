@@ -29,7 +29,8 @@ The player streams CD audio as 44.1 kHz, 16-bit stereo PCM over HTTP. A track
 server on the Pi reads the disc with cdparanoia into a bounded RAM buffer and
 Sonos fetches the tracks from it as WAV; nothing is written to disk. Sonos
 receives the whole CD as a block in its queue, so skipping in the Sonos app works
-too. Metadata comes from CD-TEXT and, optionally, MusicBrainz and GnuDB, and is
+too. Metadata comes from CD-TEXT and, optionally, MusicBrainz (GnuDB support is
+built in but locked until GnuDB confirms the registration), and is
 kept in a local CD library.
 
 The software is a handful of small systemd services that talk over local Unix

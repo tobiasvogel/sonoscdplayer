@@ -6,6 +6,14 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- GnuDB stays locked until GnuDB confirms SonosCDPlayer for automated
+  queries: `[metadata.gnudb] enabled` has no effect (the player logs that it
+  is ignored), `tools/configure.py` no longer offers the switch and every
+  GnuDB request refuses. The code stays in place and is tested.
+- Roadmap updated for 1.0 ([docs/ROADMAP-TODO.md](docs/ROADMAP-TODO.md)).
+- Release notes 0.10.0: the round GC9A01 display is confirmed on the module;
+  removed from the known limitations.
+
 ## 0.10.0 – 2026-12-28
 
 Prepares 1.0. New displays (character LCDs, round 240×240, SH1107 and
@@ -195,8 +203,7 @@ the fixes it brought.
 
 ### Known limitations
 
-- The round GC9A01 display: its setup sequence is still to be confirmed on
-  the module; the ST7735S has no firmware boot splash yet.
+- The ST7735S has no firmware boot splash yet.
 - On power-off the Raspberry Pi stays on, idle, until the power is unplugged.
 - The web client has no transport buttons (by design: a read-only dashboard
   plus a management area; the command API remains for integrations).

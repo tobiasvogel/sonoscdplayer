@@ -36,7 +36,11 @@ from sonoscdplayer.metadata.release_workflow import ReleaseWorkflow
 
 
 def gnudb_settings_from_config(metadata):
-    """Validate optional GnuDB preferences; existing configs keep safe defaults."""
+    """Validate optional GnuDB preferences; existing configs keep safe defaults.
+
+    While GnuDB queries are locked (``gnudb.GNUDB_QUERIES_ALLOWED``), the
+    returned ``enabled`` is always False, whatever the configuration says.
+    """
     from urllib.parse import urlsplit
     if not isinstance(metadata, dict):
         raise ValueError('metadata must be a table')
@@ -66,7 +70,16 @@ def gnudb_settings_from_config(metadata):
     from sonoscdplayer.metadata.gnudb import valid_contact_email
     if not valid_contact_email(section.get('contact_email', '')):
         raise ValueError('invalid metadata.gnudb.contact_email')
-    return enabled, timeout, endpoint
+    from sonoscdplayer.metadata.gnudb import GNUDB_QUERIES_ALLOWED
+    return enabled and GNUDB_QUERIES_ALLOWED, timeout, endpoint
+
+
+def gnudb_enabled_but_locked(metadata):
+    """True if the configuration asks for GnuDB while GnuDB queries are locked."""
+    from sonoscdplayer.metadata.gnudb import GNUDB_QUERIES_ALLOWED
+    section = metadata.get('gnudb', {}) if isinstance(metadata, dict) else {}
+    return (isinstance(section, dict) and section.get('enabled') is True
+            and not GNUDB_QUERIES_ALLOWED)
 
 
 def gnudb_contact_from_config(metadata):
