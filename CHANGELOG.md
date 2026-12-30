@@ -6,6 +6,13 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- Assembly manual: new workflow *assembly manual* (run by hand in GitHub
+  Actions) checks the sources in `docs/assembly`, runs its build tests and
+  builds the PDFs of all languages as a downloadable artifact. The build tests
+  use a valid 1×1 PNG fixture (Typst 0.14 rejected the old one). The source
+  check no longer needs the original drafts (`source` and page in
+  `steps.yaml` suffice), and an image in `assets/` may link to a file
+  elsewhere in the repository, such as the logo in `docs/`.
 - GnuDB stays locked until GnuDB confirms SonosCDPlayer for automated
   queries: `[metadata.gnudb] enabled` has no effect (the player logs that it
   is ignored), `tools/configure.py` no longer offers the switch and every

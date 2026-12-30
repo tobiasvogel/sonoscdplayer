@@ -1,0 +1,67 @@
+name: assembly manual
+
+# Builds the assembly manual (docs/assembly) on demand: Actions ›
+# "assembly manual" › Run workflow. Checks the sources, runs the build tests
+# and attaches the PDFs of all languages to the run as an artifact.
+
+on:
+  workflow_dispatch:
+    inputs:
+      document_version:
+        description: "Version printed in the manual (empty: version from manual.yaml)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: assembly-manual-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: docs/assembly
+    env:
+      # Pandoc with the Typst writer the manual was tested with (README).
+      PANDOC_VERSION: "3.1.11.1"
+      PANDOC_DEB_SHA256: "ab0ac0aa1c3f9b23243d14e43023e06cbce51a52420aba17d27bd0d9c28f73ac"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install Pandoc and fonts
+        run: |
+          deb="$RUNNER_TEMP/pandoc.deb"
+          curl -fsSL -o "$deb" \
+            "https://github.com/jgm/pandoc/releases/download/${PANDOC_VERSION}/pandoc-${PANDOC_VERSION}-1-amd64.deb"
+          echo "${PANDOC_DEB_SHA256}  $deb" | sha256sum -c -
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "$deb" fonts-dejavu-core
+          pandoc --version | head -n 1
+      - name: Install Python packages (Typst comes with them)
+        run: python -m pip install -r requirements.txt
+      - name: Check the sources
+        run: python build.py --check
+      - name: Run the build tests
+        run: python -m unittest discover -s tests -v
+      - name: Build the PDFs
+        env:
+          DOCUMENT_VERSION: ${{ inputs.document_version }}
+        run: |
+          if [ -n "$DOCUMENT_VERSION" ]; then
+            python build.py --all --version "$DOCUMENT_VERSION"
+          else
+            python build.py --all
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: assembly-manual-${{ github.run_number }}
+          path: docs/assembly/dist/*.pdf
+          if-no-files-found: error
+          retention-days: 30
