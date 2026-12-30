@@ -1,0 +1,37 @@
+title:
+  purchase: Kaufkomponenten
+  fasteners: Schrauben & Befestigungsmittel
+  fabrication: Druckteile & Gehäuse
+  tools: Werkzeuge & Hilfsmittel
+subtitle:
+  purchase: Handelsübliche Kaufteile und separat beschaffte Projektbauteile für beide
+    Varianten.
+  fasteners: Vorhandenes Befestigungsmaterial mit den freigegebenen Zeichnungen abgleichen.
+  fabrication: Gemeinsame Teile drucken und genau eine der beiden Aussenhüllen auswählen.
+  tools: Vorgeschlagene Ausstattung zur Vorbereitung und Montage beider Gerätevarianten.
+note:
+  purchase: Teilstückliste. Beiliegende Kabel nicht zusätzlich kaufen. Kompatibilität
+    und Lieferumfang prüfen; Pinbelegung und Crimp-Kontaktwahl vor der Verkabelung
+    abgleichen.
+  fasteners: 'Mindestmengen der vorliegenden Blätter, nicht Gesamtbedarf. B: gezeigte
+    Spezifikationen sind A-Referenzen; Befestigungsmittel und Einsatzpositionen für
+    B prüfen.'
+  fabrication: Stückzahlen sind CAD-Richtwerte, kein finaler Druckplan. Material,
+    Druckeinstellungen, Mengen und Filterpassform prüfen. Der ausgegraute Shim ist
+    noch nicht verfügbar.
+  tools: Vorschlagsliste. Grössen der Schraubendreher und Einschmelzspitzen mit der
+    freigegebenen Befestigungsliste abgleichen; hier ist kein bestimmtes Werkzeugmodell
+    vorgegeben.
+check: Bereit
+item: Bauteil
+details: Spezifikation / Hinweise
+quantity: Anz.
+unknown: Offen
+optional: optional
+pending: offen
+suggested: Vorschlag
+choose: Eine Gehäusevariante auswählen
+common: Beide Varianten · gemeinsamer Innenaufbau
+part_all: Beide Varianten
+scope: Gemeinsamer Montageschritt
+minimum: mind.

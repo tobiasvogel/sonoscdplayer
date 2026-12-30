@@ -1,0 +1,516 @@
+parts:
+  display:
+    name:
+      en: Display module
+      de: Displaymodul
+    specification: Waveshare 1.5″ RGB OLED · SKU 14747
+    evidence: maintainer
+  display_bracket:
+    name:
+      en: Display bracket
+      de: Display-Halterung
+    specification: ''
+    evidence: example
+    file: Display Bracket.3mf
+  display_fasteners:
+    name:
+      en: Display mounting hardware
+      de: Display-Befestigungsmaterial
+    specification: ''
+    evidence: pending
+  controller_board:
+    name:
+      en: Controller board
+      de: Controllerboard
+    specification: KiCad
+    evidence: maintainer
+  controller_bracket:
+    name:
+      en: Controller board bracket
+      de: Controllerboard-Halterung
+    specification: ''
+    evidence: example
+    file: Button Controller Board.3mf
+  screw_m2_5x12:
+    name:
+      en: Socket-head screw
+      de: Zylinderschraube
+    specification: M2.5 × 12 mm
+    evidence: maintainer
+  pi:
+    name:
+      en: Raspberry Pi
+      de: Raspberry Pi
+    specification: 4 Model B / ≥ 2 GB
+    evidence: source_bom
+  heatsink:
+    name:
+      en: CPU heatsink
+      de: CPU-Kühlkörper
+    specification: Raspberry Pi
+    evidence: source_bom
+  sd_card:
+    name:
+      en: microSD card
+      de: microSD-Karte
+    specification: ≥ 16 GB
+    evidence: source_bom
+  usb_hub:
+    name:
+      en: Powered USB hub
+      de: Aktiver USB-Hub
+    specification: Waveshare 27837 · 4-port
+    evidence: source_bom
+  optical_drive:
+    name:
+      en: Optical drive
+      de: Optisches Laufwerk
+    specification: TEAC DV-28E-V (ref.)
+    evidence: maintainer
+  sata_adapter:
+    name:
+      en: USB-to-Slim-SATA adapter
+      de: USB-zu-Slim-SATA-Adapter
+    specification: Delock 64048
+    evidence: source_bom
+  pi_power_cable:
+    name:
+      en: Pi power cable
+      de: Pi-Stromversorgungskabel
+    specification: USB-A → USB-C · 20–30 cm
+    evidence: maintainer
+  dc_supply:
+    name:
+      en: DC power supply
+      de: DC-Netzteil
+    specification: 12 V / 4 A · 5.5 × 2.1 mm
+    evidence: source_bom
+  rj45:
+    name:
+      en: Panel-mount RJ45 extension
+      de: RJ45-Panel-Connector
+    specification: Cat 6 · ~30 cm
+    evidence: source_bom
+  dc_jack:
+    name:
+      en: Panel-mount barrel jack
+      de: DC-Barrel-Jack
+    specification: 5.5 × 2.1 mm
+    evidence: source_bom
+  gpio_ribbon:
+    name:
+      en: GPIO ribbon cable
+      de: GPIO-Flachbandkabel
+    specification: 40-pin IDC · 2.54 mm
+    evidence: source_bom
+  fan:
+    name:
+      en: Case fan
+      de: Gehäuselüfter
+    specification: 5 V DC · 50 × 50 × 10 / 15 mm
+    evidence: maintainer
+  power_switch:
+    name:
+      en: Rocker switch
+      de: Wippschalter
+    specification: Adam Tech SW-R3-1A-A-1-0
+    evidence: maintainer
+  hub_terminal:
+    name:
+      en: Plug-in terminal block
+      de: Steckbarer Terminal Block
+    specification: USB hub
+    evidence: maintainer
+  display_cable:
+    name:
+      en: Display cable harness
+      de: Display-Anschlusskabel
+    specification: 7-pin JST-PH
+    evidence: maintainer
+  extra_wiring:
+    name:
+      en: Other interconnects
+      de: Weitere Verbindungskabel
+    specification: ''
+    evidence: pending
+  heat_inserts_m3:
+    name:
+      en: Heat-set threaded inserts
+      de: Gewindeeinsätze
+    specification: M3 · Ø 5 × 6 mm
+    evidence: maintainer
+  other_screws:
+    name:
+      en: Other screws
+      de: Weitere Schrauben
+    specification: ''
+    evidence: pending
+  nuts:
+    name:
+      en: Nuts
+      de: Muttern
+    specification: ''
+    evidence: pending
+  washers:
+    name:
+      en: Washers (if needed)
+      de: Unterlegscheiben (falls nötig)
+    specification: ''
+    evidence: pending
+  fan_screws:
+    name:
+      en: Fan screws
+      de: Lüfterschrauben
+    specification: KB5 × 10
+    evidence: maintainer
+  rj45_screws:
+    name:
+      en: RJ45 mounting screws
+      de: RJ45-Befestigungsschrauben
+    specification: ''
+    evidence: maintainer
+  case_fasteners:
+    name:
+      en: Enclosure fasteners
+      de: Gehäuse-Befestigungsmaterial
+    specification: ''
+    evidence: pending
+  shim_fasteners:
+    name:
+      en: Shim fasteners
+      de: Shim-Befestigungsschrauben
+    specification: ''
+    evidence: pending
+  base:
+    name:
+      en: Base
+      de: Grundplatte
+    specification: ''
+    evidence: model
+    file: Base.3mf
+  ceiling_bracket:
+    name:
+      en: Ceiling bracket
+      de: Oberer Rahmen
+    specification: ''
+    evidence: model
+    file: Ceiling Bracket.3mf
+  encoder_knob:
+    name:
+      en: Encoder knob
+      de: Drehknopf
+    specification: ''
+    evidence: model
+    file: Encoder Knob.3mf
+  filter_meshes:
+    name:
+      en: Filter meshes
+      de: Filtergitter
+    specification: ''
+    evidence: model
+    file: Filter Meshes.3mf
+  drive_crossbeams:
+    name:
+      en: Optical drive crossbeams
+      de: Laufwerksquerträger
+    specification: ''
+    evidence: model
+    file: Optical Drive Crossbeams.3mf
+  drive_supports:
+    name:
+      en: Optical drive supports (L/R)
+      de: Laufwerksstützen (L/R)
+    specification: ''
+    evidence: model
+    file: Optical Drive Supports.3mf
+  push_buttons:
+    name:
+      en: Push buttons
+      de: Drucktasten
+    specification: ''
+    evidence: model
+    file: Push-Buttons.3mf
+  pi_bracket:
+    name:
+      en: Raspberry Pi mounting bracket
+      de: Raspberry-Pi-Halterung
+    specification: ''
+    evidence: model
+    file: Raspberry Pi Mounting Bracket.3mf
+  slim_drive_bracket:
+    name:
+      en: Slim optical drive bracket
+      de: Slim-Laufwerkshalterung
+    specification: ''
+    evidence: model
+    file: Slim Optical Drive Bracket.3mf
+  case_cover:
+    name:
+      en: Case cover
+      de: Gehäusedeckel
+    specification: ''
+    evidence: model
+    file: Case Cover.3mf
+  side_left:
+    name:
+      en: Side panel (left)
+      de: Seitenwand (links)
+    specification: ''
+    evidence: model
+    file: Side Panel (Left).3mf
+  side_right:
+    name:
+      en: Side panel (right)
+      de: Seitenwand (rechts)
+    specification: ''
+    evidence: model
+    file: Side Panel (Right).3mf
+  front_panel:
+    name:
+      en: Front panel
+      de: Frontplatte
+    specification: ''
+    evidence: model
+    file: Front Panel.3mf
+  back_panel:
+    name:
+      en: Back panel
+      de: Rückwand
+    specification: ''
+    evidence: model
+    file: Back Panel.3mf
+  sheet_metal:
+    name:
+      en: Sheet-metal enclosure
+      de: Blechgehäuse
+    specification: ''
+    evidence: model
+    file: SonosCDPlayer-SheetMetal-Case_Drawing.pdf
+  shim:
+    name:
+      en: Shim for upper frame
+      de: Shim für oberen Rahmen
+    specification: ''
+    evidence: maintainer
+  printer:
+    name:
+      en: 3D printer / print service
+      de: 3D-Drucker / Druckservice
+    specification: ''
+    evidence: example
+  filament:
+    name:
+      en: Printing filament
+      de: Druckmaterial
+    specification: ''
+    evidence: example
+  hex_driver:
+    name:
+      en: Screwdrivers / hex drivers
+      de: Schraubendreher / Innensechskant
+    specification: ''
+    evidence: example
+  pliers:
+    name:
+      en: Small pliers
+      de: Kleine Zange
+    specification: ''
+    evidence: example
+  cutters:
+    name:
+      en: Flush cutters
+      de: Seitenschneider
+    specification: ''
+    evidence: example
+  stripper:
+    name:
+      en: Wire stripper
+      de: Abisolierzange
+    specification: ''
+    evidence: example
+  iron:
+    name:
+      en: Soldering station
+      de: Lötstation
+    specification: ''
+    evidence: example
+  insert_tool:
+    name:
+      en: Heat-set insert tip / press
+      de: Einschmelzspitze / Presse
+    specification: M3
+    evidence: example
+  meter:
+    name:
+      en: Multimeter
+      de: Multimeter
+    specification: ''
+    evidence: example
+  caliper:
+    name:
+      en: Calipers
+      de: Messschieber
+    specification: ''
+    evidence: example
+  tweezers:
+    name:
+      en: Tweezers
+      de: Pinzette
+    specification: ''
+    evidence: example
+  deburr:
+    name:
+      en: Deburring tool / file
+      de: Entgrater / Feile
+    specification: ''
+    evidence: example
+  esd:
+    name:
+      en: ESD-safe work surface
+      de: ESD-gerechte Arbeitsfläche
+    specification: ''
+    evidence: example
+  sd_reader:
+    name:
+      en: microSD reader/writer
+      de: microSD-Kartenleser
+    specification: ''
+    evidence: example
+  computer:
+    name:
+      en: Computer for setup
+      de: Computer zur Einrichtung
+    specification: ''
+    evidence: example
+  crimper:
+    name:
+      en: Crimp tool
+      de: Crimpzange
+    specification: KK 254 / 4.8 mm
+    evidence: maintainer
+  sheet_tools:
+    name:
+      en: Sheet-metal fabrication / service
+      de: Blechfertigung / Fachbetrieb
+    specification: ''
+    evidence: example
+  screw_m3x6:
+    name:
+      en: Socket-head screw
+      de: Zylinderschraube
+    specification: M3 × 6 mm
+    evidence: maintainer
+  screw_m3x8:
+    name:
+      en: Socket-head screw
+      de: Zylinderschraube
+    specification: M3 × 8 mm
+    evidence: maintainer
+  screw_m3x20:
+    name:
+      en: Hex-head screw
+      de: Sechskantschraube
+    specification: M3 × 20 mm
+    evidence: maintainer
+  screw_m2x4:
+    name:
+      en: Socket-head screw
+      de: Zylinderschraube
+    specification: M2 × 4 mm
+    evidence: maintainer
+  countersunk_m3x8:
+    name:
+      en: Countersunk screw
+      de: Senkschraube
+    specification: M3 × 8 mm
+    evidence: maintainer
+  nut_m2_5:
+    name:
+      en: Hex nut
+      de: Sechskantmutter
+    specification: M2.5
+    evidence: maintainer
+  nut_m3:
+    name:
+      en: Hex nut
+      de: Sechskantmutter
+    specification: M3
+    evidence: maintainer
+  spade:
+    name:
+      en: Female spade terminal
+      de: Flachsteckhülse
+    specification: 4.8 mm
+    evidence: maintainer
+  dc_nut:
+    name:
+      en: DC jack fastening nut
+      de: DC-Buchse Befestigungsmutter
+    specification: DC-Barrel-Jack
+    evidence: maintainer
+  dc_washer:
+    name:
+      en: DC jack washer
+      de: DC-Buchse Unterlegscheibe
+    specification: DC-Barrel-Jack
+    evidence: maintainer
+  fan_control_cable:
+    name:
+      en: Fan signal cable assembly
+      de: Lüfter-Steuerungskabel
+    specification: 2 × DuPont female · 20 cm · Molex 22-01-2027
+    evidence: maintainer
+  fan_board:
+    name:
+      en: Fan connection PCB
+      de: Lüfter-Anschlussplatine
+    specification: KiCad
+    evidence: maintainer
+  pi_data_cable:
+    name:
+      en: Pi–hub data cable
+      de: Pi–Hub Datenkabel
+    specification: USB-A ↔ USB-A
+    evidence: maintainer
+  dc_black_30:
+    name:
+      en: DC wire — black
+      de: DC-Stromkabel schwarz
+    specification: 30 cm / 1 ft · AWG 16 / 18
+    evidence: maintainer
+  dc_red_30:
+    name:
+      en: DC wire — red
+      de: DC-Stromkabel rot
+    specification: 30 cm / 1 ft · AWG 16 / 18
+    evidence: maintainer
+  dc_red_5:
+    name:
+      en: DC wire — red
+      de: DC-Stromkabel rot
+    specification: 5 cm / 2 in · AWG 16 / 18
+    evidence: maintainer
+  fan_dupont_wire:
+    name:
+      en: DuPont jumper wire
+      de: DuPont-Jumper-Wire
+    specification: Female · 20 cm
+    evidence: maintainer
+  fan_usb_power:
+    name:
+      en: Fan supply cable
+      de: Lüfter-Stromversorgung
+    specification: USB-A · 30 cm
+    evidence: maintainer
+  molex_housing:
+    name:
+      en: 2-pin connector housing
+      de: 2-pol. Steckverbinder
+    specification: Molex 22-01-2027
+    evidence: maintainer
+  molex_crimp_terminal:
+    name:
+      en: Crimp terminal
+      de: Crimp-Kontakt
+    specification: Molex 08650805 · KK 254 · 41572
+    evidence: maintainer

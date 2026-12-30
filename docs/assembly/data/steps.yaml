@@ -1,0 +1,720 @@
+chapters:
+  '01':
+    en: Fit threaded inserts
+    de: Gewindeeinsätze montieren
+  '02':
+    en: Preassemble electronics
+    de: Elektronik vormontieren
+  '03':
+    en: Assemble drive carrier
+    de: Laufwerksträger aufbauen
+  '04':
+    en: Fit front assemblies to base
+    de: Base von vorn bestücken
+  '05':
+    en: Preassemble printed back panel
+    de: Gedrucktes Back-Panel vormontieren
+  05B:
+    en: 'Sheet-metal enclosure: rear components'
+    de: 'Blechgehäuse: rückseitige Komponenten'
+steps:
+- id: '01.1'
+  image_status: approved_drawing
+  chapter: '01'
+  first: true
+  subtitle:
+    en: 10 M3 threaded inserts · Ø 5 × 6 mm
+    de: 10 Gewindeeinsätze M3 · Ø 5 × 6 mm
+  captions:
+    en:
+    - Interior · viewed from above
+    - Front and rear edges · viewed from outside
+    de:
+    - Innenraum · von oben
+    - Vorder- und Hinterkante · von außen
+  parts:
+  - id: heat_inserts_m3
+    qty: 10
+  variants:
+  - printed
+  - metal
+  source: 01-Gewindeeinsaetze-Montage.pdf
+  source_page: 1
+  source_revision: 28.12.2026 · 21:34
+  images:
+  - assets/steps/01.1/view-01.png
+  - assets/steps/01.1/view-02.png
+- id: '01.2'
+  image_status: approved_drawing
+  chapter: '01'
+  first: false
+  subtitle:
+    en: 2 M3 threaded inserts · Ø 5 × 6 mm
+    de: 2 Gewindeeinsätze M3 · Ø 5 × 6 mm
+  captions:
+    en:
+    - Both mounting sides
+    de:
+    - Beide Befestigungsseiten
+  parts:
+  - id: heat_inserts_m3
+    qty: 2
+  variants:
+  - printed
+  - metal
+  source: 01-Gewindeeinsaetze-Montage.pdf
+  source_page: 2
+  source_revision: 28.12.2026 · 21:34
+  images:
+  - assets/steps/01.2/view-01.png
+- id: '01.3'
+  image_status: approved_drawing
+  chapter: '01'
+  first: false
+  subtitle:
+    en: 4 M3 threaded inserts · Ø 5 × 6 mm
+    de: 4 Gewindeeinsätze M3 · Ø 5 × 6 mm
+  captions:
+    en:
+    - Front view from the right
+    de:
+    - Frontansicht von schräg rechts
+  parts:
+  - id: heat_inserts_m3
+    qty: 4
+  variants:
+  - printed
+  - metal
+  source: 01-Gewindeeinsaetze-Montage.pdf
+  source_page: 3
+  source_revision: 28.12.2026 · 21:34
+  images:
+  - assets/steps/01.3/view-01.png
+- id: '01.4'
+  image_status: approved_drawing
+  chapter: '01'
+  first: false
+  subtitle:
+    en: 12 M3 threaded inserts · Ø 5 × 6 mm
+    de: 12 Gewindeeinsätze M3 · Ø 5 × 6 mm
+  captions:
+    en:
+    - Front end and top
+    - Rear end and side
+    de:
+    - Vordere Stirnseite und Oberseite
+    - Hintere Stirnseite und Seitenfläche
+  parts:
+  - id: heat_inserts_m3
+    qty: 12
+  variants:
+  - printed
+  - metal
+  source: 01-Gewindeeinsaetze-Montage.pdf
+  source_page: 4
+  source_revision: 28.12.2026 · 21:34
+  images:
+  - assets/steps/01.4/view-01.png
+  - assets/steps/01.4/view-02.png
+- id: '01.5'
+  image_status: approved_drawing
+  chapter: '01'
+  first: false
+  subtitle:
+    en: 14 M3 threaded inserts · Ø 5 × 6 mm
+    de: 14 Gewindeeinsätze M3 · Ø 5 × 6 mm
+  captions:
+    en:
+    - Front end and top
+    - Rear end and side
+    de:
+    - Vordere Stirnseite und Oberseite
+    - Hintere Stirnseite und Seitenfläche
+  parts:
+  - id: heat_inserts_m3
+    qty: 14
+  variants:
+  - printed
+  - metal
+  source: 01-Gewindeeinsaetze-Montage.pdf
+  source_page: 5
+  source_revision: 28.12.2026 · 21:34
+  images:
+  - assets/steps/01.5/view-01.png
+  - assets/steps/01.5/view-02.png
+- id: '01.6'
+  image_status: approved_drawing
+  chapter: '01'
+  first: false
+  subtitle:
+    en: 8 M3 threaded inserts · Ø 5 × 6 mm
+    de: 8 Gewindeeinsätze M3 · Ø 5 × 6 mm
+  captions:
+    en:
+    - All four corners · viewed from outside
+    de:
+    - Alle vier Ecken · von außen
+  parts:
+  - id: heat_inserts_m3
+    qty: 8
+  variants:
+  - printed
+  - metal
+  source: 01-Gewindeeinsaetze-Montage.pdf
+  source_page: 6
+  source_revision: 28.12.2026 · 21:34
+  images:
+  - assets/steps/01.6/view-01.png
+- id: '01.7'
+  image_status: approved_drawing
+  chapter: '01'
+  first: false
+  subtitle:
+    en: 2 M3 threaded inserts · Ø 5 × 6 mm
+    de: 2 Gewindeeinsätze M3 · Ø 5 × 6 mm
+  captions:
+    en:
+    - Inside · both tabs
+    de:
+    - Innenseite · beide Laschen
+  parts:
+  - id: heat_inserts_m3
+    qty: 2
+  variants:
+  - printed
+  source: 01-Gewindeeinsaetze-Montage.pdf
+  source_page: 7
+  source_revision: 28.12.2026 · 21:34
+  images:
+  - assets/steps/01.7/view-01.png
+- id: '01.8'
+  image_status: approved_drawing
+  chapter: '01'
+  first: false
+  subtitle:
+    en: 4 M3 threaded inserts · Ø 5 × 6 mm
+    de: 4 Gewindeeinsätze M3 · Ø 5 × 6 mm
+  captions:
+    en:
+    - Front view · both tabs
+    de:
+    - Frontansicht · beide Laschen
+  parts:
+  - id: heat_inserts_m3
+    qty: 4
+  variants:
+  - printed
+  - metal
+  source: 01-Gewindeeinsaetze-Montage.pdf
+  source_page: 8
+  source_revision: 28.12.2026 · 21:34
+  images:
+  - assets/steps/01.8/view-01.png
+- id: '02.1'
+  image_status: approved_drawing
+  chapter: '02'
+  first: true
+  subtitle:
+    en: OLED module with JST-PH socket · display bracket · 4 × M3 × 6 socket-head
+      screws
+    de: OLED-Modul mit JST-PH-Sockel · Display-Halterung · 4 × Zylinderschraube M3
+      × 6
+  captions:
+    en:
+    - Assembly view
+    - Assembled
+    de:
+    - Montageansicht
+    - Montierter Zustand
+  parts:
+  - id: screw_m3x6
+    qty: 4
+  variants:
+  - printed
+  - metal
+  source: 02-Elektronik-Vormontage.pdf
+  source_page: 1
+  source_revision: 28.12.2026 · 21:34
+  images:
+  - assets/steps/02.1/view-01.png
+  - assets/steps/02.1/view-02.png
+- id: '02.2'
+  image_status: approved_drawing
+  chapter: '02'
+  first: false
+  subtitle:
+    en: Raspberry Pi 4 Model B · Raspberry Pi bracket · 4 × M2.5 × 12 socket-head
+      screws · 4 × M2.5 hex nuts
+    de: Raspberry Pi 4 Model B · Raspberry-Pi-Halter · 4 × Zylinderschraube M2,5 ×
+      12 · 4 × Sechskantmutter M2,5
+  captions:
+    en:
+    - Assembly view
+    - Assembled
+    de:
+    - Montageansicht
+    - Montierter Zustand
+  parts:
+  - id: screw_m2_5x12
+    qty: 4
+  - id: nut_m2_5
+    qty: 4
+  variants:
+  - printed
+  - metal
+  source: 02-Elektronik-Vormontage.pdf
+  source_page: 2
+  source_revision: 28.12.2026 · 21:34
+  images:
+  - assets/steps/02.2/view-01.png
+  - assets/steps/02.2/view-02.png
+- id: '02.3'
+  image_status: approved_drawing
+  chapter: '02'
+  first: false
+  subtitle:
+    en: Aluminium heatsink · preassembled Raspberry Pi unit
+    de: Aluminium-Kühlkörper · Vormontierte Raspberry-Pi-Baugruppe
+  captions:
+    en:
+    - Assembly view
+    - Assembled
+    de:
+    - Montageansicht
+    - Montierter Zustand
+  parts: []
+  variants:
+  - printed
+  - metal
+  source: 02-Elektronik-Vormontage.pdf
+  source_page: 3
+  source_revision: 28.12.2026 · 21:34
+  images:
+  - assets/steps/02.3/view-01.png
+  - assets/steps/02.3/view-02.png
+- id: '02.4'
+  image_status: approved_drawing
+  chapter: '02'
+  first: false
+  subtitle:
+    en: Assembled controller board · bracket · 4 × M3 × 20 hex-head screws · 4 × M3
+      hex nuts
+    de: Bestücktes Controllerboard · Controllerboard-Halterung · 4 × Sechskantschraube
+      M3 × 20 · 4 × Sechskantmutter M3
+  captions:
+    en:
+    - Assembly view
+    - Assembled
+    de:
+    - Montageansicht
+    - Montierter Zustand
+  parts:
+  - id: screw_m3x20
+    qty: 4
+  - id: nut_m3
+    qty: 4
+  variants:
+  - printed
+  - metal
+  source: 02-Elektronik-Vormontage.pdf
+  source_page: 4
+  source_revision: 28.12.2026 · 21:34
+  images:
+  - assets/steps/02.4/view-01.png
+  - assets/steps/02.4/view-02.png
+- id: '03.1'
+  image_status: approved_drawing
+  chapter: '03'
+  first: true
+  subtitle:
+    en: Front crossbeam · 6 × M3 × 8 socket-head screws
+    de: Vordere Querstrebe · 6 × Zylinderschraube M3 × 8
+  captions:
+    en:
+    - Assembly view
+    - Assembled
+    de:
+    - Montageansicht
+    - Montierter Zustand
+  parts:
+  - id: screw_m3x8
+    qty: 6
+  variants:
+  - printed
+  - metal
+  source: 03-Laufwerkstraeger-Montage.pdf
+  source_page: 1
+  source_revision: 28.12.2026 · 21:34
+  images:
+  - assets/steps/03.1/view-01.png
+  - assets/steps/03.1/view-02.png
+- id: '03.2'
+  image_status: approved_drawing
+  chapter: '03'
+  first: false
+  subtitle:
+    en: Rear crossbeam · 6 × M3 × 8 socket-head screws
+    de: Hintere Querstrebe · 6 × Zylinderschraube M3 × 8
+  captions:
+    en:
+    - Assembly view
+    - Assembled
+    de:
+    - Montageansicht
+    - Montierter Zustand
+  parts:
+  - id: screw_m3x8
+    qty: 6
+  variants:
+  - printed
+  - metal
+  source: 03-Laufwerkstraeger-Montage.pdf
+  source_page: 2
+  source_revision: 28.12.2026 · 21:34
+  images:
+  - assets/steps/03.2/view-01.png
+  - assets/steps/03.2/view-02.png
+- id: '03.3'
+  image_status: approved_drawing
+  chapter: '03'
+  first: false
+  subtitle:
+    en: Drive bay · 4 × M3 × 8 countersunk screws
+    de: Laufwerksschacht · 4 × Senkschraube M3 × 8
+  captions:
+    en:
+    - Assembly view
+    - Assembled
+    - Alternative mounting holes
+    de:
+    - Montageansicht
+    - Montierter Zustand
+    - Alternative Befestigungsbohrungen
+  parts:
+  - id: countersunk_m3x8
+    qty: 4
+  variants:
+  - printed
+  - metal
+  source: 03-Laufwerkstraeger-Montage.pdf
+  source_page: 3
+  source_revision: 28.12.2026 · 21:34
+  images:
+  - assets/steps/03.3/view-01.png
+  - assets/steps/03.3/view-02.png
+  - assets/steps/03.3/view-03.png
+- id: '03.4'
+  image_status: approved_drawing
+  chapter: '03'
+  first: false
+  subtitle:
+    en: TEAC DV-28E-V · preassembled drive bay · 2 × M2 × 4 socket-head screws
+    de: TEAC DV-28E-V · Vormontierter Laufwerksschacht · 2 × Zylinderschraube M2 ×
+      4
+  captions:
+    en:
+    - Assembly view
+    - Assembled
+    de:
+    - Montageansicht
+    - Montierter Zustand
+  parts:
+  - id: screw_m2x4
+    qty: 2
+  variants:
+  - printed
+  - metal
+  source: 03-Laufwerkstraeger-Montage.pdf
+  source_page: 4
+  source_revision: 28.12.2026 · 21:34
+  images:
+  - assets/steps/03.4/view-01.png
+  - assets/steps/03.4/view-02.png
+- id: '04.1'
+  image_status: approved_drawing
+  chapter: '04'
+  first: true
+  subtitle:
+    en: Preassembled display unit from step 02.1 · 4 × M3 × 8 socket-head screws
+    de: Vormontierte Displayeinheit aus Schritt 02.1 · 4 × Zylinderschraube M3 × 8
+  captions:
+    en:
+    - Assembly view
+    - Display fitted
+    de:
+    - Montageansicht
+    - Display in Einbaulage
+  parts:
+  - id: screw_m3x8
+    qty: 4
+  variants:
+  - printed
+  - metal
+  source: 04-Base-Frontmontage.pdf
+  source_page: 1
+  source_revision: 30.12.2026 · 11:38
+  images:
+  - assets/steps/04.1/view-01.png
+  - assets/steps/04.1/view-02.png
+- id: '04.2'
+  image_status: approved_drawing
+  chapter: '04'
+  first: false
+  subtitle:
+    en: Preassembled unit from step 02.4 · 4 × M3 × 8 socket-head screws
+    de: Vormontierte Einheit aus Schritt 02.4 · 4 × Zylinderschraube M3 × 8
+  captions:
+    en:
+    - Assembly view
+    - Attachment to base
+    de:
+    - Montageansicht
+    - Befestigung an der Base
+  parts:
+  - id: screw_m3x8
+    qty: 4
+  variants:
+  - printed
+  - metal
+  source: 04-Base-Frontmontage.pdf
+  source_page: 2
+  source_revision: 30.12.2026 · 11:38
+  images:
+  - assets/steps/04.2/view-01.png
+  - assets/steps/04.2/view-02.png
+- id: '04.3'
+  image_status: approved_drawing
+  chapter: '04'
+  first: false
+  subtitle:
+    en: 40-pin IDC ribbon cable · P1 on controller board
+    de: 40-poliges IDC-Flachbandkabel · P1 am Controllerboard
+  captions:
+    en:
+    - Cable routing on base
+    - IDC socket at P1
+    de:
+    - Kabelverlauf auf der Base
+    - IDC-Buchse an P1
+  parts: []
+  variants:
+  - printed
+  - metal
+  source: 04-Base-Frontmontage.pdf
+  source_page: 3
+  source_revision: 30.12.2026 · 11:38
+  images:
+  - assets/steps/04.3/view-01.png
+  - assets/steps/04.3/view-02.png
+- id: '04.4'
+  image_status: approved_drawing
+  chapter: '04'
+  first: false
+  subtitle:
+    en: Fan signal lead · 2 × female DuPont, 20 cm · Molex 22-01-2027
+    de: Lüfter-Signalleitung · 2 × DuPont Female, 20 cm · Molex 22-01-2027
+  captions:
+    de:
+    - Kabelverlauf auf der Base
+    - Am Controllerboard
+    - Freier Stecker
+    en:
+    - Cable routing on base
+    - At controller board
+    - Free connector
+  parts: []
+  variants:
+  - printed
+  - metal
+  source: 04-Base-Frontmontage.pdf
+  source_page: 4
+  source_revision: 30.12.2026 · 11:38
+  images:
+  - assets/steps/04.4/view-01.png
+  - assets/steps/04.4/view-02.png
+  - assets/steps/04.4/view-03.png
+- id: '04.5'
+  image_status: approved_drawing
+  chapter: '04'
+  first: false
+  subtitle:
+    en: Display cable included with Waveshare SKU 14747 · 7-pin JST-PH
+    de: Display-Anschlusskabel aus Lieferumfang Waveshare SKU 14747 · 7-polig JST-PH
+  captions:
+    en:
+    - Cable routing on base
+    - Controller board pinout (SPI)
+    de:
+    - Kabelverlauf auf der Base
+    - Pinbelegung am Controllerboard (SPI)
+  parts: []
+  variants:
+  - printed
+  - metal
+  source: 04-Base-Frontmontage.pdf
+  source_page: 5
+  source_revision: 30.12.2026 · 11:38
+  images:
+  - assets/steps/04.5/view-01.png
+  - assets/steps/04.5/view-02.png
+- id: '05.1'
+  image_status: approved_drawing
+  chapter: '05'
+  first: true
+  subtitle:
+    en: 5 V DC fan · 50 × 50 × 10 / 15 mm · 4 × KB5 × 10 fan screws
+    de: 5 V DC Lüfter · 50 × 50 × 10 / 15 mm · 4 × Lüfterschraube KB5 × 10
+  captions:
+    en:
+    - Fan inside, screws outside
+    - Fastening from outside
+    de:
+    - Lüfter innen, Schrauben aussen
+    - Verschraubung von aussen
+  parts:
+  - id: fan_screws
+    qty: 4
+  variants:
+  - printed
+  source: 05-Back-Panel-Montage.pdf
+  source_page: 1
+  source_revision: 30.12.2026 · 11:38
+  images:
+  - assets/steps/05.1/view-01.png
+  - assets/steps/05.1/view-02.png
+- id: '05.2'
+  image_status: approved_drawing
+  chapter: '05'
+  first: false
+  subtitle:
+    en: RJ45 panel connector · 2 × M3 × 8 countersunk screws
+    de: RJ45 Panel-Connector · 2 × Senkschraube M3 × 8
+  captions:
+    en:
+    - Panel connector with cable and plug
+    - Network port from outside
+    de:
+    - Einbaubuchse mit Kabel und Stecker
+    - Netzwerkanschluss von aussen
+  parts:
+  - id: countersunk_m3x8
+    qty: 2
+  variants:
+  - printed
+  source: 05-Back-Panel-Montage.pdf
+  source_page: 2
+  source_revision: 30.12.2026 · 11:38
+  images:
+  - assets/steps/05.2/view-01.png
+  - assets/steps/05.2/view-02.png
+- id: '05.3'
+  image_status: approved_drawing
+  chapter: '05'
+  first: false
+  subtitle:
+    de: Wippschalter · Adam Tech SW-R3-1A-A-1-0
+    en: Rocker switch · Adam Tech SW-R3-1A-A-1-0
+  captions:
+    en:
+    - Insertion from outside
+    - Retaining clips on inside
+    de:
+    - Einsetzen von aussen
+    - Rastnasen auf der Innenseite
+  parts: []
+  variants:
+  - printed
+  source: 05-Back-Panel-Montage.pdf
+  source_page: 3
+  source_revision: 30.12.2026 · 11:38
+  images:
+  - assets/steps/05.3/view-01.png
+  - assets/steps/05.3/view-02.png
+- id: '05.4'
+  image_status: approved_drawing
+  chapter: '05'
+  first: false
+  subtitle:
+    en: DC barrel jack · washer · fastening nut
+    de: DC-Barrel-Jack · Unterlegscheibe · Befestigungsmutter
+  captions:
+    en:
+    - Jack, washer and nut
+    - Fastening from inside
+    de:
+    - Buchse, Scheibe und Mutter
+    - Befestigung von innen
+  parts:
+  - id: dc_nut
+    qty: 1
+  - id: dc_washer
+    qty: 1
+  variants:
+  - printed
+  source: 05-Back-Panel-Montage.pdf
+  source_page: 4
+  source_revision: 30.12.2026 · 11:38
+  images:
+  - assets/steps/05.4/view-01.png
+  - assets/steps/05.4/view-02.png
+- id: '05.5'
+  image_status: approved_drawing
+  chapter: '05'
+  first: false
+  subtitle:
+    en: USB hub supply lead · 2 × 4.8 mm female spade terminals
+    de: Versorgungsleitung des USB-Hubs · 2 × Flachsteckhülse 4,8 mm
+  captions:
+    en:
+    - Cable routing on inside
+    - Switch and jack connections
+    de:
+    - Kabelverlauf auf der Innenseite
+    - Anschlüsse an Schalter und Buchse
+  parts:
+  - id: spade
+    qty: 2
+  variants:
+  - printed
+  source: 05-Back-Panel-Montage.pdf
+  source_page: 5
+  source_revision: 30.12.2026 · 11:38
+  images:
+  - assets/steps/05.5/view-01.png
+  - assets/steps/05.5/view-02.png
+- id: '05.6'
+  image_status: approved_drawing
+  chapter: '05'
+  first: false
+  subtitle:
+    en: Pluggable terminal block · red positive wire · black negative wire
+    de: Steckbarer Terminal Block · Rote Plusader · Schwarze Minusader
+  captions:
+    en:
+    - Harness with free terminal plug
+    - Terminals and wire colours
+    de:
+    - Kabelsatz mit freiem Klemmenstecker
+    - Klemmen und Aderfarben
+  parts: []
+  variants:
+  - printed
+  source: 05-Back-Panel-Montage.pdf
+  source_page: 6
+  source_revision: 30.12.2026 · 11:38
+  images:
+  - assets/steps/05.6/view-01.png
+  - assets/steps/05.6/view-02.png
+- id: 05B.1
+  chapter: 05B
+  first: true
+  subtitle:
+    en: Variant B only · assembly detail pending
+    de: Nur Variante B · Montagedetail offen
+  captions:
+    en: []
+    de: []
+  parts: []
+  variants:
+  - metal
+  image_status: pending

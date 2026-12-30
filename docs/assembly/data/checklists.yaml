@@ -1,0 +1,344 @@
+checklists:
+- id: purchase
+  groups:
+  - title:
+      en: Electronics and power
+      de: Elektronik und Stromversorgung
+    entries:
+    - id: pi
+      qty: 1
+    - id: heatsink
+      qty: 1
+    - id: display
+      qty: 1
+    - id: sd_card
+      qty: 1
+    - id: usb_hub
+      qty: 1
+    - id: optical_drive
+      qty: 1
+    - id: sata_adapter
+      qty: 1
+    - id: dc_supply
+      qty: 1
+    - id: controller_board
+      qty: 1
+      note:
+        en: Project PCB, assembled
+        de: Projektplatine, bestückt
+    - id: fan_board
+      qty: 1
+      note:
+        en: Project PCB, assembled
+        de: Projektplatine, bestückt
+  - title:
+      en: Connections and cooling
+      de: Anschlüsse und Kühlung
+    entries:
+    - id: rj45
+      qty: 1
+    - id: dc_jack
+      qty: 1
+    - id: fan
+      qty: 1
+      note:
+        en: Not 12 V or 20 mm deep
+        de: Keine 12 V / 20 mm Bautiefe
+    - id: power_switch
+      qty: 1
+    - id: hub_terminal
+      qty: 1
+      note:
+        en: Check hub contents
+        de: Lieferumfang Hub prüfen
+  - title:
+      en: Cables and connector contacts
+      de: Kabel und Steckverbinder
+    entries:
+    - id: pi_power_cable
+      qty: 1
+    - id: pi_data_cable
+      qty: 1
+      note:
+        en: Included with Waveshare hub
+        de: Beim Waveshare-Hub beiliegend
+    - id: gpio_ribbon
+      qty: 1
+    - id: display_cable
+      qty: 1
+      note:
+        en: Included with display SKU 14747
+        de: Bei Display SKU 14747 beiliegend
+    - id: dc_black_30
+      qty: 1
+    - id: dc_red_30
+      qty: 1
+    - id: dc_red_5
+      qty: 1
+    - id: fan_dupont_wire
+      qty: 2
+      note:
+        en: For fan signal lead
+        de: Für Lüfter-Signalleitung
+    - id: fan_usb_power
+      qty: 1
+      note:
+        en: Open wire ends
+        de: Offene Kabelenden
+    - id: molex_housing
+      qty: 2
+      note:
+        en: 1 signal + 1 supply
+        de: 1 Signal + 1 Versorgung
+    - id: molex_crimp_terminal
+      qty: 4
+      note:
+        en: 2 per cable
+        de: 2 pro Kabel
+    - id: extra_wiring
+      qty: null
+- id: fasteners
+  groups:
+  - title:
+      en: Shared hardware
+      de: Gemeinsame Befestigungsmittel
+    entries:
+    - id: heat_inserts_m3
+      qty: null
+      from_scope: shared
+      note:
+        en: Shown on shared sheets; B check edge positions
+        de: Gemeinsame Blätter; bei B Randpositionen prüfen
+    - id: screw_m3x6
+      qty: null
+      from_scope: shared
+    - id: screw_m3x8
+      qty: null
+      from_scope: shared
+    - id: screw_m2_5x12
+      qty: null
+      from_scope: shared
+    - id: nut_m2_5
+      qty: null
+      from_scope: shared
+    - id: screw_m3x20
+      qty: null
+      from_scope: shared
+    - id: nut_m3
+      qty: null
+      from_scope: shared
+    - id: countersunk_m3x8
+      qty: null
+      from_scope: shared
+    - id: screw_m2x4
+      qty: null
+      from_scope: shared
+    - id: other_screws
+      qty: null
+      note:
+        en: Further assembly pending
+        de: Weitere Montage offen
+  - title:
+      en: Printed exterior
+      de: Gedruckte Aussenhülle
+    entries:
+    - id: heat_inserts_m3
+      qty: null
+      from_scope: printed
+      note:
+        en: Cover only
+        de: Nur Deckel
+    - id: fan_screws
+      qty: null
+      from_scope: printed
+    - id: countersunk_m3x8
+      qty: null
+      from_scope: printed
+      note:
+        en: RJ45; no extra nuts
+        de: RJ45; keine zusätzlichen Muttern
+    - id: dc_nut
+      qty: null
+      from_scope: printed
+    - id: dc_washer
+      qty: null
+      from_scope: printed
+    - id: spade
+      qty: null
+      from_scope: printed
+    - id: case_fasteners
+      qty: null
+    variant: printed
+  - title:
+      en: Sheet-metal exterior
+      de: Blech-Aussenhülle
+    entries:
+    - id: fan_screws
+      qty: null
+      note:
+        en: Metal fastening to confirm
+        de: Befestigung am Blech prüfen
+    - id: countersunk_m3x8
+      qty: null
+      note:
+        en: RJ45 fastening to confirm
+        de: RJ45-Befestigung prüfen
+    - id: dc_nut
+      qty: null
+      note:
+        en: Fit to enclosure to confirm
+        de: Passform am Blech prüfen
+    - id: dc_washer
+      qty: null
+    - id: spade
+      qty: null
+    - id: case_fasteners
+      qty: null
+    - id: shim_fasteners
+      qty: null
+    variant: metal
+- id: fabrication
+  groups:
+  - title:
+      en: Common internal parts
+      de: Gemeinsame Innenteile
+    entries:
+    - id: base
+      qty: 1
+      note:
+        en: Integrated cable tie loops
+        de: Kabelbinder-Ösen integriert
+    - id: ceiling_bracket
+      qty: 1
+    - id: display_bracket
+      qty: 1
+    - id: controller_bracket
+      qty: 1
+    - id: encoder_knob
+      qty: 1
+    - id: filter_meshes
+      qty: 2
+      note:
+        en: Check fit for both
+        de: Passform beider Varianten prüfen
+    - id: drive_crossbeams
+      qty: 2
+    - id: drive_supports
+      qty: 2
+      note:
+        en: 1 left + 1 right
+        de: 1 links + 1 rechts
+    - id: push_buttons
+      qty: null
+    - id: pi_bracket
+      qty: 1
+    - id: slim_drive_bracket
+      qty: 1
+  - title:
+      en: Printed exterior
+      de: Gedruckte Aussenhülle
+    entries:
+    - id: case_cover
+      qty: 1
+    - id: side_left
+      qty: 1
+    - id: side_right
+      qty: 1
+    - id: front_panel
+      qty: 1
+    - id: back_panel
+      qty: 1
+    variant: printed
+  - title:
+      en: Sheet-metal exterior
+      de: Blech-Aussenhülle
+    entries:
+    - id: sheet_metal
+      qty: 1
+      note:
+        en: Drawing in repository
+        de: Zeichnung im Repository
+    - id: shim
+      qty: 1
+      note:
+        en: Not in repository yet
+        de: Noch nicht im Repository
+      status: pending
+    variant: metal
+- id: tools
+  groups:
+  - title:
+      en: Fabrication and mechanical assembly
+      de: Fertigung und mechanische Montage
+    entries:
+    - id: printer
+      qty: null
+      status: suggested
+    - id: filament
+      qty: null
+      status: suggested
+    - id: hex_driver
+      qty: null
+      note:
+        en: Match fasteners
+        de: Passend zu Schrauben
+      status: suggested
+    - id: pliers
+      qty: null
+      status: suggested
+    - id: caliper
+      qty: null
+      status: suggested
+    - id: tweezers
+      qty: null
+      status: suggested
+    - id: deburr
+      qty: null
+      status: suggested
+    - id: insert_tool
+      qty: null
+      status: suggested
+  - title:
+      en: Electrical and software preparation
+      de: Elektrik und Software-Vorbereitung
+    entries:
+    - id: cutters
+      qty: null
+      status: suggested
+    - id: stripper
+      qty: null
+      status: suggested
+    - id: iron
+      qty: null
+      note:
+        en: If soldering is needed
+        de: Falls Lötarbeiten nötig
+      status: optional
+    - id: meter
+      qty: null
+      status: suggested
+    - id: esd
+      qty: null
+      status: suggested
+    - id: sd_reader
+      qty: null
+      status: suggested
+    - id: computer
+      qty: null
+      status: suggested
+    - id: crimper
+      qty: null
+      note:
+        en: Suitable for specified contacts
+        de: Passend zu den vorgesehenen Kontakten
+  - title:
+      en: For sheet-metal production
+      de: Für die Blechfertigung
+    entries:
+    - id: sheet_tools
+      qty: null
+      note:
+        en: Use released drawing
+        de: Freigegebene Zeichnung nutzen
+      status: suggested
+    variant: metal

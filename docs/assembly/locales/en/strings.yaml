@@ -1,0 +1,63 @@
+title: Assembly manual
+language: English
+draft: PROTOTYPE · NOT FOR ASSEMBLY
+cover_subtitle: Mechanical assembly · steps 01–05 · variant B in preparation
+cover_caption: Front panel — CAD preview, not the complete product.
+author_label: Author
+website_label: Website
+repository_label: GitHub
+contents: Contents
+intro: Before you begin
+bom: Parts for the sample steps
+bom_caption: Partial list for the two sample steps only; not a shopping list.
+steps: Sample assembly steps
+step: STEP
+required: Required parts
+part: Component
+quantity: Qty.
+specification: Specification
+evidence: Basis
+unknown: TBD
+source_bom: Draft BOM
+example: Example
+pending: Pending
+maintainer: Maintainer note
+cad_preview: Isolated CAD part — temporary illustration; not an assembly drawing.
+approved_drawing: Assembly drawing.
+note: NOTE
+warning: CAUTION
+check: CHECK
+step_titles:
+  '01.1': Case base
+  '01.2': Raspberry Pi bracket
+  '01.3': Display bracket
+  '01.4': Left drive support
+  '01.5': Right drive support
+  '01.6': Upper frame
+  '01.7': Case cover
+  '01.8': Controller board bracket
+  '02.1': Attach the OLED module to the bracket
+  '02.2': Attach the Raspberry Pi to its bracket
+  '02.3': Fit the processor heatsink
+  '02.4': Attach the controller board to its bracket
+  '03.1': Attach the front crossbeam
+  '03.2': Attach the rear crossbeam
+  '03.3': Fit the drive bay
+  '03.4': Slide in and secure the drive
+  '04.1': Attach the display bracket
+  '04.2': Attach the controller board bracket
+  '04.3': Connect the IDC ribbon cable
+  '04.4': Connect the fan control cable
+  '04.5': Connect the display cable
+  '05.1': Attach the fan to the back panel
+  '05.2': Attach the RJ45 panel connector
+  '05.3': Snap in the power switch
+  '05.4': Secure the threaded DC jack
+  '05.5': Route the supply leads through the switch
+  '05.6': Secure the wires in the green terminal plug
+  05B.1: Rear connections and fan on the metal enclosure
+insert_legend: 'Insertion direction · Filled arrowhead: visible entry · Open arrowhead:
+  hidden entry'
+source_revision: STEP model
+skip_a: A only – for B see section 05B.
+pending_sheet: Assembly drawing pending

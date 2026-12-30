@@ -1,0 +1,219 @@
+"""Regression tests for the assembly-document build, independent of hardware."""
+import shutil
+import base64
+import tempfile
+import unittest
+from pathlib import Path
+
+import build
+import yaml
+
+
+class BuildTests(unittest.TestCase):
+    """Test source validation, derived quantities and real PDF compilation."""
+
+    def setUp(self):
+        """Use an isolated copy so invalid fixtures never alter the manual."""
+        self.temp = tempfile.TemporaryDirectory(dir=build.ROOT.parent)
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name) / "assembly"
+        shutil.copytree(build.ROOT, self.root,
+                        ignore=shutil.ignore_patterns("dist", ".build", ".venv", "__pycache__"))
+
+        # Synthetic 1×1 PNG fixtures only; never distributed as manual artwork.
+        png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=")
+        for step in yaml.safe_load((self.root / "data/steps.yaml").read_text())["steps"]:
+            for path in step.get("images", []):
+                (self.root / path).write_bytes(png)
+
+    def change_yaml(self, name, modify):
+        """Alter a test fixture only."""
+        path = self.root / name
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        modify(data)
+        path.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+
+    def test_valid_sources(self):
+        """Both complete locales validate."""
+        _, _, steps, locales = build.collect(self.root)
+        self.assertEqual(list(locales), ["en", "de"])
+        self.assertEqual(len(steps), 28)
+        self.assertEqual([steps[0]["id"], steps[-1]["id"]], ["01.1", "05B.1"])
+
+    def test_invalid_repository_link(self):
+        """Project URLs must be valid HTTPS links."""
+        self.change_yaml("manual.yaml", lambda d: d.update(repository="not-a-url"))
+        with self.assertRaisesRegex(build.ValidationError, "Invalid HTTPS URL|invalid HTTPS URL"):
+            build.collect(self.root)
+
+    def test_missing_cover_author_label(self):
+        """All locales must have the author label."""
+        self.change_yaml("locales/de/strings.yaml", lambda d: d.pop("author_label"))
+        with self.assertRaisesRegex(build.ValidationError, "Missing string"):
+            build.collect(self.root)
+
+    def test_missing_translation(self):
+        """Missing localized Markdown is rejected."""
+        (self.root / "locales/de/step-02.1.md").unlink()
+        with self.assertRaisesRegex(build.ValidationError, "Missing or empty translation"):
+            build.collect(self.root)
+
+    def test_missing_image(self):
+        """Missing CAD illustration is rejected."""
+        (self.root / "assets/steps/01.1/view-01.png").unlink()
+        with self.assertRaisesRegex(build.ValidationError, "Missing or unsafe asset"):
+            build.collect(self.root)
+
+    def test_unknown_part(self):
+        """A step may not reference an undefined part."""
+        self.change_yaml("data/steps.yaml", lambda d: d["steps"][8]["parts"][0].update(id="unknown"))
+        with self.assertRaisesRegex(build.ValidationError, "Unknown part"):
+            build.collect(self.root)
+
+    def test_invalid_quantity(self):
+        """A non-positive quantity is rejected."""
+        self.change_yaml("data/steps.yaml", lambda d: d["steps"][8]["parts"][0].update(qty=0))
+        with self.assertRaisesRegex(build.ValidationError, "Invalid quantity"):
+            build.collect(self.root)
+
+    def test_missing_part_name(self):
+        """Every part needs a name for each configured locale."""
+        self.change_yaml("data/parts.yaml", lambda d: d["parts"]["display"]["name"].pop("de"))
+        with self.assertRaisesRegex(build.ValidationError, "Missing part translation"):
+            build.collect(self.root)
+
+    def test_totals(self):
+        """Quantities sum across steps and unknowns propagate."""
+        result = build.totals([
+            {"parts": [{"id": "known", "qty": 4}, {"id": "unknown", "qty": 2}]},
+            {"parts": [{"id": "known", "qty": 2}, {"id": "unknown", "qty": None}]},
+        ])
+        self.assertEqual(result, [{"id": "known", "qty": 6}, {"id": "unknown", "qty": None}])
+
+    def test_duplicate_step(self):
+        """Duplicate step identifiers are rejected."""
+        self.change_yaml("data/steps.yaml", lambda d: d["steps"][1].update(id="01.1"))
+        with self.assertRaisesRegex(build.ValidationError, "Duplicate step IDs"):
+            build.collect(self.root)
+
+    def test_unknown_checklist_part(self):
+        self.change_yaml("data/checklists.yaml", lambda d: d["checklists"][0]["groups"][0]["entries"][0].update(id="unknown"))
+        with self.assertRaisesRegex(build.ValidationError, "Unknown checklist part"):
+            build.collect(self.root)
+
+    def test_invalid_checklist_quantity(self):
+        self.change_yaml("data/checklists.yaml", lambda d: d["checklists"][0]["groups"][0]["entries"][0].update(qty=0))
+        with self.assertRaisesRegex(build.ValidationError, "Invalid checklist quantity"):
+            build.collect(self.root)
+
+    def test_unknown_step_variant(self):
+        self.change_yaml("data/steps.yaml", lambda d: d["steps"][0].update(variants=["invalid"]))
+        with self.assertRaisesRegex(build.ValidationError, "Invalid step variants"):
+            build.collect(self.root)
+
+    def test_missing_checklist_translation(self):
+        self.change_yaml("locales/de/checklists.yaml", lambda d: d["title"].pop("purchase"))
+        with self.assertRaisesRegex(build.ValidationError, "Missing checklist translation"):
+            build.collect(self.root)
+
+    def test_enclosure_branches(self):
+        manual, _, steps, _ = build.collect(self.root)
+        fabrication = next(c for c in manual["checklists"] if c["id"] == "fabrication")
+        groups = {g.get("variant"): {e["id"] for e in g["entries"]} for g in fabrication["groups"]}
+        self.assertEqual(groups["printed"], {"case_cover", "front_panel", "back_panel", "side_left", "side_right"})
+        self.assertEqual(groups["metal"], {"sheet_metal", "shim"})
+        self.assertFalse(groups[None] & (groups["printed"] | groups["metal"]))
+        self.assertEqual({step["id"] for step in steps if step["variants"] == ["printed"]},
+                         {"01.7", *[f"05.{i}" for i in range(1,7)]})
+        self.assertEqual([step["id"] for step in steps if step["variants"] == ["metal"]], ["05B.1"])
+        self.assertEqual(steps[-1]["image_status"], "pending")
+        self.assertNotIn("image", steps[-1])
+
+    def test_minimum_quantity_from_step(self):
+        def change(d):
+            next(st for st in d["steps"] if st["id"]=="03.1")["parts"][0]["qty"] = 7
+        self.change_yaml("data/steps.yaml", change)
+        manual, _, _, _ = build.collect(self.root)
+        items = [e for c in manual["checklists"] for g in c["groups"] for e in g["entries"]
+                 if e.get("from_scope")=="shared" and e["id"]=="screw_m3x8"]
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["qty"], 21)
+        self.assertTrue(items[0]["minimum"])
+
+    def test_insert_counts(self):
+        manual, _, steps, _ = build.collect(self.root)
+        self.assertFalse(any("coordinates" in st for st in steps))
+        items = [e for c in manual["checklists"] for g in c["groups"] for e in g["entries"] if e["id"]=="heat_inserts_m3"]
+        self.assertEqual([(e["from_scope"],e["qty"]) for e in items], [("shared",54),("printed",2)])
+
+    def test_image_caption_mismatch(self):
+        self.change_yaml("data/steps.yaml", lambda d: d["steps"][0]["images"].pop())
+        with self.assertRaisesRegex(build.ValidationError, "Image/caption mismatch"):
+            build.collect(self.root)
+
+    def test_preflight_missing_images(self):
+        (self.root / "assets/steps/01.1/view-01.png").unlink()
+        build.collect(self.root, allow_missing_images=True)
+
+    def test_pending_step_cannot_have_drawing(self):
+        self.change_yaml("data/steps.yaml", lambda d: d["steps"][-1].update(image="assets/steps/05.1.png"))
+        with self.assertRaisesRegex(build.ValidationError, "Pending step cannot"):
+            build.collect(self.root)
+
+    def test_variant_specific_counts(self):
+        manual, _, _, _ = build.collect(self.root)
+        items = [e for c in manual["checklists"] for g in c["groups"] for e in g["entries"]
+                 if e["id"]=="countersunk_m3x8"]
+        self.assertEqual([e["qty"] for e in items], [4,2,None])
+
+    def test_purchased_wiring_quantities(self):
+        manual, parts, _, _ = build.collect(self.root)
+        purchase = next(c for c in manual["checklists"] if c["id"] == "purchase")
+        entries = {e["id"]: e["qty"] for g in purchase["groups"] for e in g["entries"]}
+        expected = {"dc_black_30": 1, "dc_red_30": 1, "dc_red_5": 1,
+                    "fan_dupont_wire": 2, "fan_usb_power": 1,
+                    "molex_housing": 2, "molex_crimp_terminal": 4,
+                    "fan_board": 1, "pi_power_cable": 1, "pi_data_cable": 1,
+                    "display_cable": 1}
+        self.assertEqual({key: entries[key] for key in expected}, expected)
+        self.assertNotIn("hub_wires", entries)
+        self.assertNotIn("fan_wiring", entries)
+        self.assertNotIn("fan_control_cable", entries)
+        self.assertEqual(parts["molex_housing"]["specification"], "Molex 22-01-2027")
+        self.assertIn("08650805", parts["molex_crimp_terminal"]["specification"])
+        self.assertIn("AWG 16 / 18", parts["dc_black_30"]["specification"])
+        self.assertIn("30 cm / 1 ft", parts["dc_red_30"]["specification"])
+        self.assertIn("5 cm / 2 in", parts["dc_red_5"]["specification"])
+
+    def test_fan_voltage_and_reference_switch(self):
+        _, parts, steps, _ = build.collect(self.root)
+        fan = parts["fan"]["specification"]
+        self.assertIn("5 V DC", fan)
+        self.assertIn("50 × 50 × 10 / 15 mm", fan)
+        self.assertNotIn("12 V", fan)
+        self.assertIn("12 V", parts["dc_supply"]["specification"])
+        self.assertIn("Adam Tech SW-R3-1A-A-1-0", parts["power_switch"]["specification"])
+        st = next(s for s in steps if s["id"] == "05.1")
+        self.assertIn("5 V DC", st["subtitle"]["en"])
+        self.assertNotIn("Gelid", st["subtitle"]["en"])
+
+    def test_integrated_cable_tie_loops(self):
+        manual, parts, _, _ = build.collect(self.root)
+        fab = next(c for c in manual["checklists"] if c["id"] == "fabrication")
+        entries = {e["id"]: e for g in fab["groups"] for e in g["entries"]}
+        self.assertNotIn("cable_tie_loop", entries)
+        self.assertNotIn("cable_tie_loop", parts)
+        self.assertIn("Integrated cable tie loops", entries["base"]["note"]["en"])
+
+    def test_both_pdfs(self):
+        """Actually compile both languages using Pandoc and Typst."""
+        manual, parts, steps, locales = build.collect(self.root)
+        for lang, strings in locales.items():
+            with self.subTest(lang=lang):
+                pdf = build.build(lang, manual, parts, steps, strings, "test-1", self.root)
+                self.assertTrue(pdf.read_bytes().startswith(b"%PDF-"))
+                self.assertGreater(pdf.stat().st_size, 10000)
+
+
+if __name__ == "__main__":
+    unittest.main()

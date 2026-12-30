@@ -1,0 +1,97 @@
+# SonosCDPlayer — multilingual assembly manual (0.6 prototype)
+
+Standalone documentation build for both enclosure variants. The 27 supplied
+technical sheets 01.1–05.6 replace the two sample steps. Section 05B.1 is an
+explicit placeholder for the sheet-metal rear mounting instructions.
+This is not a complete, released mechanical assembly or procurement guide.
+
+## Build locally
+
+Requirements: Python 3.11+ (tested with 3.12), Pandoc 3.1.11.1+ with Typst writer,
+DejaVu Sans fonts, and the pinned Python dependencies. Typst 0.14.2 is provided
+by the Python package; no separate Typst CLI is required.
+
+From `docs/assembly`:
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python build.py --check
+python build.py --all
+python build.py --lang de
+python -m unittest discover -s tests -v
+```
+
+On Windows PowerShell use `.venv\Scripts\Activate.ps1`. Once installed, builds
+require no internet access. Generated PDFs appear in `dist/` and temporary
+Typst/JSON sources in `.build/`.
+
+## Source structure
+
+- `manual.yaml`: document metadata and languages.
+- `data/steps.yaml`: ordered chapter/sheet IDs, bilingual sheet subtitles,
+  captions, source PDF/page/revision, image pointers,
+  newly used fasteners and variant applicability.
+- `data/parts.yaml`: shared component catalogue and specifications.
+- `data/checklists.yaml`: checklist categories, groups, quantities and
+  translation notes. `from_scope: shared|printed|metal` calculates minimum
+  quantities from sheets applicable to the given scope. Shared means a step
+  assigned to both variants; printed/metal mean exclusive steps. Counts are
+  incremental, not totals of all components already assembled.
+- `data/variants.yaml`: enclosure descriptions.
+- `locales/{en,de}/step-XX.Y.md`: editable localized assembly instructions
+  and notices; `strings.yaml` contains sheet titles and UI labels.
+- `assets/steps/`: individual PNGs, one directory per sheet; see `IMAGE-MANIFEST.csv`.
+- `source-drawings/`: unchanged original German PDFs, retained for traceability.
+- `templates/manual.typ`: common portrait preparation and portrait technical
+  sheet layout. `templates/callouts.lua`: Pandoc note/warning/check conversion.
+- `tests/test_build.py`: regression tests, including real builds.
+- `dist/`: generated bilingual sample PDFs.
+
+## Image handover
+
+The PNGs are intentionally absent. Render each view separately, without page titles
+or captions, preferably 2400 pixels wide or more, on white or transparent background.
+Keep insertion IDs, arrows and Pin 1 markings. Use language-neutral graphics;
+for 03.3 use hole markers and for 04.5 use the pinout diagram (signal names unchanged).
+The manifest specifies every path and caption, including the three views for 04.4.
+Run `python build.py --check --allow-missing-images` before adding PNGs;
+then run the normal strict check and both builds. Missing PNGs prevent PDF builds.
+Original PDFs are retained for provenance only, not embedded in the new manual.
+
+## Authoring workflow
+
+1. Add a new sheet with a stable ID such as `06.1`, its chapter, title in both
+   locale dictionaries, subtitle, captions, newly consumed fasteners,
+   source metadata and figure(s). Create both Markdown instruction files.
+2. Set `first: true` for the first sheet of a chapter. The contents lists
+   chapter headings. Keep the existing original step numbers unchanged.
+3. Set `variants: [printed, metal]` for common work,
+   `variants: [printed]` for A only, `variants: [metal]` for B only.
+   Sheet 01.7 (case cover) and all six sheets in chapter 05 apply only to A.
+   Section 05B records B's rear component mounting, which is not yet detailed.
+4. Mark incomplete drawings with `image_status: pending` and no image or
+   quantities; explain the outstanding work in Markdown. Do not reuse A
+   drawings for B.
+5. Use `qty: null` for unresolved quantities. A derived minimum count uses
+   `from_scope` and sums only the matching steps. Distinct shared and
+   variant-specific checklist groups must not be added together across both
+   variants. The table is not yet a complete BOM.
+6. Notes use Markdown fenced divs, for example:
+
+```markdown
+::: warning
+Do not proceed until the drawing is approved.
+:::
+```
+
+7. Run validation and both builds. Verify page count, outline, sheet IDs,
+   image legibility, and all new content in both languages.
+
+## Integration
+
+Copy this self-contained directory into the project's existing `docs/`
+directory after review. Do not overwrite the existing top-level BOM or runtime
+dependencies. No CI workflow or public repository changes were made.
+Source PDF drawings and derived figures retain the original project attribution.

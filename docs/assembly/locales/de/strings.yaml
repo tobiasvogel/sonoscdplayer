@@ -1,0 +1,63 @@
+title: Montageanleitung
+language: Deutsch
+draft: PROTOTYP · NICHT ZUR MONTAGE
+cover_subtitle: Mechanische Montage · Schritte 01–05 · Variante B in Vorbereitung
+cover_caption: Frontplatte — CAD-Vorschau, nicht das vollständige Produkt.
+author_label: Autor
+website_label: Website
+repository_label: GitHub
+contents: Inhaltsverzeichnis
+intro: Vor dem Start
+bom: Teilstückliste der Beispielschritte
+bom_caption: Teilliste nur für die beiden Beispielschritte; keine Einkaufsliste.
+steps: Beispiel-Montageschritte
+step: SCHRITT
+required: Benötigte Bauteile
+part: Bauteil
+quantity: Anz.
+specification: Spezifikation
+evidence: Grundlage
+unknown: Offen
+source_bom: BOM-Entwurf
+example: Beispiel
+pending: Offen
+maintainer: Projektangabe
+cad_preview: CAD-Einzelteil — temporäre Illustration; keine Montagezeichnung.
+approved_drawing: Montagezeichnung.
+note: HINWEIS
+warning: ACHTUNG
+check: KONTROLLE
+step_titles:
+  '01.1': Gehäuseunterteil (Base)
+  '01.2': Raspberry-Pi-Halter
+  '01.3': Display-Halterung
+  '01.4': Laufwerksstütze links
+  '01.5': Laufwerksstütze rechts
+  '01.6': Oberer Rahmen
+  '01.7': Gehäusedeckel
+  '01.8': Controllerboard-Halterung
+  '02.1': OLED-Modul an der Halterung befestigen
+  '02.2': Raspberry Pi auf dem Halter befestigen
+  '02.3': Kühlkörper auf dem Prozessor montieren
+  '02.4': Controllerboard an der Halterung befestigen
+  '03.1': Vordere Querstrebe anschrauben
+  '03.2': Hintere Querstrebe anschrauben
+  '03.3': Laufwerksschacht aufsetzen
+  '03.4': Laufwerk einschieben und sichern
+  '04.1': Display-Halterung befestigen
+  '04.2': Controllerboard-Halterung befestigen
+  '04.3': IDC-Flachbandkabel aufstecken
+  '04.4': Lüfter-Steuerungskabel anschliessen
+  '04.5': Displaykabel anschliessen
+  '05.1': Lüfter am Back-Panel befestigen
+  '05.2': RJ45-Einbaubuchse befestigen
+  '05.3': Power-Switch einrasten
+  '05.4': DC-Buchse am Gewinde befestigen
+  '05.5': Versorgungskabel über den Schalter führen
+  '05.6': Adern im grünen Klemmenstecker befestigen
+  05B.1: Anschlüsse und Lüfter an der Blechhülle
+insert_legend: 'Einsetzrichtung · Gefüllte Spitze: sichtbarer Eingang · Offene Spitze:
+  verdeckter Eingang'
+source_revision: STEP-Modell
+skip_a: Nur A – bei B Abschnitt 05B beachten.
+pending_sheet: Montagezeichnung ausstehend

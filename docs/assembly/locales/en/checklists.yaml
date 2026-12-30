@@ -1,0 +1,34 @@
+title:
+  purchase: Purchased components
+  fasteners: Screws & fasteners
+  fabrication: Printed parts & enclosure
+  tools: Tools & supplies
+subtitle:
+  purchase: Off-the-shelf parts and separately procured project hardware for both
+    variants.
+  fasteners: Check the available hardware against the final approved drawings.
+  fabrication: Print the common parts and choose exactly one of the two exterior variants.
+  tools: Suggested equipment for preparing and assembling both versions of the player.
+note:
+  purchase: Partial BOM. Do not buy included cables twice. Check compatibility and
+    package contents; confirm pin assignment and crimp terminal selection before wiring.
+  fasteners: 'Minimum amounts from supplied sheets, not total demand. B: shown specifications
+    are A references; confirm metal hardware and insert locations for B.'
+  fabrication: Quantities are indicative CAD counts, not a final print plan. Confirm
+    print material, settings, quantities and filter fit. The greyed-out shim is not
+    yet available.
+  tools: Suggested list only. Select driver and insert tip sizes against the approved
+    fastener list; no specific tool model is required here.
+check: Ready
+item: Component
+details: Specification / notes
+quantity: Qty.
+unknown: Open
+optional: optional
+pending: pending
+suggested: suggested
+choose: Choose one enclosure variant
+common: Both variants · shared internal assembly
+part_all: Both variants
+scope: Shared assembly step
+minimum: min.

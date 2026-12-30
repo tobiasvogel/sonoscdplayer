@@ -1,0 +1,19 @@
+variants:
+  printed:
+    code: A
+    name:
+      en: 3D-printed enclosure
+      de: 3D-Druck-Gehäuse
+    description:
+      en: Printed cover, side panels, front and back panel.
+      de: Gedruckter Deckel, Seitenwände, Frontplatte und Rückwand.
+  metal:
+    code: B
+    name:
+      en: Sheet-metal enclosure
+      de: Blechgehäuse
+    description:
+      en: Sheet-metal enclosure and a shim screwed to the upper frame instead of the
+        printed cover. Same internal assembly.
+      de: Blechgehäuse und Shim, der statt des Deckels auf den oberen Rahmen geschraubt
+        wird. Identischer Innenaufbau.

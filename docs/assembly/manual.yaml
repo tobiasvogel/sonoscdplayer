@@ -1,0 +1,12 @@
+project: SonosCDPlayer
+author: Tobias X. Vogel
+website: https://sonoscdplayer.diy
+repository: https://github.com/tobiasvogel/sonoscdplayer
+version: 0.6-prototype
+status: draft
+languages:
+- en
+- de
+primary_language: en
+cover: assets/cover.png
+logo: assets/logo.svg
