@@ -27,6 +27,14 @@ On Windows PowerShell use `.venv\Scripts\Activate.ps1`. Once installed, builds
 require no internet access. Generated PDFs appear in `dist/` and temporary
 Typst/JSON sources in `.build/`.
 
+## Build on GitHub
+
+The workflow *assembly manual* (`.github/workflows/assembly-manual.yml`) runs
+on demand: Actions › *assembly manual* › *Run workflow*, optionally with the
+version to print. It installs Pandoc 3.1.11.1 and the pinned Python packages,
+runs `build.py --check`, the build tests and `build.py --all`, and attaches the
+PDFs to the run as the artifact `assembly-manual-<run number>` (kept 30 days).
+
 ## Source structure
 
 - `manual.yaml`: document metadata and languages.
@@ -43,7 +51,12 @@ Typst/JSON sources in `.build/`.
 - `locales/{en,de}/step-XX.Y.md`: editable localized assembly instructions
   and notices; `strings.yaml` contains sheet titles and UI labels.
 - `assets/steps/`: individual PNGs, one directory per sheet; see `IMAGE-MANIFEST.csv`.
-- `source-drawings/`: unchanged original German PDFs, retained for traceability.
+- `source` and `source_page` in `data/steps.yaml`: the original German draft
+  each sheet comes from, for traceability; the drafts themselves are not in
+  the repository.
+- `assets/`: images of the manual. An entry may be a symbolic link to a file
+  elsewhere in the repository (`assets/logo.svg` links to `docs/logo_new.svg`),
+  never to one outside it.
 - `templates/manual.typ`: common portrait preparation and portrait technical
   sheet layout. `templates/callouts.lua`: Pandoc note/warning/check conversion.
 - `tests/test_build.py`: regression tests, including real builds.
@@ -58,7 +71,7 @@ for 03.3 use hole markers and for 04.5 use the pinout diagram (signal names unch
 The manifest specifies every path and caption, including the three views for 04.4.
 Run `python build.py --check --allow-missing-images` before adding PNGs;
 then run the normal strict check and both builds. Missing PNGs prevent PDF builds.
-Original PDFs are retained for provenance only, not embedded in the new manual.
+The original drafts are named for provenance only, not embedded in the new manual.
 
 ## Authoring workflow
 
@@ -93,5 +106,5 @@ Do not proceed until the drawing is approved.
 
 Copy this self-contained directory into the project's existing `docs/`
 directory after review. Do not overwrite the existing top-level BOM or runtime
-dependencies. No CI workflow or public repository changes were made.
+dependencies.
 Source PDF drawings and derived figures retain the original project attribution.

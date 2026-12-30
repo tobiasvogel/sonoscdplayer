@@ -1,12 +1,23 @@
 """Regression tests for the assembly-document build, independent of hardware."""
 import shutil
-import base64
+import struct
 import tempfile
+import zlib
 import unittest
 from pathlib import Path
 
 import build
 import yaml
+
+
+def one_pixel_png() -> bytes:
+    """A valid 1×1 grey PNG (Typst checks the chunk checksums)."""
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
+    header = struct.pack(">IIBBBBB", 1, 1, 8, 0, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+            + chunk(b"IDAT", zlib.compress(b"\x00\x80")) + chunk(b"IEND", b""))
 
 
 class BuildTests(unittest.TestCase):
@@ -21,7 +32,7 @@ class BuildTests(unittest.TestCase):
                         ignore=shutil.ignore_patterns("dist", ".build", ".venv", "__pycache__"))
 
         # Synthetic 1×1 PNG fixtures only; never distributed as manual artwork.
-        png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=")
+        png = one_pixel_png()
         for step in yaml.safe_load((self.root / "data/steps.yaml").read_text())["steps"]:
             for path in step.get("images", []):
                 (self.root / path).write_bytes(png)
@@ -149,6 +160,40 @@ class BuildTests(unittest.TestCase):
     def test_image_caption_mismatch(self):
         self.change_yaml("data/steps.yaml", lambda d: d["steps"][0]["images"].pop())
         with self.assertRaisesRegex(build.ValidationError, "Image/caption mismatch"):
+            build.collect(self.root)
+
+    def test_asset_link_inside_the_repository_is_accepted(self):
+        """assets/logo.svg may link to the logo elsewhere in the repository."""
+        logo = self.root / "assets/logo.svg"
+        target = self.root.parent / "logo-elsewhere.svg"   # outside assets/, inside the tree
+        target.write_bytes(logo.read_bytes())
+        logo.unlink()
+        logo.symlink_to(target)
+        build.collect(self.root)
+
+    def test_asset_link_out_of_the_repository_is_refused(self):
+        """A link must not pull a file from outside the repository into the PDF."""
+        with tempfile.TemporaryDirectory() as outside:
+            target = Path(outside) / "logo.svg"
+            target.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
+            logo = self.root / "assets/logo.svg"
+            logo.unlink()
+            logo.symlink_to(target)
+            with self.assertRaisesRegex(build.ValidationError, "Missing or unsafe asset"):
+                build.collect(self.root)
+
+    def test_asset_path_with_parent_directory_is_refused(self):
+        """Asset names may not climb out of assets/."""
+        self.change_yaml("manual.yaml", lambda d: d.update(logo="assets/../README.md"))
+        with self.assertRaisesRegex(build.ValidationError, "Invalid asset path"):
+            build.collect(self.root)
+
+    def test_provenance_needs_no_original_drawing_file(self):
+        """Source and page name the original draft; the file itself is not required."""
+        self.assertFalse((self.root / "source-drawings").exists())
+        build.collect(self.root)
+        self.change_yaml("data/steps.yaml", lambda d: d["steps"][0].update(source_page=0))
+        with self.assertRaisesRegex(build.ValidationError, "Missing drawing provenance"):
             build.collect(self.root)
 
     def test_preflight_missing_images(self):

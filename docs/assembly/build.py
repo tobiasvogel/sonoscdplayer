@@ -48,11 +48,17 @@ def yaml_file(root: Path, filename: str) -> dict:
 
 
 def asset(root: Path, filename: str) -> None:
-    """Require an existing image contained inside the shared assets directory."""
-    require(isinstance(filename, str) and filename.startswith("assets/"),
+    """Require an existing image named under assets/ that stays inside the repository.
+
+    An entry in assets/ may be a symbolic link to a file elsewhere in the
+    repository (the logo lives in docs/), never to a file outside it.
+    """
+    require(isinstance(filename, str) and filename.startswith("assets/")
+            and ".." not in Path(filename).parts,
             f"Invalid asset path: {filename}")
+    repository = root.resolve().parent.parent
     path = (root / filename).resolve()
-    require(path.is_relative_to((root / "assets").resolve()) and path.is_file(),
+    require(path.is_relative_to(repository) and path.is_file(),
             f"Missing or unsafe asset: {filename}")
     require(path.suffix.lower() in {".png", ".jpg", ".jpeg", ".svg"},
             f"Unsupported image: {filename}")
@@ -201,7 +207,9 @@ def collect(root: Path = ROOT, allow_missing_images: bool = False) -> tuple[dict
                 require(re.fullmatch(r"assets/steps/[0-9]{2,}[A-Z]?\.[0-9]+/view-[0-9]{2}\.png", filename) is not None, f"Invalid image path: {filename}")
                 if not allow_missing_images or (root / filename).exists():
                     asset(root, filename)
-            require(step["source_page"] > 0 and (root / "source-drawings" / step["source"]).is_file(),
+            # Provenance only: the original drafts are not part of the repository.
+            require(isinstance(step.get("source"), str) and bool(step["source"].strip())
+                    and type(step.get("source_page")) is int and step["source_page"] > 0,
                     f"Missing drawing provenance: {identifier}")
         else:
             require("image" not in step and "images" not in step and not step["parts"], f"Pending step cannot contain an illustration or quantities: {identifier}")
