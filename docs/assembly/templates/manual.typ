@@ -276,11 +276,13 @@
     body
   } else {
     let caps = step.captions.at(d.lang)
+    let default-height = if caps.len() == 1 { 120 } else if caps.len() == 2 { 66 } else { 43 }
+    let figure-height = step.at("figure_height_mm", default: default-height) * 1mm
     for (i, path) in step.images.enumerate() {
       block(width: 100%, breakable: false)[
         #text(size: 9pt, weight: "bold", fill: accent, caps.at(i))
         #v(2pt)
-        #align(center, image("/" + path, width: 100%, height: if caps.len() == 1 { 120mm } else if caps.len() == 2 { 66mm } else { 43mm }, fit: "contain"))
+        #align(center, image("/" + path, width: 100%, height: figure-height, fit: "contain"))
       ]
       v(3pt)
     }

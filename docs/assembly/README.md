@@ -80,7 +80,8 @@ For step 07, supply two views (`view-01.png` and `view-02.png`) in each of
 in `07.4/`, under `assets/steps/`. Preserve the numbered connector labels
 1–4 in 07.5.
 For step 08, supply two views (`view-01.png` and `view-02.png`) in each of
-`08.1/` through `08.7/`, under `assets/steps/`.
+`08.1/` through `08.7/`, under `assets/steps/`. For 08.6 also supply
+`view-03.png` (preassembled cover and frame, top of cover facing down).
 For step 09, supply two views (`view-01.png` and `view-02.png`) in each of
 `09.1/` through `09.4/`, under `assets/steps/`. Preserve the button symbols
 and corner fastening markers.
@@ -93,6 +94,9 @@ The original drafts are named for provenance only, not embedded in the new manua
 1. Add a new sheet with a stable ID such as `06.1`, its chapter, title in both
    locale dictionaries, subtitle, captions, newly consumed fasteners,
    source metadata and figure(s). Create both Markdown instruction files.
+   Optional `figure_height_mm` (integer 1–120) overrides the default maximum
+   height of each figure on that sheet. Verify both languages still fit on
+   one page; 08.6 uses 55 mm for its three views.
 2. Set `first: true` for the first sheet of a chapter. The contents lists
    chapter headings. Keep the existing original step numbers unchanged.
 3. Set `variants: [printed, metal]` for common work,

@@ -212,7 +212,10 @@ class BuildTests(unittest.TestCase):
         assembly = [step for step in steps if step["chapter"] == "08"]
         self.assertEqual([step["id"] for step in assembly], [f"08.{i}" for i in range(1, 8)])
         self.assertEqual([step["first"] for step in assembly], [True] + [False] * 6)
-        self.assertTrue(all(len(step["images"]) == 2 for step in assembly))
+        self.assertEqual([len(step["images"]) for step in assembly], [2, 2, 2, 2, 2, 3, 2])
+        self.assertEqual(assembly[5]["images"][-1], "assets/steps/08.6/view-03.png")
+        self.assertEqual(assembly[5]["figure_height_mm"], 55)
+        self.assertTrue(all(len(assembly[5]["captions"][lang]) == 3 for lang in ("en", "de")))
         self.assertEqual(assembly[2]["parts"], [{"id": "screw_m3x8", "qty": 10}])
         self.assertEqual(assembly[4]["parts"], [{"id": "button_head_m3x8", "qty": 4},
                                                {"id": "nut_m3", "qty": 4}])
@@ -281,6 +284,14 @@ class BuildTests(unittest.TestCase):
         self.assertFalse(any("coordinates" in st for st in steps))
         items = [e for c in manual["checklists"] for g in c["groups"] for e in g["entries"] if e["id"]=="heat_inserts_m3"]
         self.assertEqual([(e["from_scope"],e["qty"]) for e in items], [("shared",54),("printed",2)])
+
+    def test_invalid_figure_height(self):
+        for invalid in (0, 121, "55", True):
+            with self.subTest(height=invalid):
+                self.change_yaml("data/steps.yaml", lambda d: next(
+                    st for st in d["steps"] if st["id"] == "08.6").update(figure_height_mm=invalid))
+                with self.assertRaisesRegex(build.ValidationError, "Invalid figure height"):
+                    build.collect(self.root)
 
     def test_image_caption_mismatch(self):
         self.change_yaml("data/steps.yaml", lambda d: d["steps"][0]["images"].pop())

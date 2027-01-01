@@ -1066,9 +1066,12 @@ steps:
     en:
     - Cover above the loose frame
     - Side cover screw
+    - Preassembled unit inverted (top of cover facing down)
     de:
     - Deckel über dem losen Rahmen
     - Seitliche Deckelschraube
+    - Vormontierte Einheit umgedreht (Deckeloberseite nach unten)
+  figure_height_mm: 55
   parts:
   - id: screw_m3x8
     qty: 2
@@ -1080,6 +1083,7 @@ steps:
   images:
   - assets/steps/08.6/view-01.png
   - assets/steps/08.6/view-02.png
+  - assets/steps/08.6/view-03.png
 - id: '08.7'
   image_status: approved_drawing
   chapter: 08
