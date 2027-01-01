@@ -292,6 +292,7 @@ parts:
       de: Shim für oberen Rahmen
     specification: ''
     evidence: maintainer
+    file: Case Shim (Sheet Metal Casing).sc
   printer:
     name:
       en: 3D printer / print service

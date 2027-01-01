@@ -35,7 +35,9 @@ class BuildTests(unittest.TestCase):
         png = one_pixel_png()
         for step in yaml.safe_load((self.root / "data/steps.yaml").read_text())["steps"]:
             for path in step.get("images", []):
-                (self.root / path).write_bytes(png)
+                image = self.root / path
+                image.parent.mkdir(parents=True, exist_ok=True)
+                image.write_bytes(png)
 
     def change_yaml(self, name, modify):
         """Alter a test fixture only."""
@@ -48,8 +50,8 @@ class BuildTests(unittest.TestCase):
         """Both complete locales validate."""
         _, _, steps, locales = build.collect(self.root)
         self.assertEqual(list(locales), ["en", "de"])
-        self.assertEqual(len(steps), 28)
-        self.assertEqual([steps[0]["id"], steps[-1]["id"]], ["01.1", "05B.1"])
+        self.assertEqual(len(steps), 30)
+        self.assertEqual([steps[0]["id"], steps[-1]["id"]], ["01.1", "06.2"])
 
     def test_invalid_repository_link(self):
         """Project URLs must be valid HTTPS links."""
@@ -137,8 +139,9 @@ class BuildTests(unittest.TestCase):
         self.assertEqual({step["id"] for step in steps if step["variants"] == ["printed"]},
                          {"01.7", *[f"05.{i}" for i in range(1,7)]})
         self.assertEqual([step["id"] for step in steps if step["variants"] == ["metal"]], ["05B.1"])
-        self.assertEqual(steps[-1]["image_status"], "pending")
-        self.assertNotIn("image", steps[-1])
+        pending = next(step for step in steps if step["id"] == "05B.1")
+        self.assertEqual(pending["image_status"], "pending")
+        self.assertNotIn("images", pending)
 
     def test_minimum_quantity_from_step(self):
         def change(d):
@@ -148,8 +151,31 @@ class BuildTests(unittest.TestCase):
         items = [e for c in manual["checklists"] for g in c["groups"] for e in g["entries"]
                  if e.get("from_scope")=="shared" and e["id"]=="screw_m3x8"]
         self.assertEqual(len(items), 1)
-        self.assertEqual(items[0]["qty"], 21)
+        self.assertEqual(items[0]["qty"], 23)
         self.assertTrue(items[0]["minimum"])
+
+    def test_raspberry_pi_installation(self):
+        manual, parts, steps, _ = build.collect(self.root)
+        first, second = steps[-2:]
+        self.assertEqual([first["id"], second["id"]], ["06.1", "06.2"])
+        self.assertTrue(first["first"])
+        self.assertFalse(second["first"])
+        for step in (first, second):
+            self.assertEqual(step["variants"], ["printed", "metal"])
+            self.assertEqual(len(step["images"]), 2)
+        self.assertEqual(first["parts"], [{"id": "screw_m3x8", "qty": 2}])
+        self.assertEqual(second["parts"], [])
+        items = [e for c in manual["checklists"] for g in c["groups"] for e in g["entries"]
+                 if e.get("from_scope") == "shared" and e["id"] == "screw_m3x8"]
+        self.assertEqual([e["qty"] for e in items], [22])
+        shim = next(e for c in manual["checklists"] for g in c["groups"] for e in g["entries"]
+                    if e["id"] == "shim")
+        self.assertEqual(parts["shim"]["file"], "Case Shim (Sheet Metal Casing).sc")
+        self.assertNotEqual(shim.get("status"), "pending")
+        for lang in ("de", "en"):
+            body = build.convert_markdown(self.root / "locales" / lang / "step-01.2.md", self.root)
+            self.assertNotIn("No additional text", body)
+            self.assertNotIn("<!--", body)
 
     def test_insert_counts(self):
         manual, _, steps, _ = build.collect(self.root)
@@ -201,7 +227,8 @@ class BuildTests(unittest.TestCase):
         build.collect(self.root, allow_missing_images=True)
 
     def test_pending_step_cannot_have_drawing(self):
-        self.change_yaml("data/steps.yaml", lambda d: d["steps"][-1].update(image="assets/steps/05.1.png"))
+        self.change_yaml("data/steps.yaml", lambda d: next(st for st in d["steps"] if st["id"] == "05B.1").update(
+            image="assets/steps/05.1.png"))
         with self.assertRaisesRegex(build.ValidationError, "Pending step cannot"):
             build.collect(self.root)
 

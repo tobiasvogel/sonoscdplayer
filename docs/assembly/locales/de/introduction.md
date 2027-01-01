@@ -1,4 +1,4 @@
-Diese zweisprachige Montageanleitung enthält die bisher fertiggestellten technischen Blätter 01 bis 05 des SonosCDPlayer-Projekts. Sie ist noch keine vollständige Montage- oder Einkaufsliste.
+Diese zweisprachige Montageanleitung enthält die bisher fertiggestellten technischen Blätter 01 bis 06 des SonosCDPlayer-Projekts. Sie ist noch keine vollständige Montage- oder Einkaufsliste.
 
 ::: warning
 Gerät und Netzteil vor sämtlichen Montage- und Verdrahtungsarbeiten von der Stromversorgung trennen. Die Anleitung bleibt ein Entwurf; fehlende Schritte und die Blechmontage sind noch zu ergänzen.

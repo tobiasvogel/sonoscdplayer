@@ -1,1 +1,1 @@
-<!-- No additional text in source sheet. -->
+Fit the two M3 threaded inserts at the mounting locations shown.

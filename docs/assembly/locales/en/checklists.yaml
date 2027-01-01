@@ -15,8 +15,8 @@ note:
   fasteners: 'Minimum amounts from supplied sheets, not total demand. B: shown specifications
     are A references; confirm metal hardware and insert locations for B.'
   fabrication: Quantities are indicative CAD counts, not a final print plan. Confirm
-    print material, settings, quantities and filter fit. The greyed-out shim is not
-    yet available.
+    print material, settings, quantities and filter fit. The shim is available as
+    a CAD source for variant B.
   tools: Suggested list only. Select driver and insert tip sizes against the approved
     fastener list; no specific tool model is required here.
 check: Ready

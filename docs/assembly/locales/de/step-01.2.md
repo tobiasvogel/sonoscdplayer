@@ -1,1 +1,1 @@
-<!-- No additional text in source sheet. -->
+Die beiden M3-Gewindeeinsätze an den dargestellten Befestigungsstellen einsetzen.

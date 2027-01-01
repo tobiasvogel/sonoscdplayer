@@ -1,7 +1,7 @@
 # SonosCDPlayer — multilingual assembly manual (0.6 prototype)
 
-Standalone documentation build for both enclosure variants. The 27 supplied
-technical sheets 01.1–05.6 replace the two sample steps. Section 05B.1 is an
+Standalone documentation build for both enclosure variants. The 29 supplied
+technical sheets cover steps 01–06. Section 05B.1 is an
 explicit placeholder for the sheet-metal rear mounting instructions.
 This is not a complete, released mechanical assembly or procurement guide.
 
@@ -50,7 +50,7 @@ PDFs to the run as the artifact `assembly-manual-<run number>` (kept 30 days).
 - `data/variants.yaml`: enclosure descriptions.
 - `locales/{en,de}/step-XX.Y.md`: editable localized assembly instructions
   and notices; `strings.yaml` contains sheet titles and UI labels.
-- `assets/steps/`: individual PNGs, one directory per sheet; see `IMAGE-MANIFEST.csv`.
+- `assets/steps/`: individual PNGs, one directory per sheet; paths and captions are defined in `data/steps.yaml`.
 - `source` and `source_page` in `data/steps.yaml`: the original German draft
   each sheet comes from, for traceability; the drafts themselves are not in
   the repository.
@@ -60,15 +60,18 @@ PDFs to the run as the artifact `assembly-manual-<run number>` (kept 30 days).
 - `templates/manual.typ`: common portrait preparation and portrait technical
   sheet layout. `templates/callouts.lua`: Pandoc note/warning/check conversion.
 - `tests/test_build.py`: regression tests, including real builds.
-- `dist/`: generated bilingual sample PDFs.
+- `dist/`: generated bilingual PDFs (not versioned).
 
 ## Image handover
 
-The PNGs are intentionally absent. Render each view separately, without page titles
-or captions, preferably 2400 pixels wide or more, on white or transparent background.
+Render each new view separately, without page titles or captions, preferably
+2400 pixels wide or more, on white or transparent background.
 Keep insertion IDs, arrows and Pin 1 markings. Use language-neutral graphics;
 for 03.3 use hole markers and for 04.5 use the pinout diagram (signal names unchanged).
-The manifest specifies every path and caption, including the three views for 04.4.
+The step data specifies every path and caption, including the three views for 04.4.
+For step 06, provide `06.1/view-01.png` (assembly), `06.1/view-02.png` (I07/I08),
+`06.2/view-01.png` (connection) and `06.2/view-02.png` (pin 1 alignment) under
+`assets/steps/`. Retain the I07/I08 and pin 1 markers.
 Run `python build.py --check --allow-missing-images` before adding PNGs;
 then run the normal strict check and both builds. Missing PNGs prevent PDF builds.
 The original drafts are named for provenance only, not embedded in the new manual.

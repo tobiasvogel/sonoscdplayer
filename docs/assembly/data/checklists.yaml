@@ -261,9 +261,8 @@ checklists:
     - id: shim
       qty: 1
       note:
-        en: Not in repository yet
-        de: Noch nicht im Repository
-      status: pending
+        en: CAD source in repository
+        de: CAD-Quelldatei im Repository
     variant: metal
 - id: tools
   groups:

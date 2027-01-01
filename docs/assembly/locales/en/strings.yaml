@@ -1,7 +1,7 @@
 title: Assembly manual
 language: English
 draft: PROTOTYPE · NOT FOR ASSEMBLY
-cover_subtitle: Mechanical assembly · steps 01–05 · variant B in preparation
+cover_subtitle: Mechanical assembly · steps 01–06 · variant B in preparation
 cover_caption: CAD preview, not the complete product.
 author_label: Author
 website_label: Website
@@ -56,6 +56,8 @@ step_titles:
   '05.5': Route the supply leads through the switch
   '05.6': Secure the wires in the green terminal plug
   05B.1: Rear connections and fan on the metal enclosure
+  '06.1': Secure the Raspberry Pi bracket
+  '06.2': Connect the IDC socket to the Raspberry Pi
 insert_legend: 'Insertion direction · Filled arrowhead: visible entry · Open arrowhead:
   hidden entry'
 source_revision: STEP model

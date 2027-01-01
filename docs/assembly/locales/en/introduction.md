@@ -1,4 +1,4 @@
-This bilingual assembly manual contains the completed technical sheets 01 to 05 for the SonosCDPlayer project. It is not yet a complete assembly or shopping guide.
+This bilingual assembly manual contains the completed technical sheets 01 to 06 for the SonosCDPlayer project. It is not yet a complete assembly or shopping guide.
 
 ::: warning
 Disconnect the device and power supply from power before all assembly and wiring work. This manual remains a draft; missing steps and sheet-metal assembly must still be completed.

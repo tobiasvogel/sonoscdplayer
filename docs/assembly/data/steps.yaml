@@ -17,6 +17,9 @@ chapters:
   05B:
     en: 'Sheet-metal enclosure: rear components'
     de: 'Blechgehäuse: rückseitige Komponenten'
+  '06':
+    en: Install the Raspberry Pi
+    de: Raspberry Pi einbauen
 steps:
 - id: '01.1'
   image_status: approved_drawing
@@ -718,3 +721,53 @@ steps:
   variants:
   - metal
   image_status: pending
+- id: '06.1'
+  image_status: approved_drawing
+  chapter: '06'
+  first: true
+  subtitle:
+    en: Preassembled unit from step 02 · 2 × M3 × 8 socket-head screws
+    de: Vormontierte Einheit aus Schritt 02 · 2 × Zylinderschraube M3 × 8
+  captions:
+    en:
+    - Assembly view
+    - Fastening to the base
+    de:
+    - Montageansicht
+    - Befestigung an der Base
+  parts:
+  - id: screw_m3x8
+    qty: 2
+  variants:
+  - printed
+  - metal
+  source: 06-Raspberry-Pi-Montage.pdf
+  source_page: 1
+  source_revision: 31.12.2026 · 21:44
+  images:
+  - assets/steps/06.1/view-01.png
+  - assets/steps/06.1/view-02.png
+- id: '06.2'
+  image_status: approved_drawing
+  chapter: '06'
+  first: false
+  subtitle:
+    en: 40-pin IDC ribbon cable · GPIO header J8
+    de: 40-poliges IDC-Flachbandkabel · GPIO-Stiftleiste J8
+  captions:
+    en:
+    - Connection to the controller board
+    - Alignment before connecting
+    de:
+    - Verbindung zum Controllerboard
+    - Ausrichtung vor dem Aufstecken
+  parts: []
+  variants:
+  - printed
+  - metal
+  source: 06-Raspberry-Pi-Montage.pdf
+  source_page: 2
+  source_revision: 31.12.2026 · 21:44
+  images:
+  - assets/steps/06.2/view-01.png
+  - assets/steps/06.2/view-02.png
