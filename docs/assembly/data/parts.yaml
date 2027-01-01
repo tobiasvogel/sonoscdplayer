@@ -71,7 +71,7 @@ parts:
     name:
       en: Optical drive
       de: Optisches Laufwerk
-    specification: TEAC DV-28E-V (ref.)
+    specification: Panasonic UJ265 · Slot-In
     evidence: maintainer
   sata_adapter:
     name:
@@ -400,6 +400,12 @@ parts:
       en: Crimp tool
       de: Crimpzange
     specification: KK 254 / 4.8 mm
+    evidence: maintainer
+  cable_ties:
+    name:
+      en: Cable ties
+      de: Kabelbinder
+    specification: ''
     evidence: maintainer
   super_glue:
     name:

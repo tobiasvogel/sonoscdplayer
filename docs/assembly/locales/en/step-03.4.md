@@ -2,5 +2,5 @@
 2. Drive the two M2 × 4 screws from the left through the bay into the drive.
 
 ::: note
-The illustration shows the mechanical fixing. The USB–SATA connection is made during wiring.
+The original assembly drawing (TEAC DV-28E-V) shows the mechanical fixing, not compatibility with the enclosure opening. The USB–SATA connection is made during wiring.
 :::

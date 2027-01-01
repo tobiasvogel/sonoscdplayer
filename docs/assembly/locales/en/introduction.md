@@ -1,8 +1,6 @@
 This bilingual assembly manual contains technical sheets 01 to 09 for the SonosCDPlayer project. They document the complete mechanical assembly sequence for variant A. Sheet-metal assembly, electrical checks and commissioning are not yet fully documented; the checklists are not a final shopping list.
 
-::: warning
-Disconnect the device and power supply from power before all assembly and wiring work. This manual remains a draft; missing steps and sheet-metal assembly must still be completed.
-:::
+Read the important notices on the next page before purchasing or fabricating parts.
 
 ## Choose the enclosure variant
 

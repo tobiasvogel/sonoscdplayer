@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent
 LABELS = {
     "title", "language", "draft", "cover_subtitle", "cover_caption", "contents",
     "author_label", "website_label", "repository_label",
-    "intro", "bom", "bom_caption", "step", "required", "part", "quantity",
+    "intro", "important_notices", "bom", "bom_caption", "step", "required", "part", "quantity",
     "specification", "evidence", "unknown", "source_bom", "example", "pending",
     "maintainer", "cad_preview", "approved_drawing", "note", "warning", "check",
     "insert_legend", "source_revision", "skip_a", "pending_sheet",
@@ -248,7 +248,7 @@ def collect(root: Path = ROOT, allow_missing_images: bool = False) -> tuple[dict
             require(isinstance(strings["step_titles"][identifier], str)
                     and strings["step_titles"][identifier].strip(),
                     f"Missing title: {lang}/{identifier}")
-        for filename in ["introduction.md", *(f"step-{i}.md" for i in ids)]:
+        for filename in ["introduction.md", "important-notices.md", *(f"step-{i}.md" for i in ids)]:
             path = root / "locales" / lang / filename
             require(path.is_file() and path.read_text(encoding="utf-8").strip(),
                     f"Missing or empty translation: {lang}/{filename}")
@@ -286,6 +286,7 @@ def convert_markdown(path: Path, root: Path = ROOT) -> str:
 def source_for(lang: str, steps: list, root: Path = ROOT) -> str:
     """Compose the Typst document; all prose is converted from Markdown."""
     intro = convert_markdown(root / "locales" / lang / "introduction.md", root)
+    notices = convert_markdown(root / "locales" / lang / "important-notices.md", root)
     sections = [
         '#import "/templates/manual.typ": *',
         '#let d = json("data.json")',
@@ -298,6 +299,9 @@ def source_for(lang: str, steps: list, root: Path = ROOT) -> str:
         '#v(13pt)',
         '#heading(level: 1, s.intro)',
         intro,
+        '#pagebreak()',
+        '#heading(level: 1, s.important_notices)',
+        notices,
     ]
     for index, _ in enumerate(CHECKLIST_IDS):
         sections += ['#pagebreak()', f'#checklist-page(d, s, d.checklists.at({index}))']

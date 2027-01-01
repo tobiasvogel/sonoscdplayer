@@ -2,5 +2,5 @@
 2. Die beiden M2 × 4 von der linken Seite durch den Schacht in das Laufwerk eindrehen.
 
 ::: note
-Die Abbildung zeigt die mechanische Befestigung. Die USB-SATA-Verbindung folgt bei der Verkabelung.
+Die bisherige Montagezeichnung (TEAC DV-28E-V) zeigt die mechanische Befestigung, nicht die Kompatibilität der Gehäuseöffnung. Die USB-SATA-Verbindung folgt bei der Verkabelung.
 :::

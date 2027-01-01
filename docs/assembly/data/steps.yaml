@@ -420,9 +420,11 @@ steps:
   chapter: '03'
   first: false
   subtitle:
-    en: TEAC DV-28E-V · preassembled drive bay · 2 × M2 × 4 socket-head screws
-    de: TEAC DV-28E-V · Vormontierter Laufwerksschacht · 2 × Zylinderschraube M2 ×
-      4
+    en: Preassembled drive bay · 2 × M2 × 4 socket-head screws (drawing)
+    de: Vormontierter Laufwerksschacht · 2 × Zylinderschraube M2 × 4 (Zeichnung)
+  warning_before:
+    en: The enclosure opening for A and B is designed for the Panasonic UJ265 slot-in drive. Check the opening, mounting holes and screws for the actual drive before assembly. Adapt the opening for other drives, especially tray-loading models (see Important notices).
+    de: Die Gehäuseöffnung für A und B ist auf das Slot-In-Laufwerk Panasonic UJ265 abgestimmt. Vor der Montage Aussparung, Befestigungspunkte und Schrauben am verwendeten Laufwerk prüfen. Bei anderen Laufwerken, insbesondere mit CD-Schublade, Aussparung anpassen (siehe Wichtige Hinweise).
   captions:
     en:
     - Assembly view
@@ -738,8 +740,8 @@ steps:
     en: Preassembled unit from step 02 · 2 × M3 × 8 socket-head screws
     de: Vormontierte Einheit aus Schritt 02 · 2 × Zylinderschraube M3 × 8
   warning_before:
-    en: Insert the microSD card into the Raspberry Pi before starting step 06. The card slot will no longer be accessible after installation.
-    de: Vor Beginn von Schritt 06 die microSD-Karte in den Raspberry Pi einsetzen. Nach dem Einbau ist der Kartenschacht nicht mehr zugänglich.
+    en: Insert the microSD card into the Raspberry Pi before starting step 06. The card slot will no longer be easily accessible after installation.
+    de: Vor Beginn von Schritt 06 die microSD-Karte in den Raspberry Pi einsetzen. Nach dem Einbau ist der Kartenschacht nicht mehr gut zugänglich.
   warning_image: assets/steps/06.1/warning-01.png
   captions:
     en:
@@ -983,6 +985,9 @@ steps:
   subtitle:
     en: 10 × M3 × 8 · 4 left and 6 right
     de: 10 × M3 × 8 · 4 links und 6 rechts
+  warning_before:
+    en: Before securing the drive carrier, check cable routing and secure any loose cables at suitable cable tie loops (see 07.4). No cable may touch the inside of the case fan or slow or block its rotor. Check clearance again before closing the enclosure, for both variants.
+    de: Vor dem Befestigen des Laufwerksträgers die Kabelführung prüfen und lose Leitungen an geeigneten Kabelbinder-Ösen sichern (siehe 07.4). Kein Kabel darf den Gehäuselüfter innenseitig berühren oder das Lüfterrad bremsen oder blockieren. Vor dem Schliessen des Gehäuses bei beiden Varianten nochmals kontrollieren.
   captions:
     en:
     - Left drive support

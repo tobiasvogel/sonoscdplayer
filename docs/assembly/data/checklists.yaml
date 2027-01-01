@@ -17,6 +17,9 @@ checklists:
       qty: 1
     - id: optical_drive
       qty: 1
+      note:
+        en: Opening reference for A + B
+        de: Referenz für Gehäuseöffnung A + B
     - id: sata_adapter
       qty: 1
     - id: dc_supply
@@ -329,6 +332,11 @@ checklists:
     - id: insert_tool
       qty: null
       status: suggested
+    - id: cable_ties
+      qty: null
+      note:
+        en: For cable tie loops; length and quantity as needed
+        de: Für Kabelbinder-Ösen; Länge und Menge nach Bedarf
   - title:
       en: Electrical and software preparation
       de: Elektrik und Software-Vorbereitung

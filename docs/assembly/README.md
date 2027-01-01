@@ -50,6 +50,7 @@ PDFs to the run as the artifact `assembly-manual-<run number>` (kept 30 days).
   assigned to both variants; printed/metal mean exclusive steps. Counts are
   incremental, not totals of all components already assembled.
 - `data/variants.yaml`: enclosure descriptions.
+- `locales/{en,de}/important-notices.md`: pre-purchase and pre-assembly warnings; reuses the front-panel view from step 09.2.
 - `locales/{en,de}/step-XX.Y.md`: editable localized assembly instructions
   and notices; `strings.yaml` contains sheet titles and UI labels.
 - `assets/steps/`: individual PNGs, one directory per sheet; paths and captions are defined in `data/steps.yaml`.
@@ -113,7 +114,7 @@ The original drafts are named for provenance only, not embedded in the new manua
    variants. The table is not yet a complete BOM.
 6. For warnings that must be seen before any assembly action, add the optional
    bilingual `warning_before` mapping to the sheet data. It renders an amber
-   notice above the figures (see 06.1 and 08.5). Optionally set
+   notice above the figures (see 06.1, 08.3 and 08.5). Optionally set
    `warning_image` to a PNG in that sheet's asset directory, such as
    `assets/steps/06.1/warning-01.png`. The image appears to the right of the
    warning text and is shared by both languages.

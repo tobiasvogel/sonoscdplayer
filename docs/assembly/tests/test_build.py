@@ -56,6 +56,23 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(len(steps), 47)
         self.assertEqual([steps[0]["id"], steps[-1]["id"]], ["01.1", "09.4"])
 
+    def test_important_notices_and_drive_opening(self):
+        _, parts, steps, locales = build.collect(self.root)
+        self.assertEqual(parts["optical_drive"]["specification"], "Panasonic UJ265 · Slot-In")
+        drive = next(st for st in steps if st["id"] == "03.4")
+        self.assertEqual(drive["variants"], ["printed", "metal"])
+        for lang in locales:
+            self.assertIn("Panasonic UJ265", drive["warning_before"][lang])
+            path = self.root / "locales" / lang / "important-notices.md"
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("Panasonic UJ265", text)
+            self.assertIn("/assets/steps/09.2/view-02.png", text)
+            source = build.source_for(lang, steps, self.root)
+            self.assertLess(source.index("s.important_notices"), source.index("#checklist-page"))
+        (self.root / "locales/de/important-notices.md").unlink()
+        with self.assertRaisesRegex(build.ValidationError, "Missing or empty translation"):
+            build.collect(self.root)
+
     def test_invalid_repository_link(self):
         """Project URLs must be valid HTTPS links."""
         self.change_yaml("manual.yaml", lambda d: d.update(repository="not-a-url"))
@@ -287,6 +304,28 @@ class BuildTests(unittest.TestCase):
             st for st in d["steps"] if st["id"] == "06.1").pop("warning_before"))
         with self.assertRaisesRegex(build.ValidationError, "Warning image needs warning text"):
             build.collect(self.root)
+
+    def test_cable_routing_and_fan_clearance(self):
+        manual, _, steps, _ = build.collect(self.root)
+        by_id = {step["id"]: step for step in steps}
+        for identifier in ("07.4", "08.3"):
+            self.assertEqual(by_id[identifier]["variants"], ["printed", "metal"])
+        warning = by_id["08.3"]["warning_before"]
+        self.assertIn("Lüfterrad", warning["de"])
+        self.assertIn("rotor", warning["en"])
+        self.assertTrue(all("07.4" in warning[lang] for lang in ("en", "de")))
+        # A future illustration can be enabled without changing the template.
+        image = "assets/steps/08.3/warning-01.png"
+        (self.root / image).write_bytes(one_pixel_png())
+        self.change_yaml("data/steps.yaml", lambda d: next(
+            st for st in d["steps"] if st["id"] == "08.3").update(warning_image=image))
+        build.collect(self.root)
+        tools = next(c for c in manual["checklists"] if c["id"] == "tools")
+        entries = [(g.get("variant"), e) for g in tools["groups"]
+                   for e in g["entries"] if e["id"] == "cable_ties"]
+        self.assertEqual(len(entries), 1)
+        self.assertIsNone(entries[0][0])
+        self.assertIsNone(entries[0][1]["qty"])
 
     def test_preassembly_warning_translation(self):
         _, _, steps, _ = build.collect(self.root)

@@ -1,8 +1,6 @@
 Diese zweisprachige Montageanleitung umfasst die technischen Blätter 01 bis 09 des SonosCDPlayer-Projekts. Der mechanische Zusammenbau der Variante A ist damit dokumentiert. Die Blechmontage, elektrische Prüfung und Inbetriebnahme sind noch nicht vollständig beschrieben; die Checklisten sind keine abschliessende Einkaufsliste.
 
-::: warning
-Gerät und Netzteil vor sämtlichen Montage- und Verdrahtungsarbeiten von der Stromversorgung trennen. Die Anleitung bleibt ein Entwurf; fehlende Schritte und die Blechmontage sind noch zu ergänzen.
-:::
+Vor Beschaffung und Fertigung die wichtigen Hinweise auf der nächsten Seite beachten.
 
 ## Gehäusevariante auswählen
 

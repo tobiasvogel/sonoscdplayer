@@ -59,3 +59,6 @@ https://grabcad.com/library/spade-crimp-connector-4-8mm-1
 
 MicroSD Card:
 https://grabcad.com/library/sandisk-extreme-microsd-card-32gb-1
+
+Cable Ties:
+https://grabcad.com/library/cable-clamp-on-a-plastic-tie-1
