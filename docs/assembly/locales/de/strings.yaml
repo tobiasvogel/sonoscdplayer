@@ -1,7 +1,7 @@
 title: Montageanleitung
 language: Deutsch
 draft: PROTOTYP · NICHT ZUR MONTAGE
-cover_subtitle: Mechanische Montage · Schritte 01–06 · Variante B in Vorbereitung
+cover_subtitle: Mechanische Montage · Schritte 01–07 · Variante B in Vorbereitung
 cover_caption: CAD-Vorschau, nicht das vollständige Produkt.
 author_label: Autor
 website_label: Website
@@ -58,6 +58,12 @@ step_titles:
   05B.1: Anschlüsse und Lüfter an der Blechhülle
   '06.1': Raspberry-Pi-Halterung befestigen
   '06.2': IDC-Buchse am Raspberry Pi aufstecken
+  '07.1': USB-SATA-Bridge am Laufwerk ansetzen
+  '07.2': USB-Leitungen am Raspberry Pi einsetzen
+  '07.3': Lüftersteuerung und USB-Zuleitung montieren
+  '07.4': Versorgungsadern unter dem Hub verlegen
+  '07.5': Leitungen am losen USB-Hub anschliessen
+  '07.6': USB-Hub auf der Base befestigen
 insert_legend: 'Einsetzrichtung · Gefüllte Spitze: sichtbarer Eingang · Offene Spitze:
   verdeckter Eingang'
 source_revision: STEP-Modell

@@ -20,6 +20,9 @@ chapters:
   '06':
     en: Install the Raspberry Pi
     de: Raspberry Pi einbauen
+  '07':
+    en: USB assembly
+    de: USB-Montage
 steps:
 - id: '01.1'
   image_status: approved_drawing
@@ -771,3 +774,148 @@ steps:
   images:
   - assets/steps/06.2/view-01.png
   - assets/steps/06.2/view-02.png
+- id: '07.1'
+  image_status: approved_drawing
+  chapter: '07'
+  first: true
+  subtitle:
+    en: Preassembled drive carrier from step 03
+    de: Vormontierter Laufwerksträger aus Schritt 03
+  captions:
+    en:
+    - Connection direction at the drive
+    - Bridge with USB cable
+    de:
+    - Steckrichtung am Laufwerk
+    - Bridge mit USB-Leitung
+  parts: []
+  variants:
+  - printed
+  - metal
+  source: 07-USB-Montage.pdf
+  source_page: 1
+  source_revision: 31.12.2026 · 21:44
+  images:
+  - assets/steps/07.1/view-01.png
+  - assets/steps/07.1/view-02.png
+- id: '07.2'
+  image_status: approved_drawing
+  chapter: '07'
+  first: false
+  subtitle:
+    en: USB-C power supply and USB data connection
+    de: USB-C-Versorgung und USB-Datenverbindung
+  captions:
+    en:
+    - Power via USB-C
+    - Data connection to the hub
+    de:
+    - Versorgung über USB-C
+    - Datenverbindung zum Hub
+  parts: []
+  variants:
+  - printed
+  - metal
+  source: 07-USB-Montage.pdf
+  source_page: 2
+  source_revision: 31.12.2026 · 21:44
+  images:
+  - assets/steps/07.2/view-01.png
+  - assets/steps/07.2/view-02.png
+- id: '07.3'
+  image_status: approved_drawing
+  chapter: '07'
+  first: false
+  subtitle:
+    en: Fan control board · 2 × M3 × 8 · I05 and I06
+    de: Lüftersteuerung · 2 × M3 × 8 · I05 und I06
+  captions:
+    en:
+    - Position and USB cable routing
+    - Fastening to the base
+    de:
+    - Position und USB-Kabelweg
+    - Befestigung auf der Base
+  parts:
+  - id: screw_m3x8
+    qty: 2
+  variants:
+  - printed
+  - metal
+  source: 07-USB-Montage.pdf
+  source_page: 3
+  source_revision: 31.12.2026 · 21:44
+  images:
+  - assets/steps/07.3/view-01.png
+  - assets/steps/07.3/view-02.png
+- id: '07.4'
+  image_status: approved_drawing
+  chapter: '07'
+  first: false
+  subtitle:
+    en: DC harness · red and black supply wires
+    de: DC-Kabelsatz · rote und schwarze Versorgungsader
+  captions:
+    en:
+    - Cable routing between the supports
+    de:
+    - Kabelweg zwischen den Auflagen
+  parts: []
+  variants:
+  - printed
+  - metal
+  source: 07-USB-Montage.pdf
+  source_page: 4
+  source_revision: 31.12.2026 · 21:44
+  images:
+  - assets/steps/07.4/view-01.png
+- id: '07.5'
+  image_status: approved_drawing
+  chapter: '07'
+  first: false
+  subtitle:
+    en: 1 USB-to-SATA bridge · 2 Pi power (USB-C) · 3 Fan control board · 4 Pi data cable
+    de: 1 USB-SATA-Bridge · 2 Pi-Versorgung (USB-C) · 3 Lüftersteuerung · 4 Pi-Datenkabel
+  captions:
+    en:
+    - Row of USB sockets
+    - Data input and power supply
+    de:
+    - USB-Buchsenreihe
+    - Dateneingang und Versorgung
+  parts: []
+  variants:
+  - printed
+  - metal
+  source: 07-USB-Montage.pdf
+  source_page: 5
+  source_revision: 31.12.2026 · 21:44
+  images:
+  - assets/steps/07.5/view-01.png
+  - assets/steps/07.5/view-02.png
+- id: '07.6'
+  image_status: approved_drawing
+  chapter: '07'
+  first: false
+  subtitle:
+    en: Waveshare USB hub · 4 × M3 × 8 · I01 to I04
+    de: Waveshare USB-Hub · 4 × M3 × 8 · I01 bis I04
+  captions:
+    en:
+    - Four mounting points
+    - Secured hub
+    de:
+    - Vier Befestigungspunkte
+    - Verschraubter Hub
+  parts:
+  - id: screw_m3x8
+    qty: 4
+  variants:
+  - printed
+  - metal
+  source: 07-USB-Montage.pdf
+  source_page: 6
+  source_revision: 31.12.2026 · 21:44
+  images:
+  - assets/steps/07.6/view-01.png
+  - assets/steps/07.6/view-02.png

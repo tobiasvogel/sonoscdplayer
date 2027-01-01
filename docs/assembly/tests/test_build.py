@@ -50,8 +50,8 @@ class BuildTests(unittest.TestCase):
         """Both complete locales validate."""
         _, _, steps, locales = build.collect(self.root)
         self.assertEqual(list(locales), ["en", "de"])
-        self.assertEqual(len(steps), 30)
-        self.assertEqual([steps[0]["id"], steps[-1]["id"]], ["01.1", "06.2"])
+        self.assertEqual(len(steps), 36)
+        self.assertEqual([steps[0]["id"], steps[-1]["id"]], ["01.1", "07.6"])
 
     def test_invalid_repository_link(self):
         """Project URLs must be valid HTTPS links."""
@@ -151,12 +151,12 @@ class BuildTests(unittest.TestCase):
         items = [e for c in manual["checklists"] for g in c["groups"] for e in g["entries"]
                  if e.get("from_scope")=="shared" and e["id"]=="screw_m3x8"]
         self.assertEqual(len(items), 1)
-        self.assertEqual(items[0]["qty"], 23)
+        self.assertEqual(items[0]["qty"], 29)
         self.assertTrue(items[0]["minimum"])
 
     def test_raspberry_pi_installation(self):
         manual, parts, steps, _ = build.collect(self.root)
-        first, second = steps[-2:]
+        first, second = [step for step in steps if step["chapter"] == "06"]
         self.assertEqual([first["id"], second["id"]], ["06.1", "06.2"])
         self.assertTrue(first["first"])
         self.assertFalse(second["first"])
@@ -167,7 +167,7 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(second["parts"], [])
         items = [e for c in manual["checklists"] for g in c["groups"] for e in g["entries"]
                  if e.get("from_scope") == "shared" and e["id"] == "screw_m3x8"]
-        self.assertEqual([e["qty"] for e in items], [22])
+        self.assertEqual([e["qty"] for e in items], [28])
         shim = next(e for c in manual["checklists"] for g in c["groups"] for e in g["entries"]
                     if e["id"] == "shim")
         self.assertEqual(parts["shim"]["file"], "Case Shim (Sheet Metal Casing).sc")
@@ -176,6 +176,20 @@ class BuildTests(unittest.TestCase):
             body = build.convert_markdown(self.root / "locales" / lang / "step-01.2.md", self.root)
             self.assertNotIn("No additional text", body)
             self.assertNotIn("<!--", body)
+
+    def test_usb_assembly(self):
+        manual, _, steps, _ = build.collect(self.root)
+        usb = [step for step in steps if step["chapter"] == "07"]
+        self.assertEqual([step["id"] for step in usb], [f"07.{i}" for i in range(1, 7)])
+        self.assertEqual([step["first"] for step in usb], [True] + [False] * 5)
+        self.assertEqual([len(step["images"]) for step in usb], [2, 2, 2, 1, 2, 2])
+        self.assertTrue(all(step["variants"] == ["printed", "metal"] for step in usb))
+        self.assertEqual([step["parts"] for step in usb],
+                         [[], [], [{"id": "screw_m3x8", "qty": 2}], [], [],
+                          [{"id": "screw_m3x8", "qty": 4}]])
+        items = [e for c in manual["checklists"] for g in c["groups"] for e in g["entries"]
+                 if e.get("from_scope") == "shared" and e["id"] == "screw_m3x8"]
+        self.assertEqual([e["qty"] for e in items], [28])
 
     def test_insert_counts(self):
         manual, _, steps, _ = build.collect(self.root)

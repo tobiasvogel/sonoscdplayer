@@ -1,7 +1,7 @@
 # SonosCDPlayer — multilingual assembly manual (0.6 prototype)
 
-Standalone documentation build for both enclosure variants. The 29 supplied
-technical sheets cover steps 01–06. Section 05B.1 is an
+Standalone documentation build for both enclosure variants. The 35 supplied
+technical sheets cover steps 01–07. Section 05B.1 is an
 explicit placeholder for the sheet-metal rear mounting instructions.
 This is not a complete, released mechanical assembly or procurement guide.
 
@@ -72,6 +72,10 @@ The step data specifies every path and caption, including the three views for 04
 For step 06, provide `06.1/view-01.png` (assembly), `06.1/view-02.png` (I07/I08),
 `06.2/view-01.png` (connection) and `06.2/view-02.png` (pin 1 alignment) under
 `assets/steps/`. Retain the I07/I08 and pin 1 markers.
+For step 07, supply two views (`view-01.png` and `view-02.png`) in each of
+`07.1/`, `07.2/`, `07.3/`, `07.5/` and `07.6/`, and only `view-01.png`
+in `07.4/`, under `assets/steps/`. Preserve the numbered connector labels
+1–4 in 07.5.
 Run `python build.py --check --allow-missing-images` before adding PNGs;
 then run the normal strict check and both builds. Missing PNGs prevent PDF builds.
 The original drafts are named for provenance only, not embedded in the new manual.
