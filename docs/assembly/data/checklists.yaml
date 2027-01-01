@@ -195,23 +195,22 @@ checklists:
     entries:
     - id: fan_screws
       qty: null
-      note:
-        en: Metal fastening to confirm
-        de: Befestigung am Blech prüfen
+      from_scope: metal
     - id: countersunk_m3x8
       qty: null
+      from_scope: metal
       note:
-        en: RJ45 fastening to confirm
-        de: RJ45-Befestigung prüfen
+        en: RJ45; no extra nuts
+        de: RJ45; keine zusätzlichen Muttern
     - id: dc_nut
       qty: null
-      note:
-        en: Fit to enclosure to confirm
-        de: Passform am Blech prüfen
+      from_scope: metal
     - id: dc_washer
       qty: null
+      from_scope: metal
     - id: spade
       qty: null
+      from_scope: metal
     - id: case_fasteners
       qty: null
     - id: shim_fasteners

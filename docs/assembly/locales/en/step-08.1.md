@@ -2,5 +2,5 @@
 2. Connect the fan cable to the free connector on the fan control board. Keep both cables clear beneath the drive.
 
 ::: note
-Variant A only. For variant B, prepare the corresponding rear connections according to the pending instructions in section 05B.
+Variant A only. For variant B, prepare the rear components according to section 05B and keep the connectors free for later connection as shown in 05B.6.
 :::

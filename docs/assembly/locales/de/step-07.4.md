@@ -6,5 +6,5 @@ Die Abbildung zeigt eine der in die Base integrierten Kabelbinder-Ösen (Cable T
 :::
 
 ::: note
-Bei Variante A stammt der Kabelsatz aus Schritt 05. Bei Variante B erst weiterarbeiten, wenn der entsprechende Kabelsatz gemäss der noch ausstehenden Montageanleitung 05B vorbereitet ist.
+Bei Variante A stammt der Kabelsatz aus Schritt 05. Bei Variante B den Kabelsatz gemäss 05B.5 vorbereiten und den Stecker wie in 05B.6 frei halten. Die genaue Kabelführung beim Aufsetzen der Blechhaube ist noch nicht beschrieben.
 :::

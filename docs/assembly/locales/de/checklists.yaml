@@ -12,9 +12,9 @@ note:
   purchase: Teilstückliste. Beiliegende Kabel nicht zusätzlich kaufen. Kompatibilität
     und Lieferumfang prüfen; Pinbelegung und Crimp-Kontaktwahl vor der Verkabelung
     abgleichen.
-  fasteners: 'Mindestmengen der vorliegenden Blätter, nicht Gesamtbedarf. B: gezeigte
-    Spezifikationen sind A-Referenzen; Befestigungsmittel und Einsatzpositionen für
-    B prüfen.'
+  fasteners: 'Mindestmengen der vorliegenden Blätter, nicht Gesamtbedarf. B: Befestigungsmittel
+    der Haubenrückseite gemäss 05B; weitere Gehäusebefestigungen und Einsatzpositionen
+    für B prüfen.'
   fabrication: Stückzahlen sind CAD-Richtwerte, kein finaler Druckplan. Material,
     Druckeinstellungen, Mengen und Passform prüfen. Der Shim ist als
     CAD-Quelldatei für Variante B verfügbar.

@@ -2,5 +2,5 @@
 2. Connect the plug to the hub. Lower the carrier onto the base. The cables must lie beside the support feet.
 
 ::: note
-For variant B, prepare the rear connections and cable routing according to section 05B before lowering the drive carrier. The sheet-metal assembly details are still pending.
+For variant B, prepare the terminal plug as in 05B.5–05B.6 and leave it free. The exact order of connecting the leads, fitting the drive carrier and fitting the metal enclosure is not yet documented.
 :::

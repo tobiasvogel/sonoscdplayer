@@ -11,8 +11,8 @@ subtitle:
 note:
   purchase: Partial BOM. Do not buy included cables twice. Check compatibility and
     package contents; confirm pin assignment and crimp terminal selection before wiring.
-  fasteners: 'Minimum amounts from supplied sheets, not total demand. B: shown specifications
-    are A references; confirm metal hardware and insert locations for B.'
+  fasteners: 'Minimum amounts from supplied sheets, not total demand. B: rear hardware
+    per 05B; confirm remaining enclosure fasteners and insert locations for B.'
   fabrication: Quantities are indicative CAD counts, not a final print plan. Confirm
     print material, settings, quantities and fit. The shim is available as
     a CAD source for variant B.

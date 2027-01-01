@@ -2,5 +2,5 @@
 2. Den Stecker am Hub einstecken. Den Träger auf die Base absetzen. Die Leitungen müssen neben den Stützenfüssen liegen.
 
 ::: note
-Bei Variante B vor dem Absetzen des Laufwerksträgers erst die rückseitigen Anschlüsse und die Kabelführung gemäss Abschnitt 05B vorbereiten. Die Details der Blechmontage sind noch ausstehend.
+Bei Variante B den Klemmenstecker gemäss 05B.5–05B.6 vorbereiten und frei halten. Die genaue Reihenfolge von Leitungsanschluss, Laufwerksträgermontage und Aufsetzen der Blechhaube ist noch nicht beschrieben.
 :::

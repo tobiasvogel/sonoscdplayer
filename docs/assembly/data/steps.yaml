@@ -15,8 +15,8 @@ chapters:
     en: Preassemble printed back panel
     de: Gedrucktes Back-Panel vormontieren
   05B:
-    en: 'Sheet-metal enclosure: rear components'
-    de: 'Blechgehäuse: rückseitige Komponenten'
+    en: Fit sheet-metal rear components
+    de: Blechhaube rückseitig bestücken
   '06':
     en: Install the Raspberry Pi
     de: Raspberry Pi einbauen
@@ -748,18 +748,154 @@ steps:
   - assets/steps/05.6/view-01.png
   - assets/steps/05.6/view-02.png
 - id: 05B.1
+  image_status: approved_drawing
   chapter: 05B
   first: true
   subtitle:
-    en: Variant B only · assembly detail pending
-    de: Nur Variante B · Montagedetail offen
+    en: Rear side down · access through the bottom opening
+    de: Rückseite nach unten · Zugang durch die Bodenöffnung
   captions:
-    en: []
-    de: []
+    en:
+    - Assembly position
+    - Rear mounting locations
+    de:
+    - Montagelage
+    - Einbauplätze an der Rückseite
   parts: []
   variants:
   - metal
-  image_status: pending
+  source: SM-05-Haubenrueckseite.pdf
+  source_page: 1
+  source_revision: 01.01.2027
+  images:
+  - assets/steps/05B.1/view-01.png
+  - assets/steps/05B.1/view-02.png
+- id: 05B.2
+  image_status: approved_drawing
+  chapter: 05B
+  first: false
+  figure_height_mm: 75
+  subtitle:
+    en: 5 V DC fan · 50 × 50 × 10 / 15 mm · 4 × KB5 × 10 fan screws
+    de: 5 V DC Lüfter · 50 × 50 × 10 / 15 mm · 4 × Lüfterschraube KB5 × 10
+  captions:
+    en:
+    - Insert the fan through the bottom opening
+    - Screws from outside
+    de:
+    - Lüfter durch die Bodenöffnung einsetzen
+    - Schrauben von aussen
+  parts:
+  - id: fan_screws
+    qty: 4
+  variants:
+  - metal
+  source: SM-05-Haubenrueckseite.pdf
+  source_page: 2
+  source_revision: 01.01.2027
+  images:
+  - assets/steps/05B.2/view-01.png
+  - assets/steps/05B.2/view-02.png
+- id: 05B.3
+  image_status: approved_drawing
+  chapter: 05B
+  first: false
+  figure_height_mm: 75
+  subtitle:
+    en: RJ45 panel connector with cable and plug · 2 × M3 × 8 countersunk screws
+    de: RJ45-Einbaubuchse mit Kabel und Stecker · 2 × Senkschraube M3 × 8
+  captions:
+    en:
+    - Connector and cable from inside
+    - Fastening from outside
+    de:
+    - Buchse und Leitung von innen
+    - Befestigung von aussen
+  parts:
+  - id: countersunk_m3x8
+    qty: 2
+  variants:
+  - metal
+  source: SM-05-Haubenrueckseite.pdf
+  source_page: 3
+  source_revision: 01.01.2027
+  images:
+  - assets/steps/05B.3/view-01.png
+  - assets/steps/05B.3/view-02.png
+- id: 05B.4
+  image_status: approved_drawing
+  chapter: 05B
+  first: false
+  figure_height_mm: 75
+  subtitle:
+    en: Rocker switch with retaining clips · DC jack with washer and nut
+    de: Wippschalter mit Rastnasen · DC-Buchse mit Scheibe und Mutter
+  captions:
+    en:
+    - Rocker switch from outside
+    - Secure the DC jack from inside
+    de:
+    - Wippschalter von aussen
+    - DC-Buchse von innen sichern
+  parts:
+  - id: dc_nut
+    qty: 1
+  - id: dc_washer
+    qty: 1
+  variants:
+  - metal
+  source: SM-05-Haubenrueckseite.pdf
+  source_page: 4
+  source_revision: 01.01.2027
+  images:
+  - assets/steps/05B.4/view-01.png
+  - assets/steps/05B.4/view-02.png
+- id: 05B.5
+  image_status: approved_drawing
+  chapter: 05B
+  first: false
+  figure_height_mm: 75
+  subtitle:
+    en: Red positive via switch · black negative direct to terminal
+    de: Rot · Plus über den Schalter · Schwarz · Minus direkt zur Klemme
+  captions:
+    en:
+    - Connections at jack and switch
+    - Pluggable terminal block
+    de:
+    - Anschlüsse an Buchse und Schalter
+    - Steckbarer Klemmenblock
+  parts:
+  - id: spade
+    qty: 2
+  variants:
+  - metal
+  source: SM-05-Haubenrueckseite.pdf
+  source_page: 5
+  source_revision: 01.01.2027
+  images:
+  - assets/steps/05B.5/view-01.png
+  - assets/steps/05B.5/view-02.png
+- id: 05B.6
+  image_status: approved_drawing
+  chapter: 05B
+  first: false
+  subtitle:
+    en: Rear assembly completed · keep connectors free for later connection
+    de: Bestückte Haubenrückseite · Stecker für späteren Anschluss frei halten
+  captions:
+    en:
+    - Interior view of the populated rear side
+    de:
+    - Innenansicht der bestückten Rückseite
+  parts: []
+  variants:
+  - metal
+  source: SM-05-Haubenrueckseite.pdf
+  source_page: 6
+  source_revision: 01.01.2027
+  images:
+  - assets/steps/05B.6/view-01.png
 - id: '06.1'
   image_status: approved_drawing
   chapter: '06'

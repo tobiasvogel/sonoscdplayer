@@ -2,5 +2,5 @@
 2. Das Lüfterkabel auf den freien Anschluss der Lüftersteuerung stecken. Beide Leitungen unter dem Laufwerk freihalten.
 
 ::: note
-Nur Variante A. Bei Variante B sind die entsprechenden rückseitigen Anschlüsse gemäss der noch ausstehenden Anleitung 05B vorzubereiten.
+Nur Variante A. Bei Variante B die Anschlüsse gemäss Abschnitt 05B vorbereiten und die Stecker gemäss 05B.6 für den späteren Anschluss frei halten.
 :::

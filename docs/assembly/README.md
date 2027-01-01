@@ -1,9 +1,9 @@
 # SonosCDPlayer — multilingual assembly manual (0.6 prototype)
 
-Standalone documentation build for both enclosure variants. The 47 supplied
+Standalone documentation build for both enclosure variants. The 53 supplied
 technical sheets cover steps 01–09 and document the complete mechanical
-assembly sequence for variant A. Section 05B.1 is an
-explicit placeholder for the sheet-metal rear mounting instructions.
+assembly sequence for variant A. Section 05B.1–05B.6 documents the rear
+component mounting sequence for the sheet-metal enclosure.
 Variant B, electrical checks and commissioning remain incomplete; this is
 not a released assembly or procurement guide.
 
@@ -77,6 +77,10 @@ The step data specifies every path and caption, including the three views for 04
 For step 01.9, supply `01.9/view-01.png` (four pockets) and
 `01.9/view-02.png` (rear right insertion detail). Replace the base views
 in 01.1 and the lower side-panel fastening views in 08.5 for the revised base.
+For variant B, supply `05B.1/view-01.png` and `view-02.png` through
+`05B.5/view-01.png` and `view-02.png`, and only `05B.6/view-01.png`,
+in their respective directories under `assets/steps/`. Keep the printed
+back-panel images in 05.1–05.6 separate.
 For step 06, provide `06.1/view-01.png` (assembly), `06.1/view-02.png` (I07/I08),
 `06.2/view-01.png` (connection) and `06.2/view-02.png` (pin 1 alignment) under
 `assets/steps/`. Retain the I07/I08 and pin 1 markers. Also provide
@@ -109,7 +113,7 @@ The original drafts are named for provenance only, not embedded in the new manua
    `variants: [printed]` for A only, `variants: [metal]` for B only.
    Sheet 01.7 (case cover) and all six sheets in chapter 05 apply only to A.
    Sheets 08.1, 08.4–08.7 and all of chapter 09 also apply only to A.
-   Section 05B records B's rear component mounting, which is not yet detailed.
+   All six sheets in chapter 05B apply only to B. Later enclosure assembly for B remains incomplete.
 4. Mark incomplete drawings with `image_status: pending` and no image or
    quantities; explain the outstanding work in Markdown. Do not reuse A
    drawings for B.

@@ -6,5 +6,5 @@ The illustration shows one of the cable tie loops integrated into the base benea
 :::
 
 ::: note
-For variant A, use the harness prepared in step 05. For variant B, proceed only once the corresponding harness has been prepared according to the pending assembly instructions in section 05B.
+For variant A, use the harness prepared in step 05. For variant B, prepare the harness as in 05B.5 and leave the plug free as in 05B.6. Exact cable routing when fitting the metal enclosure is not yet documented.
 :::

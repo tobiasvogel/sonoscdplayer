@@ -53,7 +53,7 @@ class BuildTests(unittest.TestCase):
         """Both complete locales validate."""
         _, _, steps, locales = build.collect(self.root)
         self.assertEqual(list(locales), ["en", "de"])
-        self.assertEqual(len(steps), 48)
+        self.assertEqual(len(steps), 53)
         self.assertEqual([steps[0]["id"], steps[-1]["id"]], ["01.1", "09.4"])
 
     def test_important_notices_and_drive_opening(self):
@@ -158,10 +158,35 @@ class BuildTests(unittest.TestCase):
         self.assertFalse(groups[None] & (groups["printed"] | groups["metal"]))
         self.assertEqual({step["id"] for step in steps if step["variants"] == ["printed"]},
                          {"01.7", *[f"05.{i}" for i in range(1,7)], "08.1", "08.4", "08.5", "08.6", "08.7", *[f"09.{i}" for i in range(1,5)]})
-        self.assertEqual([step["id"] for step in steps if step["variants"] == ["metal"]], ["05B.1"])
-        pending = next(step for step in steps if step["id"] == "05B.1")
-        self.assertEqual(pending["image_status"], "pending")
-        self.assertNotIn("images", pending)
+        self.assertEqual([step["id"] for step in steps if step["variants"] == ["metal"]],
+                         [f"05B.{i}" for i in range(1, 7)])
+
+    def test_sheet_metal_rear_assembly(self):
+        manual, _, steps, _ = build.collect(self.root)
+        rear = [step for step in steps if step["chapter"] == "05B"]
+        self.assertEqual([step["id"] for step in rear], [f"05B.{i}" for i in range(1, 7)])
+        self.assertEqual([step["first"] for step in rear], [True] + [False] * 5)
+        self.assertTrue(all(step["variants"] == ["metal"] and step["image_status"] == "approved_drawing"
+                            for step in rear))
+        self.assertEqual([len(step["images"]) for step in rear], [2, 2, 2, 2, 2, 1])
+        self.assertEqual([step["source_page"] for step in rear], list(range(1, 7)))
+        for step in rear:
+            self.assertEqual(step["images"],
+                             [f"assets/steps/{step['id']}/view-{i:02}.png"
+                              for i in range(1, len(step["images"]) + 1)])
+        self.assertEqual([step["parts"] for step in rear],
+                         [[], [{"id": "fan_screws", "qty": 4}],
+                          [{"id": "countersunk_m3x8", "qty": 2}],
+                          [{"id": "dc_nut", "qty": 1}, {"id": "dc_washer", "qty": 1}],
+                          [{"id": "spade", "qty": 2}], []])
+        items = {(g.get("variant"), e["id"]): e["qty"]
+                 for c in manual["checklists"] for g in c["groups"] for e in g["entries"]}
+        for part, qty in (("fan_screws", 4), ("countersunk_m3x8", 2),
+                          ("dc_nut", 1), ("dc_washer", 1), ("spade", 2)):
+            self.assertEqual(items["metal", part], qty)
+        self.assertIsNone(items["metal", "case_fasteners"])
+        self.assertIsNone(items["metal", "shim_fasteners"])
+        self.assertIn("5 V DC", rear[1]["subtitle"]["en"])
 
     def test_variant_dust_filters(self):
         manual, parts, steps, _ = build.collect(self.root)
@@ -431,7 +456,7 @@ class BuildTests(unittest.TestCase):
 
     def test_pending_step_cannot_have_drawing(self):
         self.change_yaml("data/steps.yaml", lambda d: next(st for st in d["steps"] if st["id"] == "05B.1").update(
-            image="assets/steps/05.1.png"))
+            image_status="pending", image="assets/steps/05.1.png"))
         with self.assertRaisesRegex(build.ValidationError, "Pending step cannot"):
             build.collect(self.root)
 
@@ -439,7 +464,7 @@ class BuildTests(unittest.TestCase):
         manual, _, _, _ = build.collect(self.root)
         items = [e for c in manual["checklists"] for g in c["groups"] for e in g["entries"]
                  if e["id"]=="countersunk_m3x8"]
-        self.assertEqual([e["qty"] for e in items], [4,2,None])
+        self.assertEqual([e["qty"] for e in items], [4,2,2])
 
     def test_purchased_wiring_quantities(self):
         manual, parts, _, _ = build.collect(self.root)

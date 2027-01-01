@@ -57,7 +57,12 @@ step_titles:
   '05.4': Secure the threaded DC jack
   '05.5': Route the supply leads through the switch
   '05.6': Secure the wires in the green terminal plug
-  05B.1: Rear connections and fan on the metal enclosure
+  05B.1: Orient the sheet-metal enclosure
+  05B.2: Fit the fan to the enclosure
+  05B.3: Secure the RJ45 panel connector
+  05B.4: Fit the rocker switch and DC jack
+  05B.5: Prepare the USB hub supply leads
+  05B.6: Populated rear side from inside
   '06.1': Secure the Raspberry Pi bracket
   '06.2': Connect the IDC socket to the Raspberry Pi
   '07.1': Connect the USB-to-SATA bridge to the drive

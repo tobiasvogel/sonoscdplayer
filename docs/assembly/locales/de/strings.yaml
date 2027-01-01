@@ -57,7 +57,12 @@ step_titles:
   '05.4': DC-Buchse am Gewinde befestigen
   '05.5': Versorgungskabel über den Schalter führen
   '05.6': Adern im grünen Klemmenstecker befestigen
-  05B.1: Anschlüsse und Lüfter an der Blechhülle
+  05B.1: Blechhaube ausrichten
+  05B.2: Lüfter an der Haube befestigen
+  05B.3: RJ45-Einbaubuchse befestigen
+  05B.4: Wippschalter und DC-Buchse montieren
+  05B.5: Leitungen für den USB-Hub vorbereiten
+  05B.6: Bestückte Rückseite von innen
   '06.1': Raspberry-Pi-Halterung befestigen
   '06.2': IDC-Buchse am Raspberry Pi aufstecken
   '07.1': USB-SATA-Bridge am Laufwerk ansetzen
