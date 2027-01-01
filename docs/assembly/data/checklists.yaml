@@ -97,6 +97,16 @@ checklists:
         de: 2 pro Kabel
     - id: extra_wiring
       qty: null
+  - title:
+      en: Additional parts for sheet-metal enclosure
+      de: Zusätzlich für das Blechgehäuse
+    entries:
+    - id: pvc_dust_mesh
+      qty: 1
+      note:
+        en: Cut to size; preferably self-adhesive
+        de: Zuschneidbar; vorzugsweise selbstklebend
+    variant: metal
 - id: fasteners
   groups:
   - title:
@@ -221,11 +231,6 @@ checklists:
       qty: 1
     - id: encoder_knob
       qty: 1
-    - id: filter_meshes
-      qty: 2
-      note:
-        en: Check fit for both
-        de: Passform beider Varianten prüfen
     - id: drive_crossbeams
       qty: 2
     - id: drive_supports
@@ -255,6 +260,11 @@ checklists:
       qty: 1
     - id: side_right
       qty: 1
+    - id: filter_meshes
+      qty: 2
+      note:
+        en: One per side panel
+        de: Je eines pro Seitenwand
     - id: front_panel
       qty: 1
     - id: back_panel

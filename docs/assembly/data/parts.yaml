@@ -115,6 +115,12 @@ parts:
       de: Gehäuselüfter
     specification: 5 V DC · 50 × 50 × 10 / 15 mm
     evidence: maintainer
+  pvc_dust_mesh:
+    name:
+      en: PVC dust mesh filter
+      de: PVC-Staubnetzfilter
+    specification: ≈ 10 × 20 cm
+    evidence: maintainer
   power_switch:
     name:
       en: Rocker switch

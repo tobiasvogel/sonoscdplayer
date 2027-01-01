@@ -168,7 +168,7 @@
     )
   ]
 }
-#let checklist-table(d, c, group, color, tool-list: false, quantity-width: 47pt, compact: false) = {
+#let checklist-table(d, c, group, color, tool-list: false, quantity-width: 47pt, compact: false, row-padding: none) = {
   let rows = group.entries.map(item => {
     let p = d.parts.at(item.id)
     let status = item.at("status", default: none)
@@ -196,7 +196,7 @@
     columns: if tool-list { (18pt, 1.35fr, 1fr) } else { (18pt, 1.05fr, 1.4fr, quantity-width) },
     align: if tool-list { (center + horizon, left + horizon, left + horizon) }
       else { (center + horizon, left + horizon, left + horizon, right + horizon) },
-    inset: (x: 5pt, y: if compact { 3pt } else { 4.5pt }),
+    inset: (x: 5pt, y: if row-padding != none { row-padding } else if compact { 3pt } else { 4.5pt }),
     stroke: (x: none, y: 0.35pt + rule),
     ..rows,
   )
@@ -234,7 +234,7 @@
   }
   for group in page-data.groups {
     group-title(d, c, group, color, tool-list: tool-list)
-    checklist-table(d, c, group, color, tool-list: tool-list, quantity-width: if id == "fasteners" { 56pt } else { 47pt }, compact: id in ("purchase", "fabrication", "fasteners"))
+    checklist-table(d, c, group, color, tool-list: tool-list, quantity-width: if id == "fasteners" { 56pt } else { 47pt }, compact: id in ("purchase", "fabrication", "fasteners"), row-padding: if id == "purchase" { 2.3pt } else { none })
     v(2pt)
   }
   v(4pt)

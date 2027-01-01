@@ -7,7 +7,7 @@ Gerät und Netzteil vor sämtlichen Montage- und Verdrahtungsarbeiten von der St
 ## Gehäusevariante auswählen
 
 - **A – 3D-Druck:** Gedruckte Front- und Rückwand, Seitenwände und Gehäusedeckel.
-- **B – Sheet Metal:** Blechhülle mit Shim statt gedrucktem Deckel. Rückseitige Anschlüsse und Lüfter werden direkt an der Blechhülle befestigt. Variante B benötigt eine angepasste Controllerboard-Halterung; die CAD-Datei ist noch nicht verfügbar.
+- **B – Sheet Metal:** Blechhülle mit Shim statt gedrucktem Deckel. Rückseitige Anschlüsse und Lüfter werden direkt an der Blechhülle befestigt. Variante B benötigt eine angepasste Controllerboard-Halterung; die CAD-Datei ist noch nicht verfügbar. Statt gedruckter Filter-Meshes wird ein zuschneidbarer PVC-Staubnetzfilter (ca. 10 × 20 cm, vorzugsweise selbstklebend) benötigt, da die Blechhülle keine entsprechenden Vertiefungen besitzt.
 
 Die Kennzeichnungen A, B und A + B zeigen die Gültigkeit jedes Montageblatts. Blatt 01.7 und der gesamte Schritt 05 gelten nur für A. Die Blätter 08.1, 08.4–08.7 und der gesamte Schritt 09 gelten ebenfalls nur für A. Für B ist Abschnitt 05B vorgesehen; die detaillierte Montagezeichnung steht noch aus. Gehäusebezogene Einsatzpositionen an Base und oberem Rahmen für B überprüfen.
 

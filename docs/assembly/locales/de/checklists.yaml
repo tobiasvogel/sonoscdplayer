@@ -4,8 +4,7 @@ title:
   fabrication: Druckteile & Gehäuse
   tools: Werkzeuge & Hilfsmittel
 subtitle:
-  purchase: Handelsübliche Kaufteile und separat beschaffte Projektbauteile für beide
-    Varianten.
+  purchase: Kaufteile und Projektbauteile. Variantenspezifische Teile sind gekennzeichnet.
   fasteners: Vorhandenes Befestigungsmaterial mit den freigegebenen Zeichnungen abgleichen.
   fabrication: Gemeinsame Teile drucken und die Teile für genau eine Gehäusevariante auswählen.
   tools: Vorgeschlagene Ausstattung zur Vorbereitung und Montage beider Gerätevarianten.
@@ -17,7 +16,7 @@ note:
     Spezifikationen sind A-Referenzen; Befestigungsmittel und Einsatzpositionen für
     B prüfen.'
   fabrication: Stückzahlen sind CAD-Richtwerte, kein finaler Druckplan. Material,
-    Druckeinstellungen, Mengen und Filterpassform prüfen. Der Shim ist als
+    Druckeinstellungen, Mengen und Passform prüfen. Der Shim ist als
     CAD-Quelldatei für Variante B verfügbar.
   tools: Vorschlagsliste. Grössen der Schraubendreher und Einschmelzspitzen mit der
     freigegebenen Befestigungsliste abgleichen; hier ist kein bestimmtes Werkzeugmodell

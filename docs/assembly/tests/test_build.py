@@ -136,7 +136,7 @@ class BuildTests(unittest.TestCase):
         manual, _, steps, _ = build.collect(self.root)
         fabrication = next(c for c in manual["checklists"] if c["id"] == "fabrication")
         groups = {g.get("variant"): {e["id"] for e in g["entries"]} for g in fabrication["groups"]}
-        self.assertEqual(groups["printed"], {"case_cover", "front_panel", "back_panel", "side_left", "side_right", "controller_bracket", "push_buttons"})
+        self.assertEqual(groups["printed"], {"case_cover", "front_panel", "back_panel", "side_left", "side_right", "controller_bracket", "push_buttons", "filter_meshes"})
         self.assertEqual(groups["metal"], {"sheet_metal", "shim", "controller_bracket_metal", "push_buttons"})
         self.assertFalse(groups[None] & (groups["printed"] | groups["metal"]))
         self.assertEqual({step["id"] for step in steps if step["variants"] == ["printed"]},
@@ -145,6 +145,24 @@ class BuildTests(unittest.TestCase):
         pending = next(step for step in steps if step["id"] == "05B.1")
         self.assertEqual(pending["image_status"], "pending")
         self.assertNotIn("images", pending)
+
+    def test_variant_dust_filters(self):
+        manual, parts, steps, _ = build.collect(self.root)
+        lists = {c["id"]: {(g.get("variant"), e["id"]): e["qty"]
+                           for g in c["groups"] for e in g["entries"]}
+                 for c in manual["checklists"]}
+        for checklist, part, variant, qty in (
+            ("fabrication", "filter_meshes", "printed", 2),
+            ("purchase", "pvc_dust_mesh", "metal", 1),
+        ):
+            entries = lists[checklist]
+            self.assertEqual({(v, p): q for (v, p), q in entries.items() if p == part},
+                             {(variant, part): qty})
+        self.assertNotIn("pvc_dust_mesh", {p for _, p in lists["fabrication"]})
+        self.assertNotIn("filter_meshes", {p for _, p in lists["purchase"]})
+        self.assertEqual(parts["pvc_dust_mesh"]["specification"], "≈ 10 × 20 cm")
+        self.assertEqual(parts["pvc_dust_mesh"]["evidence"], "maintainer")
+        self.assertEqual(next(st for st in steps if st["id"] == "08.4")["variants"], ["printed"])
 
     def test_variant_controller_brackets(self):
         manual, parts, _, _ = build.collect(self.root)
