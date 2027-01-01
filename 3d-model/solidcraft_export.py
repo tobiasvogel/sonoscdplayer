@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Save the SolidCraft designs of a folder as JSON for Git."""
+"""Save SolidCraft designs as JSON for Git, next to each .sc file.
+
+Give one or more .sc files, folders (every .sc file directly in them), or both:
+    python3 solidcraft_export.py "individual parts"
+    python3 solidcraft_export.py SonosCDPlayer-3D-Parts.sc
+"""
 
 import argparse
 import shutil
@@ -26,17 +31,31 @@ def export(cli, script, source):
     print(f"{source.name} → {json_path.name}")
 
 
+def sc_files_in(given_path, parser):
+    """The .sc files a command line argument names: the file itself or a folder's."""
+    path = given_path.expanduser().resolve()
+    if path.is_dir():
+        return sorted(source_path for source_path in path.iterdir()
+                      if source_path.suffix.lower() == ".sc" and source_path.is_file())
+    if not path.is_file():
+        parser.error(f"Not found: {given_path}")
+    if path.suffix.lower() != ".sc":
+        parser.error(f"Not a .sc file: {given_path}")
+    return [path]
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("folder", type=Path, help="folder with the .sc files")
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("paths", nargs="+", type=Path, metavar="PATH",
+                        help=".sc file or folder with .sc files (several allowed)")
     parser.add_argument("--cli", default="solidcraft-cli",
                         help="name or path of the SolidCraft command line program")
     args = parser.parse_args()
-    folder = args.folder.expanduser().resolve()
-    sources = sorted(source_path for source_path in folder.iterdir()
-                     if source_path.suffix.lower() == ".sc" and source_path.is_file())
+    sources = sorted({source_path for given_path in args.paths
+                      for source_path in sc_files_in(given_path, parser)})
     if not sources:
-        print("No .sc files in the given folder.")
+        print("No .sc files found.")
         return 0
     json_paths = [source_path.with_suffix(".json") for source_path in sources]
     if len(set(json_paths)) != len(json_paths):

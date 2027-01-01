@@ -6,6 +6,8 @@ All notable changes for users of SonosCDPlayer. The version number is in
 
 ## Unreleased
 
+- `3d-model/solidcraft_export.py` also takes single `.sc` files (and several
+  files or folders at once); each JSON is saved next to its `.sc` file.
 - Assembly manual: new workflow *assembly manual* (run by hand in GitHub
   Actions) checks the sources in `docs/assembly`, runs its build tests and
   builds the PDFs of all languages as a downloadable artifact. The build tests

@@ -56,3 +56,6 @@ https://grabcad.com/library/black-aluminum-heatsink-for-raspberry-pi-1
 
 Spade Crimp Connector:
 https://grabcad.com/library/spade-crimp-connector-4-8mm-1
+
+MicroSD Card:
+https://grabcad.com/library/sandisk-extreme-microsd-card-32gb-1
