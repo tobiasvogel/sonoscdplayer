@@ -4,3 +4,7 @@
 ::: note
 Die Schrauben greifen in die Gewindeeinsätze I53–I56. Die Sechskantmuttern gehören zur Platinenbefestigung aus Schritt 02.4.
 :::
+
+::: warning
+Bei Variante B ist eine angepasste Controllerboard-Halterung erforderlich. Die abgebildete Halterung ist die Version für Variante A. Mit der Montage für B warten, bis die neue CAD-Datei und die zugehörigen Montagedetails verfügbar sind.
+:::

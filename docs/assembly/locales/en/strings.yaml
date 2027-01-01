@@ -1,7 +1,7 @@
 title: Assembly manual
 language: English
 draft: PROTOTYPE · NOT FOR ASSEMBLY
-cover_subtitle: Mechanical assembly · steps 01–07 · variant B in preparation
+cover_subtitle: Mechanical assembly · steps 01–09 · variant B in preparation
 cover_caption: CAD preview, not the complete product.
 author_label: Author
 website_label: Website
@@ -64,6 +64,17 @@ step_titles:
   '07.4': Route the supply wires beneath the hub
   '07.5': Connect the cables to the loose USB hub
   '07.6': Secure the USB hub to the base
+  '08.1': Connect the back panel to the base
+  '08.2': Route the hub supply through the drive support
+  '08.3': Secure the drive carrier to the base
+  '08.4': Glue the filter meshes into the side panels
+  '08.5': Secure the lower side-panel fixings
+  '08.6': Preassemble the cover and frame
+  '08.7': Fit the cover and frame as a unit
+  '09.1': Insert the button caps into the front panel
+  '09.2': Secure the front panel to the enclosure
+  '09.3': Fit the knob onto the encoder shaft
+  '09.4': Secure the preassembled back panel
 insert_legend: 'Insertion direction · Filled arrowhead: visible entry · Open arrowhead:
   hidden entry'
 source_revision: STEP model

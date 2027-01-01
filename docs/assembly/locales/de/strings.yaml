@@ -1,7 +1,7 @@
 title: Montageanleitung
 language: Deutsch
 draft: PROTOTYP · NICHT ZUR MONTAGE
-cover_subtitle: Mechanische Montage · Schritte 01–07 · Variante B in Vorbereitung
+cover_subtitle: Mechanische Montage · Schritte 01–09 · Variante B in Vorbereitung
 cover_caption: CAD-Vorschau, nicht das vollständige Produkt.
 author_label: Autor
 website_label: Website
@@ -64,6 +64,17 @@ step_titles:
   '07.4': Versorgungsadern unter dem Hub verlegen
   '07.5': Leitungen am losen USB-Hub anschliessen
   '07.6': USB-Hub auf der Base befestigen
+  '08.1': Rückwand mit der Base verbinden
+  '08.2': Hub-Versorgung durch die Stütze führen
+  '08.3': Laufwerksträger an der Base befestigen
+  '08.4': Filter-Meshes in die Seitenwände kleben
+  '08.5': Seitenwände unten befestigen
+  '08.6': Deckel und Rahmen vormontieren
+  '08.7': Deckel mit Rahmen als Einheit aufsetzen
+  '09.1': Tastenkappen in die Front einsetzen
+  '09.2': Frontpanel am Gehäuse befestigen
+  '09.3': Drehknopf auf die Encoderachse setzen
+  '09.4': Vormontierte Rückwand befestigen
 insert_legend: 'Einsetzrichtung · Gefüllte Spitze: sichtbarer Eingang · Offene Spitze:
   verdeckter Eingang'
 source_revision: STEP-Modell

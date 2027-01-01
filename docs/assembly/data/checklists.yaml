@@ -166,8 +166,15 @@ checklists:
     - id: spade
       qty: null
       from_scope: printed
-    - id: case_fasteners
+    - id: screw_m3x8
       qty: null
+      from_scope: printed
+    - id: button_head_m3x8
+      qty: null
+      from_scope: printed
+    - id: nut_m3
+      qty: null
+      from_scope: printed
     variant: printed
   - title:
       en: Sheet-metal exterior
@@ -212,8 +219,6 @@ checklists:
       qty: 1
     - id: display_bracket
       qty: 1
-    - id: controller_bracket
-      qty: 1
     - id: encoder_knob
       qty: 1
     - id: filter_meshes
@@ -228,16 +233,22 @@ checklists:
       note:
         en: 1 left + 1 right
         de: 1 links + 1 rechts
-    - id: push_buttons
-      qty: null
     - id: pi_bracket
       qty: 1
     - id: slim_drive_bracket
       qty: 1
   - title:
-      en: Printed exterior
-      de: Gedruckte Aussenhülle
+      en: Parts for the 3D-printed enclosure
+      de: Teile für das 3D-Druck-Gehäuse
     entries:
+    - id: controller_bracket
+      qty: 1
+    - id: push_buttons
+      qty: null
+      from_step: '09.1'
+      note:
+        en: 1 long (Power) + 8 other caps
+        de: 1 lang (Power) + 8 weitere Kappen
     - id: case_cover
       qty: 1
     - id: side_left
@@ -250,9 +261,20 @@ checklists:
       qty: 1
     variant: printed
   - title:
-      en: Sheet-metal exterior
-      de: Blech-Aussenhülle
+      en: Parts for the sheet-metal enclosure
+      de: Teile für das Blechgehäuse
     entries:
+    - id: controller_bracket_metal
+      qty: 1
+      note:
+        en: Modified CAD file not yet available
+        de: Angepasste CAD-Datei noch nicht verfügbar
+      status: pending
+    - id: push_buttons
+      qty: null
+      note:
+        en: Confirm fit and quantity for B
+        de: Passform und Menge für B prüfen
     - id: sheet_metal
       qty: 1
       note:
@@ -330,6 +352,16 @@ checklists:
       note:
         en: Suitable for specified contacts
         de: Passend zu den vorgesehenen Kontakten
+  - title:
+      en: For printed enclosure assembly
+      de: Für die gedruckte Aussenhülle
+    entries:
+    - id: super_glue
+      qty: null
+      note:
+        en: Filter meshes (08.4)
+        de: Filter-Meshes (08.4)
+    variant: printed
   - title:
       en: For sheet-metal production
       de: Für die Blechfertigung

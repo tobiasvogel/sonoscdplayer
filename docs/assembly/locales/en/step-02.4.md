@@ -4,3 +4,7 @@
 ::: note
 The side inserts I53–I56 are used to attach the preassembled unit to the base later.
 :::
+
+::: warning
+Variant B requires a modified controller board bracket. The illustrated bracket is the version for variant A. Defer this assembly for B until the new CAD file and corresponding assembly details are available.
+:::

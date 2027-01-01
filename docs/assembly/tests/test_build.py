@@ -34,7 +34,10 @@ class BuildTests(unittest.TestCase):
         # Synthetic 1×1 PNG fixtures only; never distributed as manual artwork.
         png = one_pixel_png()
         for step in yaml.safe_load((self.root / "data/steps.yaml").read_text())["steps"]:
-            for path in step.get("images", []):
+            paths = list(step.get("images", []))
+            if "warning_image" in step:
+                paths.append(step["warning_image"])
+            for path in paths:
                 image = self.root / path
                 image.parent.mkdir(parents=True, exist_ok=True)
                 image.write_bytes(png)
@@ -50,8 +53,8 @@ class BuildTests(unittest.TestCase):
         """Both complete locales validate."""
         _, _, steps, locales = build.collect(self.root)
         self.assertEqual(list(locales), ["en", "de"])
-        self.assertEqual(len(steps), 36)
-        self.assertEqual([steps[0]["id"], steps[-1]["id"]], ["01.1", "07.6"])
+        self.assertEqual(len(steps), 47)
+        self.assertEqual([steps[0]["id"], steps[-1]["id"]], ["01.1", "09.4"])
 
     def test_invalid_repository_link(self):
         """Project URLs must be valid HTTPS links."""
@@ -133,15 +136,28 @@ class BuildTests(unittest.TestCase):
         manual, _, steps, _ = build.collect(self.root)
         fabrication = next(c for c in manual["checklists"] if c["id"] == "fabrication")
         groups = {g.get("variant"): {e["id"] for e in g["entries"]} for g in fabrication["groups"]}
-        self.assertEqual(groups["printed"], {"case_cover", "front_panel", "back_panel", "side_left", "side_right"})
-        self.assertEqual(groups["metal"], {"sheet_metal", "shim"})
+        self.assertEqual(groups["printed"], {"case_cover", "front_panel", "back_panel", "side_left", "side_right", "controller_bracket", "push_buttons"})
+        self.assertEqual(groups["metal"], {"sheet_metal", "shim", "controller_bracket_metal", "push_buttons"})
         self.assertFalse(groups[None] & (groups["printed"] | groups["metal"]))
         self.assertEqual({step["id"] for step in steps if step["variants"] == ["printed"]},
-                         {"01.7", *[f"05.{i}" for i in range(1,7)]})
+                         {"01.7", *[f"05.{i}" for i in range(1,7)], "08.1", "08.4", "08.5", "08.6", "08.7", *[f"09.{i}" for i in range(1,5)]})
         self.assertEqual([step["id"] for step in steps if step["variants"] == ["metal"]], ["05B.1"])
         pending = next(step for step in steps if step["id"] == "05B.1")
         self.assertEqual(pending["image_status"], "pending")
         self.assertNotIn("images", pending)
+
+    def test_variant_controller_brackets(self):
+        manual, parts, _, _ = build.collect(self.root)
+        fabrication = next(c for c in manual["checklists"] if c["id"] == "fabrication")
+        items = {(g.get("variant"), e["id"]): e for g in fabrication["groups"]
+                 for e in g["entries"]}
+        self.assertNotIn((None, "controller_bracket"), items)
+        self.assertEqual(items["printed", "controller_bracket"]["qty"], 1)
+        metal = items["metal", "controller_bracket_metal"]
+        self.assertEqual(metal["qty"], 1)
+        self.assertEqual(metal["status"], "pending")
+        self.assertNotIn("file", parts["controller_bracket_metal"])
+        self.assertEqual(parts["controller_bracket_metal"]["evidence"], "pending")
 
     def test_minimum_quantity_from_step(self):
         def change(d):
@@ -151,7 +167,7 @@ class BuildTests(unittest.TestCase):
         items = [e for c in manual["checklists"] for g in c["groups"] for e in g["entries"]
                  if e.get("from_scope")=="shared" and e["id"]=="screw_m3x8"]
         self.assertEqual(len(items), 1)
-        self.assertEqual(items[0]["qty"], 29)
+        self.assertEqual(items[0]["qty"], 39)
         self.assertTrue(items[0]["minimum"])
 
     def test_raspberry_pi_installation(self):
@@ -167,7 +183,7 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(second["parts"], [])
         items = [e for c in manual["checklists"] for g in c["groups"] for e in g["entries"]
                  if e.get("from_scope") == "shared" and e["id"] == "screw_m3x8"]
-        self.assertEqual([e["qty"] for e in items], [28])
+        self.assertEqual([e["qty"] for e in items], [38])
         shim = next(e for c in manual["checklists"] for g in c["groups"] for e in g["entries"]
                     if e["id"] == "shim")
         self.assertEqual(parts["shim"]["file"], "Case Shim (Sheet Metal Casing).sc")
@@ -189,7 +205,76 @@ class BuildTests(unittest.TestCase):
                           [{"id": "screw_m3x8", "qty": 4}]])
         items = [e for c in manual["checklists"] for g in c["groups"] for e in g["entries"]
                  if e.get("from_scope") == "shared" and e["id"] == "screw_m3x8"]
-        self.assertEqual([e["qty"] for e in items], [28])
+        self.assertEqual([e["qty"] for e in items], [38])
+
+    def test_enclosure_assembly(self):
+        manual, _, steps, _ = build.collect(self.root)
+        assembly = [step for step in steps if step["chapter"] == "08"]
+        self.assertEqual([step["id"] for step in assembly], [f"08.{i}" for i in range(1, 8)])
+        self.assertEqual([step["first"] for step in assembly], [True] + [False] * 6)
+        self.assertTrue(all(len(step["images"]) == 2 for step in assembly))
+        self.assertEqual(assembly[2]["parts"], [{"id": "screw_m3x8", "qty": 10}])
+        self.assertEqual(assembly[4]["parts"], [{"id": "button_head_m3x8", "qty": 4},
+                                               {"id": "nut_m3", "qty": 4}])
+        items = {(g.get("variant"), e["id"]): e["qty"]
+                 for c in manual["checklists"] for g in c["groups"] for e in g["entries"]}
+        self.assertEqual(items[None, "screw_m3x8"], 38)
+        self.assertEqual(items[None, "nut_m3"], 4)
+        self.assertEqual(items["printed", "nut_m3"], 4)
+        self.assertEqual(items["printed", "button_head_m3x8"], 16)
+        self.assertEqual(items["printed", "screw_m3x8"], 2)
+        self.assertEqual(assembly[5]["parts"], [{"id": "screw_m3x8", "qty": 2}])
+        self.assertEqual(assembly[6]["parts"], [{"id": "button_head_m3x8", "qty": 4}])
+        self.assertIn(("printed", "super_glue"), items)
+
+    def test_front_and_back_panel_assembly(self):
+        manual, _, steps, _ = build.collect(self.root)
+        panels = [step for step in steps if step["chapter"] == "09"]
+        self.assertEqual([step["id"] for step in panels], [f"09.{i}" for i in range(1, 5)])
+        self.assertEqual([step["first"] for step in panels], [True, False, False, False])
+        self.assertTrue(all(step["variants"] == ["printed"] for step in panels))
+        self.assertTrue(all(len(step["images"]) == 2 for step in panels))
+        self.assertEqual([step["parts"] for step in panels],
+                         [[{"id": "push_buttons", "qty": 9}],
+                          [{"id": "button_head_m3x8", "qty": 4}], [],
+                          [{"id": "button_head_m3x8", "qty": 4}]])
+        items = {(g.get("variant"), e["id"]): e["qty"]
+                 for c in manual["checklists"] for g in c["groups"] for e in g["entries"]}
+        self.assertEqual(items["printed", "push_buttons"], 9)
+        self.assertIsNone(items["metal", "push_buttons"])
+        self.assertNotIn((None, "push_buttons"), items)
+        self.assertEqual(items["printed", "button_head_m3x8"], 16)
+        self.assertNotIn(("printed", "case_fasteners"), items)
+        self.assertIn(("metal", "case_fasteners"), items)
+
+    def test_warning_image_validation(self):
+        _, _, steps, _ = build.collect(self.root)
+        pi = next(st for st in steps if st["id"] == "06.1")
+        path = pi["warning_image"]
+        self.assertEqual(path, "assets/steps/06.1/warning-01.png")
+        (self.root / path).unlink()
+        with self.assertRaisesRegex(build.ValidationError, "Missing or unsafe asset"):
+            build.collect(self.root)
+        build.collect(self.root, allow_missing_images=True)
+        self.change_yaml("data/steps.yaml", lambda d: next(
+            st for st in d["steps"] if st["id"] == "06.1").update(warning_image="assets/steps/06.2/warning-01.png"))
+        with self.assertRaisesRegex(build.ValidationError, "Invalid warning image path"):
+            build.collect(self.root, allow_missing_images=True)
+
+    def test_warning_image_requires_text(self):
+        self.change_yaml("data/steps.yaml", lambda d: next(
+            st for st in d["steps"] if st["id"] == "06.1").pop("warning_before"))
+        with self.assertRaisesRegex(build.ValidationError, "Warning image needs warning text"):
+            build.collect(self.root)
+
+    def test_preassembly_warning_translation(self):
+        _, _, steps, _ = build.collect(self.root)
+        pi = next(st for st in steps if st["id"] == "06.1")
+        self.assertTrue(all("microSD" in pi["warning_before"][lang] for lang in ("en", "de")))
+        self.change_yaml("data/steps.yaml", lambda d: next(
+            st for st in d["steps"] if st["id"] == "06.1")["warning_before"].pop("de"))
+        with self.assertRaisesRegex(build.ValidationError, "06.1 warning_before/de"):
+            build.collect(self.root)
 
     def test_insert_counts(self):
         manual, _, steps, _ = build.collect(self.root)

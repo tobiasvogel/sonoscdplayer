@@ -31,6 +31,12 @@ parts:
     specification: ''
     evidence: example
     file: Button Controller Board.3mf
+  controller_bracket_metal:
+    name:
+      en: Controller board bracket
+      de: Controllerboard-Halterung
+    specification: ''
+    evidence: pending
   screw_m2_5x12:
     name:
       en: Socket-head screw
@@ -389,6 +395,12 @@ parts:
       de: Crimpzange
     specification: KK 254 / 4.8 mm
     evidence: maintainer
+  super_glue:
+    name:
+      en: Super glue
+      de: Sekundenkleber
+    specification: ''
+    evidence: maintainer
   sheet_tools:
     name:
       en: Sheet-metal fabrication / service
@@ -405,6 +417,12 @@ parts:
     name:
       en: Socket-head screw
       de: Zylinderschraube
+    specification: M3 × 8 mm
+    evidence: maintainer
+  button_head_m3x8:
+    name:
+      en: Button-head screw
+      de: Linsenkopfschraube
     specification: M3 × 8 mm
     evidence: maintainer
   screw_m3x20:

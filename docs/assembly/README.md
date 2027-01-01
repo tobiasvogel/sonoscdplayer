@@ -1,9 +1,11 @@
 # SonosCDPlayer — multilingual assembly manual (0.6 prototype)
 
-Standalone documentation build for both enclosure variants. The 35 supplied
-technical sheets cover steps 01–07. Section 05B.1 is an
+Standalone documentation build for both enclosure variants. The 46 supplied
+technical sheets cover steps 01–09 and document the complete mechanical
+assembly sequence for variant A. Section 05B.1 is an
 explicit placeholder for the sheet-metal rear mounting instructions.
-This is not a complete, released mechanical assembly or procurement guide.
+Variant B, electrical checks and commissioning remain incomplete; this is
+not a released assembly or procurement guide.
 
 ## Build locally
 
@@ -71,11 +73,17 @@ for 03.3 use hole markers and for 04.5 use the pinout diagram (signal names unch
 The step data specifies every path and caption, including the three views for 04.4.
 For step 06, provide `06.1/view-01.png` (assembly), `06.1/view-02.png` (I07/I08),
 `06.2/view-01.png` (connection) and `06.2/view-02.png` (pin 1 alignment) under
-`assets/steps/`. Retain the I07/I08 and pin 1 markers.
+`assets/steps/`. Retain the I07/I08 and pin 1 markers. Also provide
+`assets/steps/06.1/warning-01.png` for the microSD warning.
 For step 07, supply two views (`view-01.png` and `view-02.png`) in each of
 `07.1/`, `07.2/`, `07.3/`, `07.5/` and `07.6/`, and only `view-01.png`
 in `07.4/`, under `assets/steps/`. Preserve the numbered connector labels
 1–4 in 07.5.
+For step 08, supply two views (`view-01.png` and `view-02.png`) in each of
+`08.1/` through `08.7/`, under `assets/steps/`.
+For step 09, supply two views (`view-01.png` and `view-02.png`) in each of
+`09.1/` through `09.4/`, under `assets/steps/`. Preserve the button symbols
+and corner fastening markers.
 Run `python build.py --check --allow-missing-images` before adding PNGs;
 then run the normal strict check and both builds. Missing PNGs prevent PDF builds.
 The original drafts are named for provenance only, not embedded in the new manual.
@@ -90,6 +98,7 @@ The original drafts are named for provenance only, not embedded in the new manua
 3. Set `variants: [printed, metal]` for common work,
    `variants: [printed]` for A only, `variants: [metal]` for B only.
    Sheet 01.7 (case cover) and all six sheets in chapter 05 apply only to A.
+   Sheets 08.1, 08.4–08.7 and all of chapter 09 also apply only to A.
    Section 05B records B's rear component mounting, which is not yet detailed.
 4. Mark incomplete drawings with `image_status: pending` and no image or
    quantities; explain the outstanding work in Markdown. Do not reuse A
@@ -98,7 +107,13 @@ The original drafts are named for provenance only, not embedded in the new manua
    `from_scope` and sums only the matching steps. Distinct shared and
    variant-specific checklist groups must not be added together across both
    variants. The table is not yet a complete BOM.
-6. Notes use Markdown fenced divs, for example:
+6. For warnings that must be seen before any assembly action, add the optional
+   bilingual `warning_before` mapping to the sheet data. It renders an amber
+   notice above the figures (see 06.1 and 08.5). Optionally set
+   `warning_image` to a PNG in that sheet's asset directory, such as
+   `assets/steps/06.1/warning-01.png`. The image appears to the right of the
+   warning text and is shared by both languages.
+   Other notes use Markdown fenced divs, for example:
 
 ```markdown
 ::: warning

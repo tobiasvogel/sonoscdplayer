@@ -13,7 +13,7 @@ variants:
       en: Sheet-metal enclosure
       de: Blechgehäuse
     description:
-      en: Sheet-metal enclosure and a shim screwed to the upper frame instead of the
-        printed cover. Same internal assembly.
-      de: Blechgehäuse und Shim, der statt des Deckels auf den oberen Rahmen geschraubt
-        wird. Identischer Innenaufbau.
+      en: Sheet-metal enclosure and shim screwed to the upper frame instead of the
+        printed cover. Modified controller board bracket pending.
+      de: Blechgehäuse und Shim statt Deckel, am oberen Rahmen verschraubt.
+        Angepasste Controllerboard-Halterung ausstehend.

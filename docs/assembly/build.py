@@ -194,6 +194,16 @@ def collect(root: Path = ROOT, allow_missing_images: bool = False) -> tuple[dict
         require(step["chapter"] in manual["chapters"], f"Unknown chapter: {identifier}")
         require(step["image_status"] in {"approved_drawing", "pending"}, f"Unknown image status: {identifier}")
         localized(step["subtitle"], languages, identifier + " subtitle")
+        if "warning_before" in step:
+            localized(step["warning_before"], languages, identifier + " warning_before")
+        if "warning_image" in step:
+            filename = step["warning_image"]
+            require("warning_before" in step, f"Warning image needs warning text: {identifier}")
+            require(isinstance(filename, str) and
+                    re.fullmatch(rf"assets/steps/{re.escape(identifier)}/warning-[0-9]{{2}}\.png", filename) is not None,
+                    f"Invalid warning image path: {identifier}")
+            if not allow_missing_images or (root / filename).exists():
+                asset(root, filename)
         for lang in languages:
             require(isinstance(step["captions"].get(lang), list) and
                     all(isinstance(c, str) and c.strip() for c in step["captions"][lang]),

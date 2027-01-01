@@ -11,14 +11,22 @@
 #let small(body) = text(size: 9pt, fill: muted, body)
 #let hline() = line(length: 100%, stroke: 0.65pt + rule)
 
-#let notice-box(s, kind, body) = block(
+#let notice-box(s, kind, body, illustration: none) = block(
   width: 100%, fill: if kind == "warning" { gold } else { pale },
   stroke: (left: 2.5pt + if kind == "warning" { amber } else { accent }),
   inset: (x: 12pt, y: 9pt), radius: 2pt, breakable: true,
 )[
-  #text(size: 9pt, weight: "bold", fill: if kind == "warning" { amber } else { accent }, s.at(kind))
-  #v(2pt)
-  #body
+  #let message = [
+    #text(size: 9pt, weight: "bold", fill: if kind == "warning" { amber } else { accent }, s.at(kind))
+    #v(2pt)
+    #body
+  ]
+  #if illustration == none { message } else {
+    grid(columns: (1fr, 36mm), gutter: 8pt, align: (left + horizon, center + horizon),
+      message,
+      image("/" + illustration, width: 100%, height: 24mm, fit: "contain"),
+    )
+  }
 ]
 
 #let setup(d, s, body) = {
@@ -226,7 +234,7 @@
   }
   for group in page-data.groups {
     group-title(d, c, group, color, tool-list: tool-list)
-    checklist-table(d, c, group, color, tool-list: tool-list, quantity-width: if id == "fasteners" { 56pt } else { 47pt }, compact: id == "purchase")
+    checklist-table(d, c, group, color, tool-list: tool-list, quantity-width: if id == "fasteners" { 56pt } else { 47pt }, compact: id in ("purchase", "fabrication", "fasteners"))
     v(2pt)
   }
   v(4pt)
@@ -254,6 +262,11 @@
   text(size: 10pt, fill: muted, step.subtitle.at(d.lang))
   v(4pt)
   hline()
+  if "warning_before" in step {
+    v(4pt)
+    notice-box(s, "warning", step.warning_before.at(d.lang), illustration: step.at("warning_image", default: none))
+    v(4pt)
+  }
   if step.image_status == "pending" {
     v(8pt)
     block(width: 100%, inset: 15pt, fill: pale, radius: 3pt)[

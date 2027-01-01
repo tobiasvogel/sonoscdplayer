@@ -23,6 +23,12 @@ chapters:
   '07':
     en: USB assembly
     de: USB-Montage
+  '08':
+    en: Enclosure assembly
+    de: Gehäusemontage
+  '09':
+    en: Fit front and back panels
+    de: Front und Rückwand montieren
 steps:
 - id: '01.1'
   image_status: approved_drawing
@@ -731,6 +737,10 @@ steps:
   subtitle:
     en: Preassembled unit from step 02 · 2 × M3 × 8 socket-head screws
     de: Vormontierte Einheit aus Schritt 02 · 2 × Zylinderschraube M3 × 8
+  warning_before:
+    en: Insert the microSD card into the Raspberry Pi before starting step 06. The card slot will no longer be accessible after installation.
+    de: Vor Beginn von Schritt 06 die microSD-Karte in den Raspberry Pi einsetzen. Nach dem Einbau ist der Kartenschacht nicht mehr zugänglich.
+  warning_image: assets/steps/06.1/warning-01.png
   captions:
     en:
     - Assembly view
@@ -919,3 +929,277 @@ steps:
   images:
   - assets/steps/07.6/view-01.png
   - assets/steps/07.6/view-02.png
+- id: '08.1'
+  image_status: approved_drawing
+  chapter: 08
+  first: true
+  subtitle:
+    en: Preassembled back panel from step 05
+    de: Vormontierte Rückwand aus Schritt 05
+  captions:
+    en:
+    - RJ45 at the Raspberry Pi
+    - Fan at the fan control board
+    de:
+    - RJ45 am Raspberry Pi
+    - Lüfter an der Lüftersteuerung
+  parts: []
+  variants:
+  - printed
+  source: 08-Laufwerkstraeger-und-Seitenwaende(1).pdf
+  source_page: 1
+  source_revision: 31.12.2026 · 21:44
+  images:
+  - assets/steps/08.1/view-01.png
+  - assets/steps/08.1/view-02.png
+- id: '08.2'
+  image_status: approved_drawing
+  chapter: 08
+  first: false
+  subtitle:
+    en: Right drive support · green terminal plug
+    de: Rechte Laufwerksstütze · grüner Klemmenstecker
+  captions:
+    en:
+    - Cutout in the rear leg
+    - Terminal plug at the hub
+    de:
+    - Durchführung im hinteren Bein
+    - Klemmenstecker am Hub
+  parts: []
+  variants:
+  - printed
+  - metal
+  source: 08-Laufwerkstraeger-und-Seitenwaende(1).pdf
+  source_page: 2
+  source_revision: 31.12.2026 · 21:44
+  images:
+  - assets/steps/08.2/view-01.png
+  - assets/steps/08.2/view-02.png
+- id: '08.3'
+  image_status: approved_drawing
+  chapter: 08
+  first: false
+  subtitle:
+    en: 10 × M3 × 8 · 4 left and 6 right
+    de: 10 × M3 × 8 · 4 links und 6 rechts
+  captions:
+    en:
+    - Left drive support
+    - Right drive support
+    de:
+    - Linke Laufwerksstütze
+    - Rechte Laufwerksstütze
+  parts:
+  - id: screw_m3x8
+    qty: 10
+  variants:
+  - printed
+  - metal
+  source: 08-Laufwerkstraeger-und-Seitenwaende(1).pdf
+  source_page: 3
+  source_revision: 31.12.2026 · 21:44
+  images:
+  - assets/steps/08.3/view-01.png
+  - assets/steps/08.3/view-02.png
+- id: '08.4'
+  image_status: approved_drawing
+  chapter: 08
+  first: false
+  subtitle:
+    en: Left and right side panel · 2 filter meshes · super glue
+    de: Linke und rechte Seitenwand · 2 Filter-Meshes · Sekundenkleber
+  captions:
+    en:
+    - Left side panel from inside
+    - Right side panel from inside
+    de:
+    - Linke Seitenwand von innen
+    - Rechte Seitenwand von innen
+  parts: []
+  variants:
+  - printed
+  source: 08-Laufwerkstraeger-und-Seitenwaende(1).pdf
+  source_page: 4
+  source_revision: 31.12.2026 · 21:44
+  images:
+  - assets/steps/08.4/view-01.png
+  - assets/steps/08.4/view-02.png
+- id: '08.5'
+  image_status: approved_drawing
+  chapter: 08
+  first: false
+  subtitle:
+    en: 4 × M3 × 8 button-head screws · 4 × M3 hex nuts
+    de: 4 × Linsenkopfschraube M3 × 8 · 4 × Sechskantmutter M3
+  captions:
+    en:
+    - Lower screws on the left
+    - Lower fastening on the right
+    de:
+    - Untere Schrauben links
+    - Untere Verschraubung rechts
+  parts:
+  - id: button_head_m3x8
+    qty: 4
+  - id: nut_m3
+    qty: 4
+  variants:
+  - printed
+  source: 08-Laufwerkstraeger-und-Seitenwaende(1).pdf
+  source_page: 5
+  source_revision: 31.12.2026 · 21:44
+  images:
+  - assets/steps/08.5/view-01.png
+  - assets/steps/08.5/view-02.png
+  warning_before:
+    en: Tighten only the four lower screws and nuts now. Leave the upper holes free for steps 08.6 and 08.7.
+    de: Jetzt nur die vier unteren Schrauben und Muttern festziehen. Die oberen Bohrungen für Schritt 08.6 und 08.7 frei lassen.
+- id: '08.6'
+  image_status: approved_drawing
+  chapter: 08
+  first: false
+  subtitle:
+    en: Upper enclosure frame and cover · 2 × M3 × 8 socket-head screws
+    de: Oberer Gehäuserahmen und Deckel · 2 × Zylinderschraube M3 × 8
+  captions:
+    en:
+    - Cover above the loose frame
+    - Side cover screw
+    de:
+    - Deckel über dem losen Rahmen
+    - Seitliche Deckelschraube
+  parts:
+  - id: screw_m3x8
+    qty: 2
+  variants:
+  - printed
+  source: 08-Laufwerkstraeger-und-Seitenwaende(1).pdf
+  source_page: 6
+  source_revision: 31.12.2026 · 21:44
+  images:
+  - assets/steps/08.6/view-01.png
+  - assets/steps/08.6/view-02.png
+- id: '08.7'
+  image_status: approved_drawing
+  chapter: 08
+  first: false
+  subtitle:
+    en: 4 × M3 × 8 button-head screws · frame inserts I39–I42
+    de: 4 × Linsenkopfschraube M3 × 8 · Rahmeneinsätze I39–I42
+  captions:
+    en:
+    - Lower the unit from above
+    - Upper fastening
+    de:
+    - Einheit von oben aufsetzen
+    - Obere Verschraubung
+  parts:
+  - id: button_head_m3x8
+    qty: 4
+  variants:
+  - printed
+  source: 08-Laufwerkstraeger-und-Seitenwaende(1).pdf
+  source_page: 7
+  source_revision: 31.12.2026 · 21:44
+  images:
+  - assets/steps/08.7/view-01.png
+  - assets/steps/08.7/view-02.png
+- id: '09.1'
+  image_status: approved_drawing
+  chapter: 09
+  first: true
+  subtitle:
+    en: Front panel · 9 button caps · The longer cap is for the power button.
+    de: Frontpanel · 9 Tastenkappen · Die längere Kappe gehört zur Power-Taste.
+  captions:
+    en:
+    - Guides on the inside
+    - Button layout from outside
+    de:
+    - Führungen auf der Innenseite
+    - Tastenfeld von aussen
+  parts:
+  - id: push_buttons
+    qty: 9
+  variants:
+  - printed
+  source: 09-Front-und-Rueckwand.pdf
+  source_page: 1
+  source_revision: 01.01.2027
+  images:
+  - assets/steps/09.1/view-01.png
+  - assets/steps/09.1/view-02.png
+- id: '09.2'
+  image_status: approved_drawing
+  chapter: 09
+  first: false
+  subtitle:
+    en: 4 × M3 × 8 button-head screws · frame I43/I44 · base I47/I48
+    de: 4 × Linsenkopfschraube M3 × 8 · Rahmen I43/I44 · Base I47/I48
+  captions:
+    en:
+    - Position the front panel with caps fitted
+    - Four corner screws from the front
+    de:
+    - Front mit eingesetzten Kappen ansetzen
+    - Vier Eckschrauben von vorn
+  parts:
+  - id: button_head_m3x8
+    qty: 4
+  variants:
+  - printed
+  source: 09-Front-und-Rueckwand.pdf
+  source_page: 2
+  source_revision: 01.01.2027
+  images:
+  - assets/steps/09.2/view-01.png
+  - assets/steps/09.2/view-02.png
+- id: '09.3'
+  image_status: approved_drawing
+  chapter: 09
+  first: false
+  subtitle:
+    en: Knob · encoder shaft on the controller board
+    de: Drehknopf · Encoderachse am Controllerboard
+  captions:
+    en:
+    - Align the knob
+    - Knob in its installed position
+    de:
+    - Drehknopf ausrichten
+    - Drehknopf in Einbaulage
+  parts: []
+  variants:
+  - printed
+  source: 09-Front-und-Rueckwand.pdf
+  source_page: 3
+  source_revision: 01.01.2027
+  images:
+  - assets/steps/09.3/view-01.png
+  - assets/steps/09.3/view-02.png
+- id: '09.4'
+  image_status: approved_drawing
+  chapter: 09
+  first: false
+  subtitle:
+    en: Back panel from step 05 · 4 × M3 × 8 button-head screws · frame I45/I46 · base I49/I50
+    de: Rückwand aus Schritt 05 · 4 × Linsenkopfschraube M3 × 8 · Rahmen I45/I46 · Base I49/I50
+  captions:
+    en:
+    - Position and screw on the back panel
+    - Installed back panel
+    de:
+    - Rückwand anlegen und verschrauben
+    - Montierte Rückwand
+  parts:
+  - id: button_head_m3x8
+    qty: 4
+  variants:
+  - printed
+  source: 09-Front-und-Rueckwand.pdf
+  source_page: 4
+  source_revision: 01.01.2027
+  images:
+  - assets/steps/09.4/view-01.png
+  - assets/steps/09.4/view-02.png
