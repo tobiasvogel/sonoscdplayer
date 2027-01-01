@@ -37,6 +37,7 @@ step_titles:
   '01.6': Upper frame
   '01.7': Case cover
   '01.8': Controller board bracket
+  '01.9': Insert square nuts into the base
   '02.1': Attach the OLED module to the bracket
   '02.2': Attach the Raspberry Pi to its bracket
   '02.3': Fit the processor heatsink

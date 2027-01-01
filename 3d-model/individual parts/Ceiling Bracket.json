@@ -1,6 +1,6 @@
 {
-  "format": "solidcraft/96",
-  "name": "sc-export-pwcatvrt",
+  "format": "solidcraft/109",
+  "name": "sc-export-455zluoy",
   "units": "mm",
   "params": [
     {
@@ -278,6 +278,42 @@
       "expr": "Insert_Diameter",
       "unit": "mm",
       "model": true
+    },
+    {
+      "name": "d56",
+      "expr": "9",
+      "unit": "mm",
+      "model": true
+    },
+    {
+      "name": "d57",
+      "expr": "12",
+      "unit": "mm",
+      "model": true
+    },
+    {
+      "name": "d58",
+      "expr": "4.75",
+      "unit": "mm",
+      "model": true
+    },
+    {
+      "name": "d59",
+      "expr": "Screw_Hole",
+      "unit": "mm",
+      "model": true
+    },
+    {
+      "name": "d60",
+      "expr": "0.75",
+      "unit": "mm",
+      "model": true
+    },
+    {
+      "name": "Screw_Hole",
+      "expr": "3.4",
+      "unit": "mm",
+      "model": false
     }
   ],
   "features": [
@@ -285,6 +321,7 @@
       "id": 1,
       "name": "Sketch39",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -1902,6 +1939,7 @@
       "id": 4,
       "name": "Sketch1",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "face",
@@ -4148,6 +4186,7 @@
       "id": 8,
       "name": "Sketch2",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "flipped",
@@ -4453,6 +4492,7 @@
       "id": 11,
       "name": "Sketch3",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -4795,9 +4835,461 @@
       "distance": "0.5",
       "body": "Body1",
       "measure": "as_before"
+    },
+    {
+      "id": 15,
+      "name": "Sketch4",
+      "suppressed": false,
+      "guessed_side_names": true,
+      "type": "sketch",
+      "plane": {
+        "type": "origin",
+        "name": "YZ"
+      },
+      "sketch": {
+        "points": [
+          {
+            "id": "origin",
+            "pos": [0.0, 0.0],
+            "fixed": true
+          },
+          {
+            "id": "p1",
+            "pos": [-85.0, 0.0],
+            "fixed": true,
+            "link": "j1"
+          },
+          {
+            "id": "p2",
+            "pos": [85.00000000000003, 0.0],
+            "fixed": true,
+            "link": "j1"
+          },
+          {
+            "id": "p3",
+            "pos": [-10.261349340905495, 0.0],
+            "fixed": true,
+            "link": "j2"
+          },
+          {
+            "id": "corner1",
+            "pos": [-5.999999999999986, -9.0],
+            "fixed": false
+          },
+          {
+            "id": "corner2",
+            "pos": [6.000000000000014, -9.0],
+            "fixed": false
+          },
+          {
+            "id": "p6",
+            "pos": [6.000000000000014, 0.0],
+            "fixed": false
+          },
+          {
+            "id": "p7",
+            "pos": [-5.999999999999986, 0.0],
+            "fixed": false
+          },
+          {
+            "id": "p8",
+            "pos": [1.4210854715202004e-14, 0.0],
+            "fixed": false
+          },
+          {
+            "id": "l6.end",
+            "pos": [0.0, -4.75],
+            "fixed": false
+          },
+          {
+            "id": "p9",
+            "pos": [-5.249999999999986, -9.0],
+            "fixed": false
+          },
+          {
+            "id": "p10",
+            "pos": [-5.999999999999986, -8.25],
+            "fixed": false
+          },
+          {
+            "id": "a1.center",
+            "pos": [-5.249999999999986, -8.25],
+            "fixed": false
+          },
+          {
+            "id": "p11",
+            "pos": [5.250000000000014, -9.0],
+            "fixed": false
+          },
+          {
+            "id": "p12",
+            "pos": [6.000000000000014, -8.25],
+            "fixed": false
+          },
+          {
+            "id": "a2.center",
+            "pos": [5.250000000000014, -8.25],
+            "fixed": false
+          }
+        ],
+        "curves": [
+          {
+            "id": "l1",
+            "type": "line",
+            "a": 1,
+            "b": 2,
+            "construction": false,
+            "link": "j1"
+          },
+          {
+            "id": "l2",
+            "type": "line",
+            "a": 10,
+            "b": 13,
+            "construction": false
+          },
+          {
+            "id": "l3",
+            "type": "line",
+            "a": 14,
+            "b": 6,
+            "construction": false
+          },
+          {
+            "id": "l4",
+            "type": "line",
+            "a": 6,
+            "b": 7,
+            "construction": false
+          },
+          {
+            "id": "l5",
+            "type": "line",
+            "a": 7,
+            "b": 11,
+            "construction": false
+          },
+          {
+            "id": "l6",
+            "type": "line",
+            "a": 0,
+            "b": 9,
+            "construction": true
+          },
+          {
+            "id": "c1",
+            "type": "circle",
+            "c": 9,
+            "r": 1.7,
+            "construction": false
+          },
+          {
+            "id": "a1",
+            "type": "arc",
+            "c": 12,
+            "a": 11,
+            "b": 10,
+            "construction": false
+          },
+          {
+            "id": "a2",
+            "type": "arc",
+            "c": 15,
+            "a": 13,
+            "b": 14,
+            "construction": false
+          }
+        ],
+        "constraints": [
+          {
+            "id": "k1",
+            "type": "horizontal",
+            "l": 1
+          },
+          {
+            "id": "k2",
+            "type": "horizontal",
+            "l": 3
+          },
+          {
+            "id": "k3",
+            "type": "vertical",
+            "l": 2
+          },
+          {
+            "id": "k4",
+            "type": "vertical",
+            "l": 4
+          },
+          {
+            "id": "k6",
+            "type": "distance",
+            "p": 5,
+            "q": 6,
+            "value": 9.0,
+            "param": "d56"
+          },
+          {
+            "id": "k7",
+            "type": "distance",
+            "p": 4,
+            "q": 5,
+            "value": 12.0,
+            "param": "d57"
+          },
+          {
+            "id": "k8",
+            "type": "midpoint",
+            "p": 8,
+            "l": 3
+          },
+          {
+            "id": "k9",
+            "type": "midpoint",
+            "p": 8,
+            "l": 0
+          },
+          {
+            "id": "k10",
+            "type": "vertical",
+            "l": 5
+          },
+          {
+            "id": "k11",
+            "type": "length",
+            "l": 5,
+            "value": 4.75,
+            "param": "d58"
+          },
+          {
+            "id": "k12",
+            "type": "diameter",
+            "c": 6,
+            "value": 3.4,
+            "param": "d59"
+          },
+          {
+            "id": "k13",
+            "type": "point_on_curve",
+            "p": 4,
+            "c": 1
+          },
+          {
+            "id": "k14",
+            "type": "point_on_curve",
+            "p": 4,
+            "c": 4
+          },
+          {
+            "id": "k15",
+            "type": "tangent",
+            "a": 1,
+            "b": 7
+          },
+          {
+            "id": "k16",
+            "type": "tangent",
+            "a": 4,
+            "b": 7
+          },
+          {
+            "id": "k17",
+            "type": "radius",
+            "c": 7,
+            "value": 0.75,
+            "param": "d60"
+          },
+          {
+            "id": "k18",
+            "type": "point_on_curve",
+            "p": 5,
+            "c": 1
+          },
+          {
+            "id": "k19",
+            "type": "point_on_curve",
+            "p": 5,
+            "c": 2
+          },
+          {
+            "id": "k20",
+            "type": "tangent",
+            "a": 1,
+            "b": 8
+          },
+          {
+            "id": "k21",
+            "type": "tangent",
+            "a": 2,
+            "b": 8
+          },
+          {
+            "id": "k22",
+            "type": "equal",
+            "a": 7,
+            "b": 8
+          }
+        ],
+        "links": [
+          {
+            "id": "j1",
+            "kind": "project",
+            "source": {
+              "type": "edge",
+              "body": "Body1",
+              "at": [101.75, 1.4210854715202004e-14, -3.552713678800501e-15]
+            },
+            "edge_name": "F2:side:l18|F2:start",
+            "curve_edges": [
+              "F2:side:l18|F2:start"
+            ]
+          },
+          {
+            "id": "j2",
+            "kind": "project",
+            "source": {
+              "type": "vertex",
+              "body": "Body1",
+              "at": [1.4523673246018671, -10.261349340905495, 0.0]
+            },
+            "vertex_name": "F2:side:l37|F2:start|F3:blend(F2:side:l37|F2:side:l38)"
+          }
+        ],
+        "counters": {
+          "a": 2,
+          "c": 1,
+          "corner": 2,
+          "j": 2,
+          "k": 22,
+          "l": 6,
+          "p": 12
+        }
+      }
+    },
+    {
+      "id": 16,
+      "name": "Extrude7",
+      "suppressed": false,
+      "param_names": [
+        "d61"
+      ],
+      "face_names": [
+        "F2:side:l34"
+      ],
+      "type": "extrude",
+      "sketch": 15,
+      "profiles": {
+        "type": "curves",
+        "loops": [
+          [
+            "l1",
+            "l5",
+            "a1",
+            "l2",
+            "a2",
+            "l3"
+          ]
+        ],
+        "sides": [
+          [
+            {
+              "curve": "a1",
+              "side": "inside"
+            },
+            {
+              "curve": "a2",
+              "side": "inside"
+            },
+            {
+              "curve": "l1",
+              "side": "right"
+            },
+            {
+              "curve": "l2",
+              "side": "left"
+            },
+            {
+              "curve": "l3",
+              "side": "left"
+            },
+            {
+              "curve": "l5",
+              "side": "left"
+            }
+          ]
+        ]
+      },
+      "extent": {
+        "distance": "6",
+        "convention": "total_distance",
+        "direction": "negative",
+        "from": [-91.75000000000003, 12.187322156637265, 2.2883185419640313]
+      },
+      "operation": "join"
+    },
+    {
+      "id": 17,
+      "name": "Extrude8",
+      "suppressed": false,
+      "param_names": [
+        "d62"
+      ],
+      "face_names": [
+        "F2:side:l32"
+      ],
+      "type": "extrude",
+      "sketch": 15,
+      "profiles": {
+        "type": "curves",
+        "loops": [
+          [
+            "l1",
+            "l5",
+            "a1",
+            "l2",
+            "a2",
+            "l3"
+          ]
+        ],
+        "sides": [
+          [
+            {
+              "curve": "a1",
+              "side": "inside"
+            },
+            {
+              "curve": "a2",
+              "side": "inside"
+            },
+            {
+              "curve": "l1",
+              "side": "right"
+            },
+            {
+              "curve": "l2",
+              "side": "left"
+            },
+            {
+              "curve": "l3",
+              "side": "left"
+            },
+            {
+              "curve": "l5",
+              "side": "left"
+            }
+          ]
+        ]
+      },
+      "extent": {
+        "distance": "6",
+        "convention": "total_distance",
+        "direction": "positive",
+        "from": [91.75, -38.294680629770156, 4.202658965520072]
+      },
+      "operation": "join"
     }
   ],
-  "next_id": 15,
+  "next_id": 18,
   "reserved_body_names": [
     "Body1"
   ],

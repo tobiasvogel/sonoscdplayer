@@ -1,6 +1,6 @@
 {
-  "format": "solidcraft/96",
-  "name": "sc-export-yp2djkqs",
+  "format": "solidcraft/109",
+  "name": "sc-export-vd7_clwe",
   "units": "mm",
   "params": [
     {
@@ -303,6 +303,7 @@
       "id": 1,
       "name": "Sketch1",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -1342,6 +1343,7 @@
       "id": 3,
       "name": "Sketch2",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -1936,6 +1938,29 @@
       "face_names": [
         "F2:side:l7"
       ],
+      "piece_axes": [
+        {
+          "pieces": "F4:top#[F2:side:l4,F2:side:l8,F4:side:a2,F4:side:a3,F4:side:c1,F4:side:l9]",
+          "along": [
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 0.0]
+          ],
+          "faces": [
+            [
+              "F2:side:l14",
+              [-0.0, 0.0, 1.0]
+            ],
+            [
+              "F2:side:l15",
+              [0.0, -1.0, 0.0]
+            ],
+            [
+              "F2:top",
+              [1.0, 0.0, -0.0]
+            ]
+          ]
+        }
+      ],
       "type": "extrude",
       "sketch": 3,
       "profiles": {
@@ -2025,6 +2050,7 @@
       "id": 5,
       "name": "Sketch3",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "face",
@@ -2169,7 +2195,8 @@
         "distance": "10 mm",
         "convention": "total_distance",
         "direction": "positive",
-        "to": [-2.5609904997452873, 7.375000000000057, 47.8152929457749]
+        "to": [-2.5609904997452873, 7.375000000000057, 47.8152929457749],
+        "to_guessed_end": true
       },
       "operation": "cut"
     },
@@ -2259,6 +2286,7 @@
       "id": 10,
       "name": "Sketch4",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "flipped",

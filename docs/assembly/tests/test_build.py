@@ -53,7 +53,7 @@ class BuildTests(unittest.TestCase):
         """Both complete locales validate."""
         _, _, steps, locales = build.collect(self.root)
         self.assertEqual(list(locales), ["en", "de"])
-        self.assertEqual(len(steps), 47)
+        self.assertEqual(len(steps), 48)
         self.assertEqual([steps[0]["id"], steps[-1]["id"]], ["01.1", "09.4"])
 
     def test_important_notices_and_drive_opening(self):
@@ -242,6 +242,22 @@ class BuildTests(unittest.TestCase):
                  if e.get("from_scope") == "shared" and e["id"] == "screw_m3x8"]
         self.assertEqual([e["qty"] for e in items], [38])
 
+    def test_base_square_nuts(self):
+        manual, parts, steps, locales = build.collect(self.root)
+        base_step = next(st for st in steps if st["id"] == "01.9")
+        self.assertEqual([st["id"] for st in steps if st["chapter"] == "01"],
+                         [f"01.{i}" for i in range(1, 10)])
+        self.assertEqual(base_step["variants"], ["printed", "metal"])
+        self.assertEqual(base_step["parts"], [{"id": "nut_m3_square", "qty": 4}])
+        self.assertEqual(parts["nut_m3_square"]["specification"], "M3 · DIN 562")
+        self.assertEqual(base_step["images"], ["assets/steps/01.9/view-01.png",
+                                               "assets/steps/01.9/view-02.png"])
+        self.assertEqual(next(st for st in steps if st["id"] == "02.4")["parts"][-1],
+                         {"id": "nut_m3", "qty": 4})
+        for lang in locales:
+            body = (self.root / "locales" / lang / "step-08.5.md").read_text(encoding="utf-8")
+            self.assertIn("01.9", body)
+
     def test_enclosure_assembly(self):
         manual, _, steps, _ = build.collect(self.root)
         assembly = [step for step in steps if step["chapter"] == "08"]
@@ -252,13 +268,15 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(assembly[5]["figure_height_mm"], 55)
         self.assertTrue(all(len(assembly[5]["captions"][lang]) == 3 for lang in ("en", "de")))
         self.assertEqual(assembly[2]["parts"], [{"id": "screw_m3x8", "qty": 10}])
-        self.assertEqual(assembly[4]["parts"], [{"id": "button_head_m3x8", "qty": 4},
-                                               {"id": "nut_m3", "qty": 4}])
+        self.assertEqual(assembly[4]["parts"], [{"id": "button_head_m3x8", "qty": 4}])
         items = {(g.get("variant"), e["id"]): e["qty"]
                  for c in manual["checklists"] for g in c["groups"] for e in g["entries"]}
         self.assertEqual(items[None, "screw_m3x8"], 38)
         self.assertEqual(items[None, "nut_m3"], 4)
-        self.assertEqual(items["printed", "nut_m3"], 4)
+        self.assertNotIn(("printed", "nut_m3"), items)
+        self.assertEqual(items[None, "nut_m3_square"], 4)
+        self.assertNotIn(("printed", "nut_m3_square"), items)
+        self.assertNotIn(("metal", "nut_m3_square"), items)
         self.assertEqual(items["printed", "button_head_m3x8"], 16)
         self.assertEqual(items["printed", "screw_m3x8"], 2)
         self.assertEqual(assembly[5]["parts"], [{"id": "screw_m3x8", "qty": 2}])
@@ -341,6 +359,24 @@ class BuildTests(unittest.TestCase):
         self.assertFalse(any("coordinates" in st for st in steps))
         items = [e for c in manual["checklists"] for g in c["groups"] for e in g["entries"] if e["id"]=="heat_inserts_m3"]
         self.assertEqual([(e["from_scope"],e["qty"]) for e in items], [("shared",54),("printed",2)])
+
+    def test_overview_details_layout(self):
+        _, _, steps, _ = build.collect(self.root)
+        self.assertEqual([st["id"] for st in steps if st.get("figure_layout") == "overview_details"],
+                         ["04.4"])
+
+    def test_invalid_figure_layout(self):
+        for invalid in ("unknown", None, True):
+            with self.subTest(layout=invalid):
+                self.change_yaml("data/steps.yaml", lambda d: next(
+                    st for st in d["steps"] if st["id"] == "04.4").update(figure_layout=invalid))
+                with self.assertRaisesRegex(build.ValidationError, "Invalid figure layout"):
+                    build.collect(self.root)
+        self.change_yaml("data/steps.yaml", lambda d: next(
+            st for st in d["steps"] if st["id"] == "04.4").update(
+                figure_layout="overview_details", images=["assets/steps/04.4/view-01.png"]))
+        with self.assertRaisesRegex(build.ValidationError, "Invalid figure layout"):
+            build.collect(self.root)
 
     def test_invalid_figure_height(self):
         for invalid in (0, 121, "55", True):

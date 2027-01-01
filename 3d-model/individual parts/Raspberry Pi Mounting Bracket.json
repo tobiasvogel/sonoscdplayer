@@ -1,6 +1,6 @@
 {
-  "format": "solidcraft/96",
-  "name": "sc-export-rm4whyou",
+  "format": "solidcraft/109",
+  "name": "sc-export-yeugqm8b",
   "units": "mm",
   "params": [
     {
@@ -328,6 +328,7 @@
       "name": "Sketch1",
       "suppressed": false,
       "least_face_piece_order": true,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -2627,6 +2628,7 @@
       "name": "Sketch2",
       "suppressed": false,
       "least_face_piece_order": true,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "flipped",
@@ -3779,6 +3781,7 @@
       "name": "Sketch3",
       "suppressed": false,
       "least_face_piece_order": true,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -4556,7 +4559,8 @@
         "convention": "total_distance",
         "direction": "positive",
         "to": [40.71939192148392, 15.680729213510801, 3.9999999999995453],
-        "pick_clamped": true
+        "pick_clamped": true,
+        "to_guessed_end": true
       },
       "operation": "join"
     },
@@ -4588,6 +4592,7 @@
       "name": "Sketch4",
       "suppressed": false,
       "least_face_piece_order": true,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "construction",
@@ -5729,6 +5734,7 @@
       "name": "Sketch5",
       "suppressed": false,
       "least_face_piece_order": true,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "flipped",
@@ -6019,7 +6025,8 @@
         "convention": "total_distance",
         "direction": "positive",
         "to": [-50.76407002368293, -18.000000000000085, 4.061194126318469],
-        "pick_clamped": true
+        "pick_clamped": true,
+        "to_guessed_end": true
       },
       "operation": "cut"
     },
@@ -6051,6 +6058,7 @@
       "name": "Sketch6",
       "suppressed": false,
       "least_face_piece_order": true,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "construction",
@@ -6338,7 +6346,8 @@
         "convention": "total_distance",
         "direction": "positive",
         "to": [32.50000000000034, 35.335335367843385, 5.759277664782346],
-        "pick_clamped": true
+        "pick_clamped": true,
+        "to_guessed_end": true
       },
       "operation": "cut"
     },
@@ -6580,6 +6589,7 @@
         "F3:side:a19#[F3:top]|F3:top",
         "F3:side:l36|F3:top"
       ],
+      "exact_box_pick": true,
       "least_face_piece_order": true,
       "type": "fillet",
       "edges": [
@@ -6766,6 +6776,7 @@
       "name": "Sketch7",
       "suppressed": false,
       "least_face_piece_order": true,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "flipped",
@@ -7994,7 +8005,8 @@
         "convention": "total_distance",
         "direction": "positive",
         "to": [19.0, -24.5, 2.9],
-        "to_offset": "0.2"
+        "to_offset": "0.2",
+        "to_guessed_end": true
       },
       "operation": "new_body"
     },

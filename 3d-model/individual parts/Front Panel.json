@@ -1,6 +1,6 @@
 {
-  "format": "solidcraft/96",
-  "name": "sc-export-c98x8xd9",
+  "format": "solidcraft/109",
+  "name": "sc-export-n2w2gcpe",
   "units": "mm",
   "params": [
     {
@@ -1995,6 +1995,7 @@
       "id": 1,
       "name": "Sketch1",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "flipped",
@@ -3483,6 +3484,7 @@
       "id": 3,
       "name": "Sketch2",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "flipped",
@@ -17039,6 +17041,7 @@
       "id": 8,
       "name": "Sketch3",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "flipped",
@@ -17840,7 +17843,8 @@
               [0.0, 0.0, 0.0, 1.0]
             ]
           }
-        ]
+        ],
+        "to_guessed_end": true
       },
       "operation": "cut"
     },
@@ -17894,6 +17898,7 @@
       "id": 12,
       "name": "Sketch4",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "flipped",
@@ -21066,7 +21071,8 @@
               [0.0, 0.0, 0.0, 1.0]
             ]
           }
-        ]
+        ],
+        "to_guessed_end": true
       },
       "operation": "cut"
     },
@@ -21074,6 +21080,7 @@
       "id": 20,
       "name": "Sketch5",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "flipped",
@@ -21233,7 +21240,8 @@
               [0.0, 0.0, 0.0, 1.0]
             ]
           }
-        ]
+        ],
+        "to_guessed_end": true
       },
       "operation": "cut"
     },
@@ -21241,6 +21249,7 @@
       "id": 22,
       "name": "Sketch6",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "flipped",
@@ -33471,6 +33480,7 @@
       "id": 26,
       "name": "Sketch7",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "flipped",

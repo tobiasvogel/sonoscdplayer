@@ -467,6 +467,12 @@ parts:
       de: Sechskantmutter
     specification: M3
     evidence: maintainer
+  nut_m3_square:
+    name:
+      en: Low-profile square nut
+      de: Vierkantmutter, niedrig
+    specification: M3 · DIN 562
+    evidence: maintainer
   spade:
     name:
       en: Female spade terminal

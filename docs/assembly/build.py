@@ -208,6 +208,12 @@ def collect(root: Path = ROOT, allow_missing_images: bool = False) -> tuple[dict
             require(isinstance(step["captions"].get(lang), list) and
                     all(isinstance(c, str) and c.strip() for c in step["captions"][lang]),
                     f"Invalid captions: {identifier}/{lang}")
+        if "figure_layout" in step:
+            require(step["figure_layout"] == "overview_details"
+                    and step["image_status"] != "pending"
+                    and isinstance(step.get("images"), list) and len(step["images"]) == 3
+                    and "figure_height_mm" not in step,
+                    f"Invalid figure layout: {identifier}")
         if "figure_height_mm" in step:
             height = step["figure_height_mm"]
             require(step["image_status"] != "pending" and type(height) is int

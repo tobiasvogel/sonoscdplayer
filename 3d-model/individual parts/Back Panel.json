@@ -1,6 +1,6 @@
 {
-  "format": "solidcraft/96",
-  "name": "sc-export-g99x1qwt",
+  "format": "solidcraft/109",
+  "name": "sc-export-gbslkos6",
   "units": "mm",
   "params": [
     {
@@ -688,6 +688,7 @@
       "id": 1,
       "name": "Sketch1",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -1152,6 +1153,7 @@
       "id": 4,
       "name": "Sketch2",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -7410,7 +7412,8 @@
         "distance": "10 mm",
         "convention": "total_distance",
         "direction": "positive",
-        "to": [-99.2, -1.5, 0.0]
+        "to": [-99.2, -1.5, 0.0],
+        "to_guessed_end": true
       },
       "operation": "cut"
     },
@@ -7418,6 +7421,7 @@
       "id": 9,
       "name": "Sketch3",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -8658,7 +8662,8 @@
         "distance": "10 mm",
         "convention": "total_distance",
         "direction": "positive",
-        "to": [99.2, -1.5, 0.0]
+        "to": [99.2, -1.5, 0.0],
+        "to_guessed_end": true
       },
       "operation": "cut"
     },
@@ -8769,6 +8774,7 @@
       "id": 15,
       "name": "Sketch4",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -9238,7 +9244,8 @@
         "distance": "10 mm",
         "convention": "total_distance",
         "direction": "positive",
-        "to": [99.2, -1.5, 0.0]
+        "to": [99.2, -1.5, 0.0],
+        "to_guessed_end": true
       },
       "operation": "cut"
     },
@@ -9246,6 +9253,7 @@
       "id": 19,
       "name": "Sketch5",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -9685,7 +9693,8 @@
         "distance": "10 mm",
         "convention": "total_distance",
         "direction": "positive",
-        "to": [99.2, -1.5, 0.0]
+        "to": [99.2, -1.5, 0.0],
+        "to_guessed_end": true
       },
       "operation": "cut"
     },
@@ -9771,6 +9780,7 @@
       "id": 23,
       "name": "Sketch6",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -13160,6 +13170,29 @@
       ],
       "face_names": [
         "F2:bottom"
+      ],
+      "piece_axes": [
+        {
+          "pieces": "F24:side:c16",
+          "along": [
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 0.0]
+          ],
+          "faces": [
+            [
+              "F2:side:l1",
+              [0.0, 0.0, 1.0]
+            ],
+            [
+              "F2:side:l2",
+              [1.0, -0.0, 0.0]
+            ],
+            [
+              "F2:start",
+              [0.0, 1.0, 0.0]
+            ]
+          ]
+        }
       ],
       "type": "extrude",
       "sketch": 23,

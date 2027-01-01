@@ -1,6 +1,6 @@
 {
-  "format": "solidcraft/96",
-  "name": "sc-export-ban1nk2w",
+  "format": "solidcraft/109",
+  "name": "sc-export-2nk8j3rx",
   "units": "mm",
   "params": [
     {
@@ -171,6 +171,7 @@
       "id": 1,
       "name": "Sketch1",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -1287,6 +1288,7 @@
       "id": 3,
       "name": "Sketch2",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "face",
@@ -1823,6 +1825,7 @@
       "id": 6,
       "name": "Sketch3",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -7782,7 +7785,8 @@
         "distance": "10 mm",
         "convention": "total_distance",
         "direction": "positive",
-        "to": [9.753309271332003e-15, 5.10702591327572e-15, 6.999999999999999]
+        "to": [9.753309271332003e-15, 5.10702591327572e-15, 6.999999999999999],
+        "to_guessed_end": true
       },
       "operation": "cut"
     },
@@ -7790,6 +7794,7 @@
       "id": 8,
       "name": "Sketch4",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "face",

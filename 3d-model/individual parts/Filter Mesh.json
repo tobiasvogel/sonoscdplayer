@@ -1,6 +1,6 @@
 {
-  "format": "solidcraft/96",
-  "name": "sc-export-t0r0xhj1",
+  "format": "solidcraft/109",
+  "name": "sc-export-wuy9dgra",
   "units": "mm",
   "params": [
     {
@@ -1341,6 +1341,7 @@
       "id": 1,
       "name": "Sketch52",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -29221,6 +29222,7 @@
       "id": 3,
       "name": "Sketch53",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",

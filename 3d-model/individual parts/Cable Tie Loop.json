@@ -1,6 +1,6 @@
 {
-  "format": "solidcraft/96",
-  "name": "sc-export-wtl46g94",
+  "format": "solidcraft/109",
+  "name": "sc-export-njaqg6bf",
   "units": "mm",
   "params": [
     {
@@ -57,6 +57,7 @@
       "id": 1,
       "name": "Sketch1",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -251,6 +252,7 @@
       "id": 3,
       "name": "Sketch2",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "face",
@@ -900,6 +902,50 @@
         "F2:top|F8:face:0~2",
         "F2:top|F8:face:0~1"
       ],
+      "piece_axes": [
+        {
+          "pieces": "F13:blend(F2:top|F8:face:0~1)#[F4:side:l6]",
+          "along": [
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0]
+          ],
+          "faces": [
+            [
+              "F2:side:l1",
+              [0.0, -1.0, 0.0]
+            ],
+            [
+              "F2:side:l2",
+              [1.0, 0.0, 0.0]
+            ],
+            [
+              "F2:start",
+              [0.0, 0.0, -1.0]
+            ]
+          ]
+        },
+        {
+          "pieces": "F13:blend(F2:top|F8:face:0~1)#[F4:side:l8]",
+          "along": [
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0]
+          ],
+          "faces": [
+            [
+              "F2:side:l1",
+              [0.0, -1.0, 0.0]
+            ],
+            [
+              "F2:side:l2",
+              [1.0, 0.0, 0.0]
+            ],
+            [
+              "F2:start",
+              [0.0, 0.0, -1.0]
+            ]
+          ]
+        }
+      ],
       "type": "fillet",
       "edges": [
         [9.403581856666412, 4.644601730784132, 10.000000000000064],
@@ -991,6 +1037,7 @@
       "id": 17,
       "name": "Sketch3",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "face",
@@ -1146,6 +1193,7 @@
       "id": 19,
       "name": "Sketch4",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "face",

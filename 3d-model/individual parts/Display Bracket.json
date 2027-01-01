@@ -1,6 +1,6 @@
 {
-  "format": "solidcraft/96",
-  "name": "sc-export-p9xc1oc9",
+  "format": "solidcraft/109",
+  "name": "sc-export-vv3oco5k",
   "units": "mm",
   "params": [
     {
@@ -237,6 +237,7 @@
       "id": 1,
       "name": "Sketch1",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "flipped",
@@ -1193,6 +1194,25 @@
         "d21",
         "d22"
       ],
+      "piece_axes": [
+        {
+          "pieces": "F3:top",
+          "along": [
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0]
+          ],
+          "faces": [
+            [
+              "F3:side:l1",
+              [-0.0, -0.0, -1.0]
+            ],
+            [
+              "F3:side:l12",
+              [0.0, -1.0, 0.0]
+            ]
+          ]
+        }
+      ],
       "type": "extrude",
       "sketch": 1,
       "profiles": {
@@ -1281,6 +1301,7 @@
       "id": 4,
       "name": "Sketch2",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -2152,6 +2173,7 @@
       "id": 6,
       "name": "Sketch3",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "face",
@@ -2827,6 +2849,7 @@
       "id": 9,
       "name": "Sketch4",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "construction",
@@ -3080,6 +3103,7 @@
       "id": 12,
       "name": "Sketch5",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "construction",
@@ -3308,6 +3332,7 @@
       "id": 15,
       "name": "Sketch6",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "construction",
@@ -3496,6 +3521,7 @@
       "id": 17,
       "name": "Sketch7",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "face",
@@ -4164,7 +4190,8 @@
         "distance": "10 mm",
         "convention": "total_distance",
         "direction": "positive",
-        "to": [11.450000000000008, -6.699999999999999, 46.69999999999978]
+        "to": [11.450000000000008, -6.699999999999999, 46.69999999999978],
+        "to_guessed_end": true
       },
       "operation": "cut"
     },

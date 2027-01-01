@@ -1,6 +1,6 @@
 {
   "format": "solidcraft/109",
-  "name": "sc-export-ku6ha4fi",
+  "name": "sc-export-bufok722",
   "units": "mm",
   "params": [
     {
@@ -144,6 +144,30 @@
     {
       "name": "d31",
       "expr": "d30",
+      "unit": "mm",
+      "model": true
+    },
+    {
+      "name": "d37",
+      "expr": "188.8",
+      "unit": "mm",
+      "model": true
+    },
+    {
+      "name": "Screw_Hole",
+      "expr": "3.4",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "d38",
+      "expr": "Screw_Hole",
+      "unit": "mm",
+      "model": true
+    },
+    {
+      "name": "d39",
+      "expr": "Screw_Hole",
       "unit": "mm",
       "model": true
     }
@@ -8087,7 +8111,7 @@
           },
           {
             "id": "p68",
-            "pos": [93.5, 191.15],
+            "pos": [93.49999999999999, 191.15],
             "fixed": false
           },
           {
@@ -8303,6 +8327,21 @@
           {
             "id": "c50.center",
             "pos": [-56.10000000000001, 142.95000000000002],
+            "fixed": false
+          },
+          {
+            "id": "p106",
+            "pos": [-94.4, 191.15],
+            "fixed": false
+          },
+          {
+            "id": "l25.end",
+            "pos": [94.4, 191.15],
+            "fixed": false
+          },
+          {
+            "id": "p107",
+            "pos": [0.0, 191.15],
             "fixed": false
           }
         ],
@@ -8965,6 +9004,34 @@
             "c": 111,
             "r": 1.7,
             "construction": false
+          },
+          {
+            "id": "l24",
+            "type": "line",
+            "a": 66,
+            "b": 68,
+            "construction": true
+          },
+          {
+            "id": "l25",
+            "type": "line",
+            "a": 112,
+            "b": 113,
+            "construction": true
+          },
+          {
+            "id": "c51",
+            "type": "circle",
+            "c": 112,
+            "r": 1.7,
+            "construction": false
+          },
+          {
+            "id": "c52",
+            "type": "circle",
+            "c": 113,
+            "r": 1.7,
+            "construction": false
           }
         ],
         "constraints": [
@@ -9063,6 +9130,55 @@
             "c": 90,
             "value": 3.4,
             "param": "d31"
+          },
+          {
+            "id": "k16",
+            "type": "horizontal",
+            "l": 91
+          },
+          {
+            "id": "k17",
+            "type": "point_on_curve",
+            "p": 112,
+            "c": 91
+          },
+          {
+            "id": "k18",
+            "type": "horizontal",
+            "l": 92
+          },
+          {
+            "id": "k19",
+            "type": "length",
+            "l": 92,
+            "value": 188.8,
+            "param": "d37"
+          },
+          {
+            "id": "k20",
+            "type": "midpoint",
+            "p": 114,
+            "l": 92
+          },
+          {
+            "id": "k21",
+            "type": "midpoint",
+            "p": 114,
+            "l": 91
+          },
+          {
+            "id": "k22",
+            "type": "diameter",
+            "c": 93,
+            "value": 3.4,
+            "param": "d38"
+          },
+          {
+            "id": "k23",
+            "type": "diameter",
+            "c": 94,
+            "value": 3.4,
+            "param": "d39"
           }
         ],
         "groups": [
@@ -9734,7 +9850,7 @@
             "source": {
               "type": "face",
               "body": "Body1",
-              "at": [-91.85185185185185, 108.75, 57.997640021876975]
+              "at": [-93.18787878787879, 108.75, 57.997640021876975]
             },
             "face_name": "F3:top#[F3:side:l37,F7:bend.outer:F3:top,F7:side:l36:F3:top,F7:side:l38:F3:top]",
             "curve_edges": [
@@ -9748,12 +9864,12 @@
         ],
         "counters": {
           "a": 18,
-          "c": 50,
+          "c": 52,
           "grp": 1,
           "j": 1,
-          "k": 15,
-          "l": 23,
-          "p": 105
+          "k": 23,
+          "l": 25,
+          "p": 107
         }
       }
     },
@@ -9896,184 +10012,8 @@
       "type": "extrude",
       "sketch": 10,
       "profiles": {
-        "type": "curves",
+        "type": "sided_curves",
         "loops": [
-          [
-            "c13"
-          ],
-          [
-            "c14"
-          ],
-          [
-            "c15"
-          ],
-          [
-            "c16"
-          ],
-          [
-            "c17"
-          ],
-          [
-            "c18"
-          ],
-          [
-            "c19"
-          ],
-          [
-            "c20"
-          ],
-          [
-            "c21"
-          ],
-          [
-            "c22"
-          ],
-          [
-            "c25"
-          ],
-          [
-            "c26"
-          ],
-          [
-            "c27"
-          ],
-          [
-            "c28"
-          ],
-          [
-            "c29"
-          ],
-          [
-            "c30"
-          ],
-          [
-            "c31"
-          ],
-          [
-            "c32"
-          ],
-          [
-            "c33"
-          ],
-          [
-            "c36"
-          ],
-          [
-            "c37"
-          ],
-          [
-            "c38"
-          ],
-          [
-            "c39"
-          ],
-          [
-            "c40"
-          ],
-          [
-            "c41"
-          ],
-          [
-            "c42"
-          ],
-          [
-            "c43"
-          ],
-          [
-            "c44"
-          ],
-          [
-            "c24"
-          ],
-          [
-            "c12"
-          ],
-          [
-            "c23"
-          ],
-          [
-            "c34"
-          ],
-          [
-            "c35"
-          ],
-          [
-            "c10"
-          ],
-          [
-            "c11"
-          ],
-          [
-            "a13",
-            "l13",
-            "a14",
-            "a16",
-            "a18",
-            "l14",
-            "a17",
-            "a15"
-          ],
-          [
-            "a7",
-            "l11",
-            "a9",
-            "a10",
-            "a11",
-            "l12",
-            "a12",
-            "a8"
-          ],
-          [
-            "a1",
-            "a5",
-            "l10",
-            "a6",
-            "a3",
-            "a4",
-            "l9",
-            "a2"
-          ],
-          [
-            "l15",
-            "l17",
-            "l18",
-            "l16"
-          ],
-          [
-            "l19",
-            "l21",
-            "l22",
-            "l20"
-          ],
-          [
-            "c1"
-          ],
-          [
-            "c8"
-          ],
-          [
-            "c9"
-          ],
-          [
-            "c50"
-          ],
-          [
-            "c49"
-          ],
-          [
-            "c46"
-          ],
-          [
-            "c45"
-          ],
-          [
-            "c47"
-          ],
-          [
-            "c48"
-          ]
-        ],
-        "sides": [
           [
             {
               "curve": "c13",
@@ -10276,6 +10216,10 @@
             {
               "curve": "c10",
               "side": "inside"
+            },
+            {
+              "curve": "c52",
+              "side": "inside"
             }
           ],
           [
@@ -10430,6 +10374,10 @@
           ],
           [
             {
+              "curve": "c51",
+              "side": "inside"
+            },
+            {
               "curve": "c8",
               "side": "inside"
             }
@@ -10474,6 +10422,26 @@
             {
               "curve": "c48",
               "side": "inside"
+            }
+          ],
+          [
+            {
+              "curve": "c10",
+              "side": "outside"
+            },
+            {
+              "curve": "c52",
+              "side": "inside"
+            }
+          ],
+          [
+            {
+              "curve": "c51",
+              "side": "inside"
+            },
+            {
+              "curve": "c8",
+              "side": "outside"
             }
           ]
         ]

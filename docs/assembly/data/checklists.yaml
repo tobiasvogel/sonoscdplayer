@@ -140,6 +140,9 @@ checklists:
     - id: nut_m3
       qty: null
       from_scope: shared
+    - id: nut_m3_square
+      qty: null
+      from_scope: shared
     - id: countersunk_m3x8
       qty: null
       from_scope: shared
@@ -183,9 +186,6 @@ checklists:
       qty: null
       from_scope: printed
     - id: button_head_m3x8
-      qty: null
-      from_scope: printed
-    - id: nut_m3
       qty: null
       from_scope: printed
     variant: printed

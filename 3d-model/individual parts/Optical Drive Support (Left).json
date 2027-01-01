@@ -1,6 +1,6 @@
 {
-  "format": "solidcraft/96",
-  "name": "sc-export-i5l3tuq_",
+  "format": "solidcraft/109",
+  "name": "sc-export-up3e6ese",
   "units": "mm",
   "params": [
     {
@@ -255,6 +255,7 @@
       "id": 1,
       "name": "Sketch1",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "flipped",
@@ -914,6 +915,7 @@
       "id": 3,
       "name": "Sketch2",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -1567,6 +1569,50 @@
       "face_names": [
         "F2:start"
       ],
+      "piece_axes": [
+        {
+          "pieces": "F4:top#[F2:side:l2,F2:side:l6,F4:side:a2,F4:side:a3,F4:side:c3,F4:side:l10]",
+          "along": [
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 0.0]
+          ],
+          "faces": [
+            [
+              "F2:side:l13",
+              [-0.0, -0.0, -1.0]
+            ],
+            [
+              "F2:side:l14",
+              [-0.0, -1.0, -6.8833827526759706e-15]
+            ],
+            [
+              "F2:top",
+              [-1.0, 0.0, 0.0]
+            ]
+          ]
+        },
+        {
+          "pieces": "F4:top#[F2:side:l14,F2:side:l4,F4:side:a1,F4:side:a4,F4:side:c1,F4:side:c2,F4:side:l6]",
+          "along": [
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 0.0]
+          ],
+          "faces": [
+            [
+              "F2:side:l13",
+              [-0.0, -0.0, -1.0]
+            ],
+            [
+              "F2:side:l14",
+              [-0.0, -1.0, -6.8833827526759706e-15]
+            ],
+            [
+              "F2:top",
+              [-1.0, 0.0, 0.0]
+            ]
+          ]
+        }
+      ],
       "type": "extrude",
       "sketch": 3,
       "profiles": {
@@ -1656,6 +1702,7 @@
       "id": 5,
       "name": "Sketch3",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "flipped",

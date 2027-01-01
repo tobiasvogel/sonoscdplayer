@@ -1,6 +1,6 @@
 # SonosCDPlayer — multilingual assembly manual (0.6 prototype)
 
-Standalone documentation build for both enclosure variants. The 46 supplied
+Standalone documentation build for both enclosure variants. The 47 supplied
 technical sheets cover steps 01–09 and document the complete mechanical
 assembly sequence for variant A. Section 05B.1 is an
 explicit placeholder for the sheet-metal rear mounting instructions.
@@ -43,6 +43,8 @@ PDFs to the run as the artifact `assembly-manual-<run number>` (kept 30 days).
 - `data/steps.yaml`: ordered chapter/sheet IDs, bilingual sheet subtitles,
   captions, source PDF/page/revision, image pointers,
   newly used fasteners and variant applicability.
+  Optional `figure_layout: overview_details` places three views in a large
+  overview above two side-by-side details (currently step 04.4).
 - `data/parts.yaml`: shared component catalogue and specifications.
 - `data/checklists.yaml`: checklist categories, groups, quantities and
   translation notes. `from_scope: shared|printed|metal` calculates minimum
@@ -72,6 +74,9 @@ Render each new view separately, without page titles or captions, preferably
 Keep insertion IDs, arrows and Pin 1 markings. Use language-neutral graphics;
 for 03.3 use hole markers and for 04.5 use the pinout diagram (signal names unchanged).
 The step data specifies every path and caption, including the three views for 04.4.
+For step 01.9, supply `01.9/view-01.png` (four pockets) and
+`01.9/view-02.png` (rear right insertion detail). Replace the base views
+in 01.1 and the lower side-panel fastening views in 08.5 for the revised base.
 For step 06, provide `06.1/view-01.png` (assembly), `06.1/view-02.png` (I07/I08),
 `06.2/view-01.png` (connection) and `06.2/view-02.png` (pin 1 alignment) under
 `assets/steps/`. Retain the I07/I08 and pin 1 markers. Also provide

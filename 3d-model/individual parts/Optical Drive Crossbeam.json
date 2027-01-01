@@ -1,6 +1,6 @@
 {
-  "format": "solidcraft/96",
-  "name": "sc-export-8qh9inp2",
+  "format": "solidcraft/109",
+  "name": "sc-export-stgend7o",
   "units": "mm",
   "params": [
     {
@@ -189,6 +189,7 @@
       "id": 1,
       "name": "Sketch1",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "flipped",

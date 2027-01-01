@@ -1,7 +1,7 @@
 chapters:
   '01':
-    en: Fit threaded inserts
-    de: Gewindeeinsätze montieren
+    en: Fit threaded inserts and nuts
+    de: Gewindeeinsätze und Muttern montieren
   '02':
     en: Preassemble electronics
     de: Elektronik vormontieren
@@ -50,9 +50,9 @@ steps:
   variants:
   - printed
   - metal
-  source: 01-Gewindeeinsaetze-Montage.pdf
+  source: 01-Gewindeeinsaetze-Montage(1).pdf
   source_page: 1
-  source_revision: 28.12.2026 · 21:34
+  source_revision: 01.01.2027 · 21:11
   images:
   - assets/steps/01.1/view-01.png
   - assets/steps/01.1/view-02.png
@@ -222,6 +222,33 @@ steps:
   source_revision: 28.12.2026 · 21:34
   images:
   - assets/steps/01.8/view-01.png
+- id: '01.9'
+  image_status: approved_drawing
+  chapter: '01'
+  first: false
+  figure_height_mm: 82
+  subtitle:
+    en: 4 × low-profile M3 square nuts (DIN 562)
+    de: 4 × Vierkantmutter M3, niedrig (DIN 562)
+  captions:
+    en:
+    - Four nut pockets in the base
+    - Inserting the nut at the rear right corner
+    de:
+    - Vier Aufnahmen in der Base
+    - Einschub an der hinteren rechten Ecke
+  parts:
+  - id: nut_m3_square
+    qty: 4
+  variants:
+  - printed
+  - metal
+  source: 01-Gewindeeinsaetze-Montage(1).pdf
+  source_page: 9
+  source_revision: 01.01.2027
+  images:
+  - assets/steps/01.9/view-01.png
+  - assets/steps/01.9/view-02.png
 - id: '02.1'
   image_status: approved_drawing
   chapter: '02'
@@ -522,6 +549,7 @@ steps:
   - assets/steps/04.3/view-02.png
 - id: '04.4'
   image_status: approved_drawing
+  figure_layout: overview_details
   chapter: '04'
   first: false
   subtitle:
@@ -1035,8 +1063,8 @@ steps:
   chapter: 08
   first: false
   subtitle:
-    en: 4 × M3 × 8 button-head screws · 4 × M3 hex nuts
-    de: 4 × Linsenkopfschraube M3 × 8 · 4 × Sechskantmutter M3
+    en: 4 × M3 × 8 button-head screws · square nuts fitted in step 01.9
+    de: 4 × Linsenkopfschraube M3 × 8 · Vierkantmuttern aus Schritt 01.9
   captions:
     en:
     - Lower screws on the left
@@ -1047,8 +1075,6 @@ steps:
   parts:
   - id: button_head_m3x8
     qty: 4
-  - id: nut_m3
-    qty: 4
   variants:
   - printed
   source: 08-Laufwerkstraeger-und-Seitenwaende(1).pdf
@@ -1058,8 +1084,8 @@ steps:
   - assets/steps/08.5/view-01.png
   - assets/steps/08.5/view-02.png
   warning_before:
-    en: Tighten only the four lower screws and nuts now. Leave the upper holes free for steps 08.6 and 08.7.
-    de: Jetzt nur die vier unteren Schrauben und Muttern festziehen. Die oberen Bohrungen für Schritt 08.6 und 08.7 frei lassen.
+    en: Use the four square nuts already fitted in step 01.9. Tighten only the four lower screws now. Leave the upper holes free for steps 08.6 and 08.7.
+    de: Die vier bereits in Schritt 01.9 eingesetzten Vierkantmuttern verwenden. Jetzt nur die vier unteren Schrauben festziehen. Die oberen Bohrungen für Schritt 08.6 und 08.7 frei lassen.
 - id: '08.6'
   image_status: approved_drawing
   chapter: 08

@@ -1,6 +1,6 @@
 {
-  "format": "solidcraft/96",
-  "name": "sc-export-2ygkx8ss",
+  "format": "solidcraft/109",
+  "name": "sc-export-9i8be3pq",
   "units": "mm",
   "params": [
     {
@@ -465,6 +465,7 @@
       "id": 1,
       "name": "Sketch1",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -1194,6 +1195,7 @@
       "id": 6,
       "name": "Sketch2",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "flipped",
@@ -1833,7 +1835,8 @@
         "distance": "10 mm",
         "convention": "total_distance",
         "direction": "positive",
-        "to": [121.52925931545845, -67.25, -4.0054762021099215]
+        "to": [121.52925931545845, -67.25, -4.0054762021099215],
+        "to_guessed_end": true
       },
       "operation": "cut"
     },
@@ -1964,6 +1967,7 @@
       "id": 11,
       "name": "Sketch3",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -2442,7 +2446,8 @@
         "convention": "total_distance",
         "direction": "positive",
         "to": [107.77183582219635, 35.13262308272312, -9.949999999999989],
-        "to_offset": "0"
+        "to_offset": "0",
+        "to_guessed_end": true
       },
       "operation": "cut"
     },
@@ -2541,7 +2546,8 @@
         "distance": "10 mm",
         "convention": "total_distance",
         "direction": "positive",
-        "to": [46.562821231569615, 32.895598996367895, 9.949999999999932]
+        "to": [46.562821231569615, 32.895598996367895, 9.949999999999932],
+        "to_guessed_end": true
       },
       "operation": "cut"
     },
@@ -2549,6 +2555,7 @@
       "id": 14,
       "name": "Sketch4",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "face",
@@ -3129,7 +3136,8 @@
         "distance": "10 mm",
         "convention": "total_distance",
         "direction": "positive",
-        "to": [107.81887966438251, 61.30516854811688, 6.94999999999996]
+        "to": [107.81887966438251, 61.30516854811688, 6.94999999999996],
+        "to_guessed_end": true
       },
       "operation": "cut"
     },
@@ -3137,6 +3145,7 @@
       "id": 16,
       "name": "Sketch5",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
@@ -3768,7 +3777,8 @@
         "direction": "positive",
         "start_offset": "-(Countersunk_Screwhead_Height)",
         "to": [80.5809564987228, 46.99928803345793, -2.2500000000000604],
-        "from": [105.88425210101656, -5.403454544192652, -6.25000000000006]
+        "from": [105.88425210101656, -5.403454544192652, -6.25000000000006],
+        "to_guessed_end": true
       },
       "operation": "cut"
     },
@@ -3783,6 +3793,92 @@
       ],
       "face_names": [
         "F2:side:l7"
+      ],
+      "piece_axes": [
+        {
+          "pieces": "F18:side:c5",
+          "along": [
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0]
+          ],
+          "faces": [
+            [
+              "F2:side:l1",
+              [0.0, 0.0, -1.0]
+            ],
+            [
+              "F2:side:l10",
+              [0.0, 1.0, 0.0]
+            ],
+            [
+              "F2:start",
+              [-1.0, 0.0, 0.0]
+            ]
+          ]
+        },
+        {
+          "pieces": "F18:side:c6",
+          "along": [
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0]
+          ],
+          "faces": [
+            [
+              "F2:side:l1",
+              [0.0, 0.0, -1.0]
+            ],
+            [
+              "F2:side:l10",
+              [0.0, 1.0, 0.0]
+            ],
+            [
+              "F2:start",
+              [-1.0, 0.0, 0.0]
+            ]
+          ]
+        },
+        {
+          "pieces": "F18:side:c7",
+          "along": [
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0]
+          ],
+          "faces": [
+            [
+              "F2:side:l1",
+              [0.0, 0.0, -1.0]
+            ],
+            [
+              "F2:side:l10",
+              [0.0, 1.0, 0.0]
+            ],
+            [
+              "F2:start",
+              [-1.0, 0.0, 0.0]
+            ]
+          ]
+        },
+        {
+          "pieces": "F18:side:c8",
+          "along": [
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0]
+          ],
+          "faces": [
+            [
+              "F2:side:l1",
+              [0.0, 0.0, -1.0]
+            ],
+            [
+              "F2:side:l10",
+              [0.0, 1.0, 0.0]
+            ],
+            [
+              "F2:start",
+              [-1.0, 0.0, 0.0]
+            ]
+          ]
+        }
       ],
       "type": "extrude",
       "sketch": 16,
@@ -3976,7 +4072,8 @@
         "convention": "total_distance",
         "direction": "positive",
         "to": [117.11555707976166, -13.644453320706688, -6.250000000000057],
-        "to_offset": "Countersunk_Screwhead_Height"
+        "to_offset": "Countersunk_Screwhead_Height",
+        "to_guessed_end": true
       },
       "operation": "cut"
     },
@@ -4078,6 +4175,7 @@
       "id": 22,
       "name": "Sketch6",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "construction",
@@ -4607,6 +4705,7 @@
       "id": 23,
       "name": "Sketch7",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "construction",
@@ -5282,6 +5381,7 @@
       "id": 32,
       "name": "Sketch8",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "construction",
@@ -5576,6 +5676,7 @@
       "id": 33,
       "name": "Sketch9",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "flipped",
@@ -5873,6 +5974,7 @@
       "id": 34,
       "name": "Sketch10",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "construction",
@@ -6167,6 +6269,7 @@
       "id": 35,
       "name": "Sketch11",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "construction",

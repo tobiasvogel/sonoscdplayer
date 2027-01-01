@@ -1,6 +1,6 @@
 {
-  "format": "solidcraft/96",
-  "name": "sc-export-rww_3m31",
+  "format": "solidcraft/109",
+  "name": "sc-export-bjcsev3c",
   "units": "mm",
   "params": [
     {
@@ -45,6 +45,7 @@
       "id": 1,
       "name": "Sketch8",
       "suppressed": false,
+      "guessed_side_names": true,
       "type": "sketch",
       "plane": {
         "type": "origin",
