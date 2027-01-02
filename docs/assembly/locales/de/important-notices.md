@@ -15,5 +15,5 @@ Die CD-Aussparung im gedruckten Frontpanel (A) und in der Blechhülle (B) ist au
 :::
 
 ::: warning
-**Kabelführung und Gehäuselüfter.** Lose Kabel an geeigneten Kabelbinder-Ösen der Base sichern. Vor dem Verschliessen des Gehäuses prüfen, dass keine Leitung den Lüfter innenseitig berührt oder das Lüfterrad bremsen oder blockieren kann.
+**Kabelführung und Gehäuselüfter.** Lose Kabel an geeigneten Kabelbinder-Ösen der Base sichern (siehe Beispiel in Schritt 07.4). Vor dem Verschliessen des Gehäuses prüfen, dass keine Leitung den Lüfter innenseitig berührt oder das Lüfterrad bremsen oder blockieren kann.
 :::

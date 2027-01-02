@@ -1028,14 +1028,17 @@ steps:
   image_status: approved_drawing
   chapter: '07'
   first: false
+  figure_height_mm: 52
   subtitle:
     en: DC harness · red and black supply wires
     de: DC-Kabelsatz · rote und schwarze Versorgungsader
   captions:
     en:
     - Cable routing between the supports
+    - Example using variant A · cable tie at the integrated loop
     de:
     - Kabelweg zwischen den Auflagen
+    - Beispiel an Variante A · Kabelbinder an der integrierten Öse
   parts: []
   variants:
   - printed
@@ -1045,6 +1048,7 @@ steps:
   source_revision: 31.12.2026 · 21:44
   images:
   - assets/steps/07.4/view-01.png
+  - assets/steps/07.4/view-02.png
 - id: '07.5'
   image_status: approved_drawing
   chapter: '07'
@@ -1281,8 +1285,8 @@ steps:
   chapter: 09
   first: true
   subtitle:
-    en: Front panel · 9 button caps · The longer cap is for the power button.
-    de: Frontpanel · 9 Tastenkappen · Die längere Kappe gehört zur Power-Taste.
+    en: Front panel · 9 button caps
+    de: Frontpanel · 9 Tastenkappen
   captions:
     en:
     - Guides on the inside

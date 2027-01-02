@@ -85,10 +85,11 @@ For step 06, provide `06.1/view-01.png` (assembly), `06.1/view-02.png` (I07/I08)
 `06.2/view-01.png` (connection) and `06.2/view-02.png` (pin 1 alignment) under
 `assets/steps/`. Retain the I07/I08 and pin 1 markers. Also provide
 `assets/steps/06.1/warning-01.png` for the microSD warning.
-For step 07, supply two views (`view-01.png` and `view-02.png`) in each of
-`07.1/`, `07.2/`, `07.3/`, `07.5/` and `07.6/`, and only `view-01.png`
-in `07.4/`, under `assets/steps/`. Preserve the numbered connector labels
-1–4 in 07.5.
+For step 07, supply two views (`view-01.png` and `view-02.png`) in each
+directory `07.1/` through `07.6/` under `assets/steps/`. In `07.4/`,
+the first view shows the cable routing without a cable tie, and the second
+shows an example with a cable tie at an integrated loop. Preserve the
+numbered connector labels 1–4 in 07.5.
 For step 08, supply two views (`view-01.png` and `view-02.png`) in each of
 `08.1/` through `08.7/`, under `assets/steps/`. For 08.6 also supply
 `view-03.png` (preassembled cover and frame, top of cover facing down).

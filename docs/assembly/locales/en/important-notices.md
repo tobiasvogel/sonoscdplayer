@@ -15,5 +15,5 @@ The CD opening in the printed front panel (A) and sheet-metal enclosure (B) is d
 :::
 
 ::: warning
-**Cable routing and case fan.** Secure loose cables at suitable cable tie loops on the base. Before closing the enclosure, check that no cable can touch the inside of the fan or slow or block its rotor.
+**Cable routing and case fan.** Secure loose cables at suitable cable tie loops on the base (see example in step 07.4). Before closing the enclosure, check that no cable can touch the inside of the fan or slow or block its rotor.
 :::

@@ -67,6 +67,7 @@ class BuildTests(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
             self.assertIn("Panasonic UJ265", text)
             self.assertIn("/assets/steps/09.2/view-02.png", text)
+            self.assertIn("07.4", text)
             source = build.source_for(lang, steps, self.root)
             self.assertLess(source.index("s.important_notices"), source.index("#checklist-page"))
         (self.root / "locales/de/important-notices.md").unlink()
@@ -258,7 +259,7 @@ class BuildTests(unittest.TestCase):
         usb = [step for step in steps if step["chapter"] == "07"]
         self.assertEqual([step["id"] for step in usb], [f"07.{i}" for i in range(1, 7)])
         self.assertEqual([step["first"] for step in usb], [True] + [False] * 5)
-        self.assertEqual([len(step["images"]) for step in usb], [2, 2, 2, 1, 2, 2])
+        self.assertEqual([len(step["images"]) for step in usb], [2, 2, 2, 2, 2, 2])
         self.assertTrue(all(step["variants"] == ["printed", "metal"] for step in usb))
         self.assertEqual([step["parts"] for step in usb],
                          [[], [], [{"id": "screw_m3x8", "qty": 2}], [], [],
@@ -353,6 +354,10 @@ class BuildTests(unittest.TestCase):
         by_id = {step["id"]: step for step in steps}
         for identifier in ("07.4", "08.3"):
             self.assertEqual(by_id[identifier]["variants"], ["printed", "metal"])
+        self.assertEqual(by_id["07.4"]["images"],
+                         ["assets/steps/07.4/view-01.png", "assets/steps/07.4/view-02.png"])
+        for lang in ("en", "de"):
+            self.assertEqual(len(by_id["07.4"]["captions"][lang]), 2)
         warning = by_id["08.3"]["warning_before"]
         self.assertIn("Lüfterrad", warning["de"])
         self.assertIn("rotor", warning["en"])

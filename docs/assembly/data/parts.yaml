@@ -47,7 +47,7 @@ parts:
     name:
       en: Raspberry Pi
       de: Raspberry Pi
-    specification: 4 Model B / ≥ 2 GB
+    specification: 4 Model B / ≥ 1 GB
     evidence: source_bom
   heatsink:
     name:

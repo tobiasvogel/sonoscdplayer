@@ -2,7 +2,7 @@
 2. Den Klemmenstecker noch nicht einstecken. Er bleibt für den späteren Einbau des Laufwerksträgers frei.
 
 ::: note
-Die Abbildung zeigt eine der in die Base integrierten Kabelbinder-Ösen (Cable Tie Loops) unter den Versorgungsadern. Lose Leitungen mit Kabelbindern an geeigneten Ösen sichern, bevor der Zugang durch weitere Bauteile verdeckt wird. Befestigungspunkte je nach Kabellängen und verwendeten Komponenten wählen. Kabel nicht quetschen oder unter Zug setzen.
+Die zweite Ansicht zeigt beispielhaft die Befestigung an einer integrierten Kabelbinder-Öse (Cable Tie Loop) der Base. Bei beiden Varianten lose Leitungen an geeigneten Ösen sichern, bevor der Zugang verdeckt wird. Befestigungspunkte je nach Kabellängen und Komponenten wählen. Kabel nicht quetschen oder unter Zug setzen.
 :::
 
 ::: note
